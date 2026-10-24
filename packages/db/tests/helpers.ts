@@ -6,6 +6,9 @@ import { createServiceClient } from '../src/client'
 export const url = process.env.API_URL!
 export const anonKey = process.env.ANON_KEY!
 export const serviceKey = process.env.SERVICE_ROLE_KEY!
+if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url)) {
+  throw new Error(`Las pruebas de base de datos solo corren contra Supabase local (API_URL=${url}).`)
+}
 export const admin = createServiceClient(url, serviceKey)
 
 export async function signedInClient(opts: { allowed: boolean }) {
