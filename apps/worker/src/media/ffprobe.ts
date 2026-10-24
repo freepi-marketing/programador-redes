@@ -3,6 +3,11 @@ import { promisify } from 'node:util'
 
 const run = promisify(execFile)
 
+// Evita que un proceso colgado (red lenta, archivo corrupto) bloquee el ciclo del worker
+const EXEC_LIMITS = { timeout: 120_000, killSignal: 'SIGKILL' as const }
+// Timeout de lectura/escritura de red (µs) solo para entradas http(s)
+const netArgs = (input: string) => (input.startsWith('http') ? ['-rw_timeout', '30000000'] : [])
+
 export interface MediaProbe {
   width: number
   height: number
@@ -34,8 +39,9 @@ export function parseFfprobe(json: FfprobeJson): MediaProbe {
 }
 
 export async function probe(url: string): Promise<MediaProbe> {
-  const { stdout } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', url], {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', ...netArgs(url), url], {
     maxBuffer: 10 * 1024 * 1024,
+    ...EXEC_LIMITS,
   })
   return parseFfprobe(JSON.parse(stdout))
 }
@@ -44,8 +50,8 @@ async function grabFrame(url: string, seekSec: number | null): Promise<Buffer> {
   const seek = seekSec === null ? [] : ['-ss', String(seekSec)]
   const { stdout } = await run(
     'ffmpeg',
-    ['-v', 'error', ...seek, '-i', url, '-frames:v', '1', '-vf', 'scale=480:-2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
-    { encoding: 'buffer', maxBuffer: 10 * 1024 * 1024 },
+    ['-v', 'error', ...seek, ...netArgs(url), '-i', url, '-frames:v', '1', '-vf', 'scale=480:-2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+    { encoding: 'buffer', maxBuffer: 10 * 1024 * 1024, ...EXEC_LIMITS },
   )
   return stdout
 }
