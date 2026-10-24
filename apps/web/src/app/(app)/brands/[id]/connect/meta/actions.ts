@@ -21,24 +21,27 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
   const service = createService()
   const scopes = [...META_SCOPES]
   let count = 0
-  for (const page of session.pages) {
-    if (selected.has(`facebook:${page.id}`)) {
-      await upsertSocialAccount(service, {
-        brandId: session.brandId, network: 'facebook', externalId: page.id, displayName: page.name,
-        avatarUrl: page.pictureUrl, accessToken: page.pageToken, scopes,
-      })
-      count++
+  try {
+    for (const page of session.pages) {
+      if (selected.has(`facebook:${page.id}`)) {
+        await upsertSocialAccount(service, {
+          brandId: session.brandId, network: 'facebook', externalId: page.id, displayName: page.name,
+          avatarUrl: page.pictureUrl, accessToken: page.pageToken, scopes,
+        })
+        count++
+      }
+      if (page.instagram && selected.has(`instagram:${page.instagram.id}`)) {
+        // IG Business publica con el token de la página a la que está vinculado.
+        await upsertSocialAccount(service, {
+          brandId: session.brandId, network: 'instagram', externalId: page.instagram.id,
+          displayName: `@${page.instagram.username}`, avatarUrl: page.instagram.pictureUrl,
+          accessToken: page.pageToken, scopes, meta: { page_id: page.id },
+        })
+        count++
+      }
     }
-    if (page.instagram && selected.has(`instagram:${page.instagram.id}`)) {
-      // IG Business publica con el token de la página a la que está vinculado.
-      await upsertSocialAccount(service, {
-        brandId: session.brandId, network: 'instagram', externalId: page.instagram.id,
-        displayName: `@${page.instagram.username}`, avatarUrl: page.instagram.pictureUrl,
-        accessToken: page.pageToken, scopes, meta: { page_id: page.id },
-      })
-      count++
-    }
+  } finally {
+    await closeMetaSession(session)
   }
-  await closeMetaSession(session)
   redirect(`/brands/${session.brandId}?connected=${count}`)
 }

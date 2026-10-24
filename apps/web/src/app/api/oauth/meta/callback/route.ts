@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { storeSecret } from '@programador/db'
+import { deleteSecret, storeSecret } from '@programador/db'
 import { exchangeCodeForLongLivedToken } from '@programador/publishers'
 import { serverEnv } from '@/lib/env'
 import { metaClient, metaRedirectUri } from '@/lib/meta'
@@ -43,7 +43,10 @@ export async function GET(request: NextRequest) {
       .insert({ brand_id: state.brandId, network: 'facebook', user_token_secret_id: secretId, created_by: user.id })
       .select('id')
       .single()
-    if (error) throw error
+    if (error) {
+      await deleteSecret(service, secretId)
+      throw error
+    }
 
     const response = NextResponse.redirect(new URL(`/brands/${state.brandId}/connect/meta?session=${session.id}`, env.SITE_URL))
     response.cookies.delete({ name: 'meta_oauth_nonce', path: '/api/oauth/meta' })

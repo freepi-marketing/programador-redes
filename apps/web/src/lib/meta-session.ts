@@ -1,5 +1,5 @@
 import 'server-only'
-import { deleteSecret, readSecret } from '@programador/db'
+import { readSecret } from '@programador/db'
 import { discoverMetaAccounts, type MetaPage } from '@programador/publishers'
 import { metaClient } from '@/lib/meta'
 import { createService } from '@/lib/supabase/service'
@@ -7,7 +7,6 @@ import { createService } from '@/lib/supabase/service'
 export interface MetaSession {
   id: string
   brandId: string
-  secretId: string
   pages: MetaPage[]
 }
 
@@ -25,11 +24,9 @@ export async function loadMetaSession(sessionId: string, userId: string): Promis
   const token = await readSecret(service, session.user_token_secret_id)
   if (!token) return null
   const pages = await discoverMetaAccounts(metaClient(), token)
-  return { id: session.id, brandId: session.brand_id, secretId: session.user_token_secret_id, pages }
+  return { id: session.id, brandId: session.brand_id, pages }
 }
 
-export async function closeMetaSession(session: Pick<MetaSession, 'id' | 'secretId'>): Promise<void> {
-  const service = createService()
-  await deleteSecret(service, session.secretId)
-  await service.from('oauth_sessions').delete().eq('id', session.id)
+export async function closeMetaSession(session: Pick<MetaSession, 'id'>): Promise<void> {
+  await createService().from('oauth_sessions').delete().eq('id', session.id)
 }
