@@ -1,5 +1,6 @@
 import type { Db } from '@programador/db'
 import { probe, thumbnail } from '../media/ffprobe'
+import { describeProbeError } from '../media/errors'
 import { thumbnailPathFor } from '../media/paths'
 
 /** Mide los medios recién subidos y genera su miniatura. Un archivo ilegible queda con probe_error y no se reintenta. */
@@ -36,9 +37,9 @@ export async function probePendingMedia(db: Db, limit = 5): Promise<void> {
       if (updateError) throw updateError
       console.log(`[probe-media] ${asset.id} ${meta.width}x${meta.height}`)
     } catch (err) {
-      const message = err instanceof Error ? err.message.slice(0, 500) : String(err)
+      const message = describeProbeError(err)
       await db.from('media_assets').update({ probe_error: message }).eq('id', asset.id)
-      console.error(`[probe-media] ${asset.id}`, err)
+      console.error(`[probe-media] ${asset.id} ${message}`)
     }
   }
 }
