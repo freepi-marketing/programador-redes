@@ -67,14 +67,14 @@ export type Database = {
                   ]
                 },"media_assets": {
                   Row: {
-                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_error": string | null,"probed_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"uploaded_at": string | null,"width": number | null
+                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"uploaded_at": string | null,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
+                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
+                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
                   }
                   Relationships: [
                     {
@@ -243,6 +243,59 @@ isOneToOne: false
 "assert_post_editable":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
+"claim_due_targets":
+{ Args: { "p_lease"?: string,"p_limit": number }; Returns: {
+              "attempts": number,
+"brand_id": string,
+"caption_override": string | null,
+"checkpoint": Json | null,
+"external_id": string | null,
+"format": Database["public"]['Enums']["target_format"],
+"id": string,
+"last_error": string | null,
+"next_attempt_at": string | null,
+"options": NonNullable<Json>,
+"permalink": string | null,
+"post_id": string,
+"published_at": string | null,
+"social_account_id": string,
+"status": Database["public"]['Enums']["target_status"]
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "post_targets"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"claim_media_to_probe":
+{ Args: { "p_lease"?: string,"p_limit": number }; Returns: {
+              "id": string,"kind": Database["public"]['Enums']["media_kind"],"probe_attempts": number,"storage_path": string
+            }[]
+                           },
+"expire_overdue_targets":
+{ Args: { "p_grace"?: string }; Returns: {
+              "attempts": number,
+"brand_id": string,
+"caption_override": string | null,
+"checkpoint": Json | null,
+"external_id": string | null,
+"format": Database["public"]['Enums']["target_format"],
+"id": string,
+"last_error": string | null,
+"next_attempt_at": string | null,
+"options": NonNullable<Json>,
+"permalink": string | null,
+"post_id": string,
+"published_at": string | null,
+"social_account_id": string,
+"status": Database["public"]['Enums']["target_status"]
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "post_targets"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
