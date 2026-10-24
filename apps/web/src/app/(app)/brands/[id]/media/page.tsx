@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { formatBytes, formatDuration } from '@/lib/media/format'
+import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { MediaUploader } from './media-uploader'
 
@@ -18,11 +19,14 @@ export default async function MediaPage({ params }: { params: Promise<{ id: stri
     .order('created_at', { ascending: false })
     .limit(200)
 
-  const thumbPaths = (assets ?? []).flatMap((a) => (a.thumbnail_path ? [a.thumbnail_path] : []))
-  const { data: signed } = thumbPaths.length
-    ? await supabase.storage.from('media').createSignedUrls(thumbPaths, 3600)
-    : { data: [] }
-  const thumbUrl = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]))
+  const storage = mediaStorage()
+  const thumbUrl = new Map(
+    await Promise.all(
+      (assets ?? []).flatMap((a) =>
+        a.thumbnail_path ? [storage.presignGet(a.thumbnail_path).then((url) => [a.thumbnail_path!, url] as const)] : [],
+      ),
+    ),
+  )
 
   return (
     <div className="space-y-6">

@@ -2,39 +2,10 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import * as tus from 'tus-js-client'
-import { createClient } from '@/lib/supabase/client'
-import { createMediaAsset, markMediaUploaded } from './actions'
+import { putPart, uploadParts } from '@/lib/media/multipart'
+import { abortMediaUpload, completeMediaUpload, startMediaUpload } from './actions'
 
 type Item = { name: string; progress: number; error?: string; done?: boolean }
-
-function uploadWithTus(file: File, objectName: string, getAccessToken: () => Promise<string | undefined>, onProgress: (pct: number) => void) {
-  return new Promise<void>((resolve, reject) => {
-    const upload = new tus.Upload(file, {
-      endpoint: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/upload/resumable`,
-      retryDelays: [0, 3000, 5000, 10000, 20000],
-      headers: { 'x-upsert': 'false' },
-      // Token fresco en cada petición: subidas largas sobreviven a la expiración del JWT (1 h)
-      onBeforeRequest: async (req) => {
-        const token = await getAccessToken()
-        if (token) req.setHeader('authorization', `Bearer ${token}`)
-      },
-      uploadDataDuringCreation: true,
-      removeFingerprintOnSuccess: true,
-      // Solo se reanuda una subida del mismo objeto (mismo intento/asset), no por nombre/tamaño del archivo
-      fingerprint: async () => `supabase-media:${objectName}`,
-      chunkSize: 6 * 1024 * 1024, // Supabase exige trozos de 6 MB
-      metadata: { bucketName: 'media', objectName, contentType: file.type, cacheControl: '3600' },
-      onError: reject,
-      onProgress: (sent, total) => onProgress(Math.round((sent / total) * 100)),
-      onSuccess: () => resolve(),
-    })
-    upload.findPreviousUploads().then((previous) => {
-      if (previous.length) upload.resumeFromPreviousUpload(previous[0])
-      upload.start()
-    })
-  })
-}
 
 export function MediaUploader({ brandId }: { brandId: string }) {
   const router = useRouter()
@@ -43,27 +14,27 @@ export function MediaUploader({ brandId }: { brandId: string }) {
   const update = (index: number, patch: Partial<Item>) =>
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)))
 
-  async function handleFiles(files: FileList) {
-    const supabase = createClient()
-    const getAccessToken = async () => (await supabase.auth.getSession()).data.session?.access_token
-    if (!(await getAccessToken())) return
-    const start = items.length
-    setItems((prev) => [...prev, ...Array.from(files, (f) => ({ name: f.name, progress: 0 }))])
+  async function uploadOne(file: File, index: number) {
+    const started = await startMediaUpload({ brandId, filename: file.name, mime: file.type, size: file.size })
+    if ('error' in started) return update(index, { error: started.error })
+    try {
+      const parts = await uploadParts(file, started.parts, started.partSize, {
+        put: putPart,
+        onProgress: (bytes) => update(index, { progress: Math.round((bytes / file.size) * 100) }),
+      })
+      const done = await completeMediaUpload(started.assetId, parts)
+      update(index, 'error' in done ? { error: done.error } : { done: true, progress: 100 })
+    } catch {
+      await abortMediaUpload(started.assetId)
+      update(index, { error: 'Falló la subida. Intenta de nuevo.' })
+    }
+  }
 
-    await Promise.all(
-      Array.from(files, async (file, offset) => {
-        const index = start + offset
-        const created = await createMediaAsset({ brandId, filename: file.name, mime: file.type, size: file.size })
-        if ('error' in created) return update(index, { error: created.error })
-        try {
-          await uploadWithTus(file, created.objectName, getAccessToken, (progress) => update(index, { progress }))
-        } catch {
-          return update(index, { error: 'Falló la subida. Intenta de nuevo.' })
-        }
-        const marked = await markMediaUploaded(created.assetId)
-        update(index, 'error' in marked ? { error: marked.error } : { done: true, progress: 100 })
-      }),
-    )
+  async function handleFiles(files: FileList) {
+    const start = items.length
+    const list = Array.from(files)
+    setItems((prev) => [...prev, ...list.map((f) => ({ name: f.name, progress: 0 }))])
+    await Promise.all(list.map((file, offset) => uploadOne(file, start + offset)))
     router.refresh()
   }
 

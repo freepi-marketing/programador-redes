@@ -2,41 +2,89 @@
 
 import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
-import { safeFileName, validateUploadRequest } from '@/lib/media/rules'
+import { PART_SIZE, partCount } from '@programador/storage/parts'
+import type { UploadedPart } from '@/lib/media/multipart'
+import { MAX_UPLOAD_BYTES, safeFileName, validateUploadRequest } from '@/lib/media/rules'
+import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
+import { createService } from '@/lib/supabase/service'
 
-export type CreateMediaResult = { assetId: string; objectName: string } | { error: string }
+export type StartUploadResult =
+  | { assetId: string; partSize: number; parts: { partNumber: number; url: string }[] }
+  | { error: string }
 
-export async function createMediaAsset(input: { brandId: string; filename: string; mime: string; size: number }): Promise<CreateMediaResult> {
+export async function startMediaUpload(input: { brandId: string; filename: string; mime: string; size: number }): Promise<StartUploadResult> {
   const check = validateUploadRequest(input.mime, input.size)
   if (!check.ok) return { error: check.error }
+
+  // RLS: solo el equipo ve marcas; si no la ve, no puede subir a ella.
   const supabase = await createClient()
+  const { data: brand } = await supabase.from('brands').select('id').eq('id', input.brandId).maybeSingle()
+  if (!brand) return { error: 'Marca no encontrada.' }
+
+  const storage = mediaStorage()
   const id = randomUUID()
-  const objectName = `${input.brandId}/${id}/${safeFileName(input.filename)}`
-  const { error } = await supabase.from('media_assets').insert({
+  const key = `${brand.id}/${id}/${safeFileName(input.filename)}`
+  const uploadId = await storage.startMultipart(key, input.mime)
+  const { error } = await createService().from('media_assets').insert({
     id,
-    brand_id: input.brandId,
-    storage_path: objectName,
+    brand_id: brand.id,
+    storage_path: key,
     kind: check.kind,
     mime: input.mime,
     size_bytes: input.size,
+    upload_id: uploadId,
   })
-  if (error) return { error: 'No se pudo registrar el archivo.' }
-  return { assetId: id, objectName }
+  if (error) {
+    await storage.abortMultipart(key, uploadId).catch(() => undefined)
+    return { error: 'No se pudo registrar el archivo.' }
+  }
+  return { assetId: id, partSize: PART_SIZE, parts: await storage.presignParts(key, uploadId, partCount(input.size)) }
 }
 
-export async function markMediaUploaded(assetId: string): Promise<{ ok: true } | { error: string }> {
+/** Asset visible para el usuario (RLS) cuya subida no ha terminado. */
+async function pendingAsset(assetId: string) {
   const supabase = await createClient()
-  const { data: asset } = await supabase.from('media_assets').select('brand_id, storage_path').eq('id', assetId).maybeSingle()
-  if (!asset) return { error: 'Archivo no encontrado.' }
+  const { data } = await supabase
+    .from('media_assets')
+    .select('id, brand_id, storage_path, upload_id')
+    .eq('id', assetId)
+    .is('uploaded_at', null)
+    .maybeSingle()
+  return data
+}
 
-  const parts = asset.storage_path.split('/')
-  const name = parts.pop()!
-  const { data: files } = await supabase.storage.from('media').list(parts.join('/'), { search: name })
-  if (!files?.some((f) => f.name === name)) return { error: 'El archivo no terminó de subir.' }
+export async function completeMediaUpload(assetId: string, parts: UploadedPart[]): Promise<{ ok: true } | { error: string }> {
+  const asset = await pendingAsset(assetId)
+  if (!asset?.upload_id) return { error: 'Archivo no encontrado.' }
+  const storage = mediaStorage()
+  try {
+    await storage.completeMultipart(asset.storage_path, asset.upload_id, parts)
+  } catch {
+    return { error: 'No se pudo cerrar la subida. Intenta de nuevo.' }
+  }
 
-  const { error } = await supabase.from('media_assets').update({ uploaded_at: new Date().toISOString() }).eq('id', assetId)
+  // El tamaño declarado por el navegador no cuenta: se usa el real del objeto.
+  const head = await storage.head(asset.storage_path)
+  if (!head) return { error: 'El archivo no terminó de subir.' }
+  const service = createService()
+  if (head.size > MAX_UPLOAD_BYTES) {
+    await storage.remove(asset.storage_path).catch(() => undefined)
+    await service.from('media_assets').delete().eq('id', assetId)
+    return { error: 'El archivo pesa más de 1 GB.' }
+  }
+  const { error } = await service
+    .from('media_assets')
+    .update({ uploaded_at: new Date().toISOString(), upload_id: null, size_bytes: head.size })
+    .eq('id', assetId)
   if (error) return { error: 'No se pudo confirmar la subida.' }
   revalidatePath(`/brands/${asset.brand_id}/media`)
   return { ok: true }
+}
+
+export async function abortMediaUpload(assetId: string): Promise<void> {
+  const asset = await pendingAsset(assetId)
+  if (!asset) return
+  if (asset.upload_id) await mediaStorage().abortMultipart(asset.storage_path, asset.upload_id).catch(() => undefined)
+  await createService().from('media_assets').delete().eq('id', assetId)
 }
