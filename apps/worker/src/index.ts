@@ -1,8 +1,9 @@
 import { createServiceClient } from '@programador/db'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
+import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
-import { runForever } from './loop'
+import { every, runForever } from './loop'
 
 const env = workerEnv()
 const db = createServiceClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
@@ -16,5 +17,18 @@ const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
 
 console.log(`worker iniciado (ciclo de ${env.LOOP_INTERVAL_MS} ms)`)
-await runForever([{ name: 'probe-media', run: () => probePendingMedia({ db, storage }) }], env.LOOP_INTERVAL_MS, controller.signal)
+await runForever(
+  [
+    { name: 'probe-media', run: () => probePendingMedia({ db, storage }) },
+    {
+      name: 'housekeeping',
+      run: every(60 * 60_000, async () => {
+        await purgeExpiredOauthSessions(db)
+        await abortAbandonedUploads(db, storage)
+      }),
+    },
+  ],
+  env.LOOP_INTERVAL_MS,
+  controller.signal,
+)
 console.log('worker detenido')

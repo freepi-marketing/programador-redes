@@ -30,3 +30,13 @@ export async function runForever(tasks: Task[], intervalMs: number, signal: Abor
     await sleep(Math.max(0, intervalMs - (Date.now() - started)), signal)
   }
 }
+
+/** Envuelve una tarea para que corra como máximo una vez cada `intervalMs`, aunque el ciclo sea más frecuente. */
+export function every(intervalMs: number, run: () => Promise<void>, now: () => number = Date.now): () => Promise<void> {
+  let last = Number.NEGATIVE_INFINITY
+  return async () => {
+    if (now() - last < intervalMs) return
+    last = now()
+    await run()
+  }
+}
