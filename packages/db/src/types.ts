@@ -299,6 +299,9 @@ isOneToOne: false
 "is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"purge_expired_oauth_sessions":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "require_team_member":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
