@@ -8,12 +8,17 @@ import { createMediaAsset, markMediaUploaded } from './actions'
 
 type Item = { name: string; progress: number; error?: string; done?: boolean }
 
-function uploadWithTus(file: File, objectName: string, accessToken: string, onProgress: (pct: number) => void) {
+function uploadWithTus(file: File, objectName: string, getAccessToken: () => Promise<string | undefined>, onProgress: (pct: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const upload = new tus.Upload(file, {
       endpoint: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/upload/resumable`,
       retryDelays: [0, 3000, 5000, 10000, 20000],
-      headers: { authorization: `Bearer ${accessToken}`, 'x-upsert': 'false' },
+      headers: { 'x-upsert': 'false' },
+      // Token fresco en cada petición: subidas largas sobreviven a la expiración del JWT (1 h)
+      onBeforeRequest: async (req) => {
+        const token = await getAccessToken()
+        if (token) req.setHeader('authorization', `Bearer ${token}`)
+      },
       uploadDataDuringCreation: true,
       removeFingerprintOnSuccess: true,
       // Solo se reanuda una subida del mismo objeto (mismo intento/asset), no por nombre/tamaño del archivo
@@ -40,8 +45,8 @@ export function MediaUploader({ brandId }: { brandId: string }) {
 
   async function handleFiles(files: FileList) {
     const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    if (!session) return
+    const getAccessToken = async () => (await supabase.auth.getSession()).data.session?.access_token
+    if (!(await getAccessToken())) return
     const start = items.length
     setItems((prev) => [...prev, ...Array.from(files, (f) => ({ name: f.name, progress: 0 }))])
 
@@ -51,7 +56,7 @@ export function MediaUploader({ brandId }: { brandId: string }) {
         const created = await createMediaAsset({ brandId, filename: file.name, mime: file.type, size: file.size })
         if ('error' in created) return update(index, { error: created.error })
         try {
-          await uploadWithTus(file, created.objectName, session.access_token, (progress) => update(index, { progress }))
+          await uploadWithTus(file, created.objectName, getAccessToken, (progress) => update(index, { progress }))
         } catch {
           return update(index, { error: 'Falló la subida. Intenta de nuevo.' })
         }
