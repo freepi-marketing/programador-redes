@@ -8,7 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
   const { data: isMember } = await supabase.rpc('is_team_member')
-  if (!isMember) redirect('/login?error=no-autorizado')
+  if (!isMember) redirect('/auth/signout')
 
   return (
     <div className="min-h-screen">
