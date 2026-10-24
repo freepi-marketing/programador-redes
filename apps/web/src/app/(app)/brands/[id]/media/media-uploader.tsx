@@ -16,6 +16,8 @@ function uploadWithTus(file: File, objectName: string, accessToken: string, onPr
       headers: { authorization: `Bearer ${accessToken}`, 'x-upsert': 'false' },
       uploadDataDuringCreation: true,
       removeFingerprintOnSuccess: true,
+      // Solo se reanuda una subida del mismo objeto (mismo intento/asset), no por nombre/tamaño del archivo
+      fingerprint: async () => `supabase-media:${objectName}`,
       chunkSize: 6 * 1024 * 1024, // Supabase exige trozos de 6 MB
       metadata: { bucketName: 'media', objectName, contentType: file.type, cacheControl: '3600' },
       onError: reject,
