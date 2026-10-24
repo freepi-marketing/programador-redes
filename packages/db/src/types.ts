@@ -1,0 +1,377 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "allowed_emails": {
+                  Row: {
+                    "created_at": string,"email": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"email": string
+                  }
+                  Update: {
+                    "created_at"?: string,"email"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"api_keys": {
+                  Row: {
+                    "created_at": string,"id": string,"key_hash": string,"last_used_at": string | null,"name": string,"revoked_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"key_hash": string,"last_used_at"?: string | null,"name": string,"revoked_at"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"key_hash"?: string,"last_used_at"?: string | null,"name"?: string,"revoked_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"brands": {
+                  Row: {
+                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"timezone": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"timezone"?: string
+                  }
+                  Update: {
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"timezone"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"media_assets": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_error": string | null,"probed_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"uploaded_at": string | null,"width": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "media_assets_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notification_settings": {
+                  Row: {
+                    "linked_at": string | null,"notify_on": Database["public"]['Enums']["notify_on"],"telegram_chat_id": number | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "linked_at"?: string | null,"notify_on"?: Database["public"]['Enums']["notify_on"],"telegram_chat_id"?: number | null,"user_id": string
+                  }
+                  Update: {
+                    "linked_at"?: string | null,"notify_on"?: Database["public"]['Enums']["notify_on"],"telegram_chat_id"?: number | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"oauth_sessions": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string,"expires_at": string,"id": string,"network": Database["public"]['Enums']["network"],"user_token_secret_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by": string,"expires_at"?: string,"id"?: string,"network": Database["public"]['Enums']["network"],"user_token_secret_id": string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string,"expires_at"?: string,"id"?: string,"network"?: Database["public"]['Enums']["network"],"user_token_secret_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "oauth_sessions_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"post_target_media": {
+                  Row: {
+                    "media_asset_id": string,"position": number,"post_target_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "media_asset_id": string,"position": number,"post_target_id": string
+                  }
+                  Update: {
+                    "media_asset_id"?: string,"position"?: number,"post_target_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_target_media_media_asset_id_fkey"
+      columns: ["media_asset_id"]
+isOneToOne: false
+      referencedRelation: "media_assets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "post_target_media_post_target_id_fkey"
+      columns: ["post_target_id"]
+isOneToOne: false
+      referencedRelation: "post_targets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"post_targets": {
+                  Row: {
+                    "attempts": number,"caption_override": string | null,"checkpoint": Json | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
+                  }
+                  Update: {
+                    "attempts"?: number,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_targets_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "post_targets_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"posts": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"created_at": string,"created_by": string | null,"id": string,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "posts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"publish_events": {
+                  Row: {
+                    "attempt": number,"created_at": string,"id": number,"post_target_id": string,"request_summary": Json | null,"response": Json | null,"result_kind": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempt": number,"created_at"?: string,"id"?: never,"post_target_id": string,"request_summary"?: Json | null,"response"?: Json | null,"result_kind": string
+                  }
+                  Update: {
+                    "attempt"?: number,"created_at"?: string,"id"?: never,"post_target_id"?: string,"request_summary"?: Json | null,"response"?: Json | null,"result_kind"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "publish_events_post_target_id_fkey"
+      columns: ["post_target_id"]
+isOneToOne: false
+      referencedRelation: "post_targets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"social_accounts": {
+                  Row: {
+                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "social_accounts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "is_team_member":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"vault_delete_secret":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"vault_read_secret":
+{ Args: { "p_id": string }; Returns: string
+                           },
+"vault_store_secret":
+{ Args: { "p_secret": string }; Returns: string
+                           }
+          }
+          Enums: {
+            "account_status": "active"|"needs_reconnect"|"disabled","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            "account_status": ["active", "needs_reconnect", "disabled"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused"]
+          }
+        }
+} as const

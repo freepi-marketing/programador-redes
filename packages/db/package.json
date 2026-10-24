@@ -1,0 +1,17 @@
+{
+  "name": "@programador/db",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "echo 'db: usa pnpm test:db desde la raíz (requiere supabase start)'",
+    "test:integration": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.0"
+  }
+}
