@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { ContentError, KIND_MISMATCH, NO_VIDEO } from './errors'
 
 const run = promisify(execFile)
 
@@ -27,7 +28,7 @@ interface FfprobeJson {
 
 export function parseFfprobe(json: FfprobeJson): MediaProbe {
   const stream = json.streams?.find((s) => s.codec_type === 'video' && s.width && s.height)
-  if (!stream) throw new Error('El archivo no tiene imagen ni video.')
+  if (!stream) throw new ContentError(NO_VIDEO)
   const rotation = stream.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? Number(stream.tags?.rotate ?? 0)
   const rotated = Math.abs(rotation) % 180 === 90
   const duration = json.format?.duration ? Number.parseFloat(json.format.duration) : Number.NaN
@@ -61,4 +62,10 @@ export async function thumbnail(url: string, kind: 'image' | 'video'): Promise<B
   if (kind === 'image') return grabFrame(url, null)
   const frame = await grabFrame(url, 1)
   return frame.length > 0 ? frame : grabFrame(url, null)
+}
+
+/** Una imagen no dura (o dura un cuadro); un video sí. Detecta archivos con extensión o tipo engañoso. */
+export function assertKindMatches(kind: 'image' | 'video', meta: MediaProbe): void {
+  const isVideo = meta.durationSec !== null && meta.durationSec > 0.1
+  if ((kind === 'video') !== isVideo) throw new ContentError(KIND_MISMATCH)
 }

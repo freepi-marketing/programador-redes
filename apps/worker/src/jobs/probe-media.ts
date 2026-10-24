@@ -1,29 +1,25 @@
 import type { Db } from '@programador/db'
-import { probe, thumbnail } from '../media/ffprobe'
-import { describeProbeError } from '../media/errors'
+import type { Storage } from '@programador/storage'
+import { describeProbeError, isContentError } from '../media/errors'
+import { assertKindMatches, probe, thumbnail } from '../media/ffprobe'
 import { thumbnailPathFor } from '../media/paths'
+import { MAX_PROBE_ATTEMPTS, probeRetryDelaySec } from '../media/retry'
 
-/** Mide los medios recién subidos y genera su miniatura. Un archivo ilegible queda con probe_error y no se reintenta. */
-export async function probePendingMedia(db: Db, limit = 5): Promise<void> {
-  const { data: assets, error } = await db
-    .from('media_assets')
-    .select('id, kind, storage_path')
-    .not('uploaded_at', 'is', null)
-    .is('probed_at', null)
-    .is('probe_error', null)
-    .order('created_at')
-    .limit(limit)
+/**
+ * Mide los medios recién subidos y genera su miniatura.
+ * Un archivo ilegible queda con probe_error de inmediato; los errores temporales (red, R2, base) se reintentan con espera creciente.
+ */
+export async function probePendingMedia({ db, storage }: { db: Db; storage: Storage }, limit = 3): Promise<void> {
+  const { data: assets, error } = await db.rpc('claim_media_to_probe', { p_limit: limit })
   if (error) throw error
 
   for (const asset of assets ?? []) {
     try {
-      const { data: signed, error: signError } = await db.storage.from('media').createSignedUrl(asset.storage_path, 600)
-      if (signError) throw signError
-      const meta = await probe(signed.signedUrl)
-      const thumb = await thumbnail(signed.signedUrl, asset.kind)
+      const url = await storage.presignGet(asset.storage_path, 600)
+      const meta = await probe(url)
+      assertKindMatches(asset.kind, meta)
       const thumbPath = thumbnailPathFor(asset.id)
-      const { error: uploadError } = await db.storage.from('media').upload(thumbPath, thumb, { contentType: 'image/jpeg', upsert: true })
-      if (uploadError) throw uploadError
+      await storage.put(thumbPath, await thumbnail(url, asset.kind), 'image/jpeg')
       const { error: updateError } = await db
         .from('media_assets')
         .update({
@@ -38,8 +34,17 @@ export async function probePendingMedia(db: Db, limit = 5): Promise<void> {
       console.log(`[probe-media] ${asset.id} ${meta.width}x${meta.height}`)
     } catch (err) {
       const message = describeProbeError(err)
-      await db.from('media_assets').update({ probe_error: message }).eq('id', asset.id)
-      console.error(`[probe-media] ${asset.id} ${message}`)
+      const attempts = asset.probe_attempts + 1
+      const giveUp = isContentError(err) || attempts >= MAX_PROBE_ATTEMPTS
+      await db
+        .from('media_assets')
+        .update(
+          giveUp
+            ? { probe_attempts: attempts, probe_error: message }
+            : { probe_attempts: attempts, next_probe_at: new Date(Date.now() + probeRetryDelaySec(attempts) * 1000).toISOString() },
+        )
+        .eq('id', asset.id)
+      console.error(`[probe-media] ${asset.id} intento ${attempts}${giveUp ? ' (definitivo)' : ''}: ${message}`)
     }
   }
 }

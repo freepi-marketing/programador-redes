@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { describeProbeError } from './errors'
+import { ContentError, describeProbeError, isContentError, KIND_MISMATCH, NO_VIDEO } from './errors'
 
 const url = 'http://127.0.0.1:54321/storage/v1/object/sign/media/a/b/c.png?token=eyJabc.def'
 
 describe('describeProbeError', () => {
   it('traduce el error de archivo sin imagen ni video', () => {
-    expect(describeProbeError(new Error('El archivo no tiene imagen ni video.'))).toBe('El archivo no tiene imagen ni video.')
+    expect(describeProbeError(new ContentError(NO_VIDEO))).toBe('El archivo no tiene imagen ni video.')
   })
 
   it('usa solo stderr y oculta las URLs', () => {
@@ -32,5 +32,20 @@ describe('describeProbeError', () => {
   it('stderr como Buffer también funciona', () => {
     const err = Object.assign(new Error('x'), { stderr: Buffer.from(`fallo en ${url}`) })
     expect(describeProbeError(err)).toBe('No se pudo leer el archivo: fallo en [url]')
+  })
+})
+
+describe('isContentError', () => {
+  it('reconoce archivos que no se pueden leer', () => {
+    expect(isContentError(new ContentError(KIND_MISMATCH))).toBe(true)
+    expect(isContentError(Object.assign(new Error('Command failed'), { stderr: '[url]: Invalid data found when processing input' }))).toBe(true)
+    expect(isContentError(Object.assign(new Error('Command failed'), { stderr: 'moov atom not found' }))).toBe(true)
+  })
+  it('trata como temporales los errores de red, R2 o base de datos', () => {
+    expect(isContentError(new Error('fetch failed'))).toBe(false)
+    expect(isContentError(Object.assign(new Error('Command failed'), { stderr: 'Connection timed out', killed: true }))).toBe(false)
+  })
+  it('describe el error de tipo con su mensaje', () => {
+    expect(describeProbeError(new ContentError(KIND_MISMATCH))).toBe(KIND_MISMATCH)
   })
 })

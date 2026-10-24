@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseFfprobe } from './ffprobe'
+import { KIND_MISMATCH } from './errors'
+import { assertKindMatches, parseFfprobe } from './ffprobe'
 
 describe('parseFfprobe', () => {
   it('lee medidas y duración de un video', () => {
@@ -33,5 +34,17 @@ describe('parseFfprobe', () => {
 
   it('falla si no hay stream de imagen/video', () => {
     expect(() => parseFfprobe({ streams: [{ codec_type: 'audio' }], format: {} })).toThrow('El archivo no tiene imagen ni video.')
+  })
+})
+
+describe('assertKindMatches', () => {
+  it('acepta imágenes sin duración y videos con duración', () => {
+    expect(() => assertKindMatches('image', { width: 1, height: 1, durationSec: null })).not.toThrow()
+    expect(() => assertKindMatches('image', { width: 1, height: 1, durationSec: 0.04 })).not.toThrow()
+    expect(() => assertKindMatches('video', { width: 1, height: 1, durationSec: 12 })).not.toThrow()
+  })
+  it('rechaza un "video" que no lo es y una "imagen" que es video', () => {
+    expect(() => assertKindMatches('video', { width: 1, height: 1, durationSec: null })).toThrow(KIND_MISMATCH)
+    expect(() => assertKindMatches('image', { width: 1, height: 1, durationSec: 30 })).toThrow(KIND_MISMATCH)
   })
 })
