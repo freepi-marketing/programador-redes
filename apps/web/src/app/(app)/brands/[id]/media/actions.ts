@@ -47,7 +47,7 @@ async function pendingAsset(assetId: string) {
   const supabase = await createClient()
   const { data } = await supabase
     .from('media_assets')
-    .select('id, brand_id, storage_path, upload_id')
+    .select('id, brand_id, storage_path, upload_id, size_bytes')
     .eq('id', assetId)
     .is('uploaded_at', null)
     .maybeSingle()
@@ -57,6 +57,10 @@ async function pendingAsset(assetId: string) {
 export async function completeMediaUpload(assetId: string, parts: UploadedPart[]): Promise<{ ok: true } | { error: string }> {
   const asset = await pendingAsset(assetId)
   if (!asset?.upload_id) return { error: 'Archivo no encontrado.' }
+  const numbers = parts.map((p) => p.partNumber).sort((a, b) => a - b)
+  if (numbers.length !== partCount(asset.size_bytes) || numbers.some((n, i) => n !== i + 1)) {
+    return { error: 'Faltan partes del archivo. Intenta de nuevo.' }
+  }
   const storage = mediaStorage()
   try {
     await storage.completeMultipart(asset.storage_path, asset.upload_id, parts)
@@ -85,6 +89,9 @@ export async function completeMediaUpload(assetId: string, parts: UploadedPart[]
 export async function abortMediaUpload(assetId: string): Promise<void> {
   const asset = await pendingAsset(assetId)
   if (!asset) return
-  if (asset.upload_id) await mediaStorage().abortMultipart(asset.storage_path, asset.upload_id).catch(() => undefined)
+  const storage = mediaStorage()
+  if (asset.upload_id) await storage.abortMultipart(asset.storage_path, asset.upload_id).catch(() => undefined)
+  // Por si la subida ya se había completado.
+  await storage.remove(asset.storage_path).catch(() => undefined)
   await createService().from('media_assets').delete().eq('id', assetId)
 }
