@@ -1,5 +1,6 @@
 import type { Db } from '@programador/db'
 import { probe, thumbnail } from '../media/ffprobe'
+import { thumbnailPathFor } from '../media/paths'
 
 /** Mide los medios recién subidos y genera su miniatura. Un archivo ilegible queda con probe_error y no se reintenta. */
 export async function probePendingMedia(db: Db, limit = 5): Promise<void> {
@@ -19,7 +20,7 @@ export async function probePendingMedia(db: Db, limit = 5): Promise<void> {
       if (signError) throw signError
       const meta = await probe(signed.signedUrl)
       const thumb = await thumbnail(signed.signedUrl, asset.kind)
-      const thumbPath = `${asset.storage_path.split('/').slice(0, -1).join('/')}/thumb.jpg`
+      const thumbPath = thumbnailPathFor(asset.id)
       const { error: uploadError } = await db.storage.from('media').upload(thumbPath, thumb, { contentType: 'image/jpeg', upsert: true })
       if (uploadError) throw uploadError
       const { error: updateError } = await db
