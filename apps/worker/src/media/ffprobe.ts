@@ -1,0 +1,58 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+
+const run = promisify(execFile)
+
+export interface MediaProbe {
+  width: number
+  height: number
+  durationSec: number | null
+}
+
+interface FfprobeJson {
+  streams?: Array<{
+    codec_type?: string
+    width?: number
+    height?: number
+    tags?: { rotate?: string }
+    side_data_list?: Array<{ rotation?: number }>
+  }>
+  format?: { duration?: string; format_name?: string }
+}
+
+export function parseFfprobe(json: FfprobeJson): MediaProbe {
+  const stream = json.streams?.find((s) => s.codec_type === 'video' && s.width && s.height)
+  if (!stream) throw new Error('El archivo no tiene imagen ni video.')
+  const rotation = stream.side_data_list?.find((d) => d.rotation !== undefined)?.rotation ?? Number(stream.tags?.rotate ?? 0)
+  const rotated = Math.abs(rotation) % 180 === 90
+  const duration = json.format?.duration ? Number.parseFloat(json.format.duration) : Number.NaN
+  return {
+    width: rotated ? stream.height! : stream.width!,
+    height: rotated ? stream.width! : stream.height!,
+    durationSec: Number.isFinite(duration) ? duration : null,
+  }
+}
+
+export async function probe(url: string): Promise<MediaProbe> {
+  const { stdout } = await run('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_streams', '-show_format', url], {
+    maxBuffer: 10 * 1024 * 1024,
+  })
+  return parseFfprobe(JSON.parse(stdout))
+}
+
+async function grabFrame(url: string, seekSec: number | null): Promise<Buffer> {
+  const seek = seekSec === null ? [] : ['-ss', String(seekSec)]
+  const { stdout } = await run(
+    'ffmpeg',
+    ['-v', 'error', ...seek, '-i', url, '-frames:v', '1', '-vf', 'scale=480:-2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+    { encoding: 'buffer', maxBuffer: 10 * 1024 * 1024 },
+  )
+  return stdout
+}
+
+/** JPG de 480 px de ancho. En videos toma el cuadro del segundo 1, o el primero si el video es más corto. */
+export async function thumbnail(url: string, kind: 'image' | 'video'): Promise<Buffer> {
+  if (kind === 'image') return grabFrame(url, null)
+  const frame = await grabFrame(url, 1)
+  return frame.length > 0 ? frame : grabFrame(url, null)
+}

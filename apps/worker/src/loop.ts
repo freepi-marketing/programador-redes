@@ -1,0 +1,32 @@
+export interface Task {
+  name: string
+  run: () => Promise<void>
+}
+
+type Logger = Pick<Console, 'error'>
+
+export async function tick(tasks: Task[], log: Logger = console): Promise<void> {
+  for (const task of tasks) {
+    try {
+      await task.run()
+    } catch (err) {
+      log.error(`[${task.name}]`, err)
+    }
+  }
+}
+
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+  })
+}
+
+/** Corre las tareas cada `intervalMs` (contando desde el inicio de cada ciclo) hasta que se aborte. */
+export async function runForever(tasks: Task[], intervalMs: number, signal: AbortSignal): Promise<void> {
+  while (!signal.aborted) {
+    const started = Date.now()
+    await tick(tasks)
+    await sleep(Math.max(0, intervalMs - (Date.now() - started)), signal)
+  }
+}
