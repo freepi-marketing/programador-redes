@@ -237,8 +237,26 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "is_team_member":
+            "approve_post":
+{ Args: { "p_post_id": string }; Returns: undefined
+                           },
+"assert_post_editable":
+{ Args: { "p_post_id": string }; Returns: undefined
+                           },
+"is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"require_team_member":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"retry_target":
+{ Args: { "p_target_id": string }; Returns: undefined
+                           },
+"schedule_post":
+{ Args: { "p_post_id": string }; Returns: undefined
+                           },
+"unschedule_post":
+{ Args: { "p_post_id": string }; Returns: undefined
                            },
 "vault_delete_secret":
 { Args: { "p_id": string }; Returns: undefined
