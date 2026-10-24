@@ -121,54 +121,54 @@ isOneToOne: false
                   ]
                 },"post_target_media": {
                   Row: {
-                    "media_asset_id": string,"position": number,"post_target_id": string
+                    "brand_id": string,"media_asset_id": string,"position": number,"post_target_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "media_asset_id": string,"position": number,"post_target_id": string
+                    "brand_id": string,"media_asset_id": string,"position": number,"post_target_id": string
                   }
                   Update: {
-                    "media_asset_id"?: string,"position"?: number,"post_target_id"?: string
+                    "brand_id"?: string,"media_asset_id"?: string,"position"?: number,"post_target_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "post_target_media_media_asset_id_fkey"
-      columns: ["media_asset_id"]
+      foreignKeyName: "post_target_media_asset_brand_fkey"
+      columns: ["media_asset_id","brand_id"]
 isOneToOne: false
       referencedRelation: "media_assets"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","brand_id"]
     },{
-      foreignKeyName: "post_target_media_post_target_id_fkey"
-      columns: ["post_target_id"]
+      foreignKeyName: "post_target_media_target_brand_fkey"
+      columns: ["post_target_id","brand_id"]
 isOneToOne: false
       referencedRelation: "post_targets"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","brand_id"]
     }
                   ]
                 },"post_targets": {
                   Row: {
-                    "attempts": number,"caption_override": string | null,"checkpoint": Json | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
+                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Update: {
-                    "attempts"?: number,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Relationships: [
                     {
-      foreignKeyName: "post_targets_post_id_fkey"
-      columns: ["post_id"]
-isOneToOne: false
-      referencedRelation: "posts"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "post_targets_social_account_id_fkey"
-      columns: ["social_account_id"]
+      foreignKeyName: "post_targets_account_brand_fkey"
+      columns: ["social_account_id","brand_id"]
 isOneToOne: false
       referencedRelation: "social_accounts"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","brand_id"]
+    },{
+      foreignKeyName: "post_targets_post_brand_fkey"
+      columns: ["post_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["id","brand_id"]
     }
                   ]
                 },"posts": {
