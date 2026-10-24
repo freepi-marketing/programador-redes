@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../src/types'
-import { signedInClient } from './helpers'
+import { createClient } from '@supabase/supabase-js'
+import { randomUUID } from 'node:crypto'
+import { admin, anonKey, signedInClient, url } from './helpers'
 
 let member: SupabaseClient<Database>
 let outsider: SupabaseClient<Database>
@@ -47,5 +49,15 @@ describe('RLS por equipo', () => {
     expect(sessions.error).not.toBeNull()
     const vault = await member.rpc('vault_store_secret', { p_secret: 'x' })
     expect(vault.error).not.toBeNull()
+  })
+
+  it('registrarse directo con un correo permitido no da acceso', async () => {
+    const email = `test-${randomUUID()}@example.com`
+    const { error: allowErr } = await admin.from('allowed_emails').insert({ email })
+    expect(allowErr).toBeNull()
+    const anon = createClient<Database>(url, anonKey, { auth: { persistSession: false } })
+    const { data, error } = await anon.auth.signUp({ email, password: 'test-password-123' })
+    expect(error).toBeNull()
+    expect(data.session).toBeNull()
   })
 })
