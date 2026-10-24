@@ -5,4 +5,6 @@ RUN corepack enable
 WORKDIR /app
 COPY . .
 RUN pnpm install --frozen-lockfile --filter @programador/worker...
-CMD ["pnpm", "--filter", "@programador/worker", "start"]
+USER node
+WORKDIR /app/apps/worker
+CMD ["node", "--import", "tsx", "src/index.ts"]
