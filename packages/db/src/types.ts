@@ -67,14 +67,14 @@ export type Database = {
                   ]
                 },"media_assets": {
                   Row: {
-                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"uploaded_at": string | null,"width": number | null
+                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"upload_id": string | null,"uploaded_at": string | null,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
+                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"upload_id"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
+                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"upload_id"?: string | null,"uploaded_at"?: string | null,"width"?: number | null
                   }
                   Relationships: [
                     {
