@@ -44,16 +44,28 @@ export async function upsertSocialAccount(db: Db, input: SocialAccountInput): Pr
     meta: (input.meta ?? {}) as NonNullable<Json>,
   }
 
+  let id: string
+  try {
+    if (existing) {
+      const { error } = await db.from('social_accounts').update(fields).eq('id', existing.id)
+      if (error) throw error
+      id = existing.id
+    } else {
+      const { data, error } = await db.from('social_accounts').insert(fields).select('id').single()
+      if (error) throw error
+      id = data.id
+    }
+  } catch (err) {
+    // Si no se guardó la fila, los secretos nuevos no los referencia nadie.
+    await deleteSecret(db, accessId)
+    if (refreshId) await deleteSecret(db, refreshId)
+    throw err
+  }
+
   if (existing) {
-    const { error } = await db.from('social_accounts').update(fields).eq('id', existing.id)
-    if (error) throw error
     for (const oldId of [existing.access_token_secret_id, existing.refresh_token_secret_id]) {
       if (oldId) await deleteSecret(db, oldId)
     }
-    return existing.id
   }
-
-  const { data, error } = await db.from('social_accounts').insert(fields).select('id').single()
-  if (error) throw error
-  return data.id
+  return id
 }

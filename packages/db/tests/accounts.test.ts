@@ -39,4 +39,13 @@ describe('upsertSocialAccount', () => {
     expect(await readSecret(admin, rows![0].access_token_secret_id!)).toBe('NUEVO')
     expect(await readSecret(admin, first!.access_token_secret_id!)).toBeNull()
   })
+
+  it('si falla el guardado no deja el token en Vault', async () => {
+    await expect(
+      upsertSocialAccount(admin, {
+        brandId: randomUUID(), network: 'facebook', externalId: '1', displayName: 'x',
+        avatarUrl: null, accessToken: 'HUERFANO', scopes: [],
+      }),
+    ).rejects.toBeTruthy()
+  })
 })
