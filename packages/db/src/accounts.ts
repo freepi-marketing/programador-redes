@@ -17,11 +17,11 @@ export interface SocialAccountInput {
   meta?: Record<string, unknown>
 }
 
-/** Crea o reconecta una cuenta. Los tokens nuevos van a Vault y los anteriores se borran. */
+/** Crea o reconecta una cuenta. Los tokens nuevos van a Vault; un trigger de la base borra los reemplazados. */
 export async function upsertSocialAccount(db: Db, input: SocialAccountInput): Promise<string> {
   const { data: existing, error: selectError } = await db
     .from('social_accounts')
-    .select('id, access_token_secret_id, refresh_token_secret_id')
+    .select('id')
     .eq('brand_id', input.brandId)
     .eq('network', input.network)
     .eq('external_id', input.externalId)
@@ -62,10 +62,5 @@ export async function upsertSocialAccount(db: Db, input: SocialAccountInput): Pr
     throw err
   }
 
-  if (existing) {
-    for (const oldId of [existing.access_token_secret_id, existing.refresh_token_secret_id]) {
-      if (oldId) await deleteSecret(db, oldId)
-    }
-  }
   return id
 }

@@ -147,14 +147,14 @@ isOneToOne: false
                   ]
                 },"post_targets": {
                   Row: {
-                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
+                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"claim_count": number,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"lease_token": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"retry_requested_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Update: {
-                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Relationships: [
                     {
@@ -240,24 +240,30 @@ isOneToOne: false
             "approve_post":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
+"approve_post_as":
+{ Args: { "p_actor": string,"p_post_id": string }; Returns: undefined
+                           },
 "assert_post_editable":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
 "claim_due_targets":
-{ Args: { "p_lease"?: string,"p_limit": number }; Returns: {
+{ Args: { "p_grace"?: string,"p_lease"?: string,"p_limit": number,"p_max_claims"?: number,"p_retry_window"?: string }; Returns: {
               "attempts": number,
 "brand_id": string,
 "caption_override": string | null,
 "checkpoint": Json | null,
+"claim_count": number,
 "external_id": string | null,
 "format": Database["public"]['Enums']["target_format"],
 "id": string,
 "last_error": string | null,
+"lease_token": string | null,
 "next_attempt_at": string | null,
 "options": NonNullable<Json>,
 "permalink": string | null,
 "post_id": string,
 "published_at": string | null,
+"retry_requested_at": string | null,
 "social_account_id": string,
 "status": Database["public"]['Enums']["target_status"]
             }[]
@@ -268,25 +274,28 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "claim_media_to_probe":
-{ Args: { "p_lease"?: string,"p_limit": number }; Returns: {
+{ Args: { "p_lease"?: string,"p_limit": number,"p_max_attempts"?: number }; Returns: {
               "id": string,"kind": Database["public"]['Enums']["media_kind"],"probe_attempts": number,"storage_path": string
             }[]
                            },
 "expire_overdue_targets":
-{ Args: { "p_grace"?: string }; Returns: {
+{ Args: { "p_grace"?: string,"p_retry_window"?: string }; Returns: {
               "attempts": number,
 "brand_id": string,
 "caption_override": string | null,
 "checkpoint": Json | null,
+"claim_count": number,
 "external_id": string | null,
 "format": Database["public"]['Enums']["target_format"],
 "id": string,
 "last_error": string | null,
+"lease_token": string | null,
 "next_attempt_at": string | null,
 "options": NonNullable<Json>,
 "permalink": string | null,
 "post_id": string,
 "published_at": string | null,
+"retry_requested_at": string | null,
 "social_account_id": string,
 "status": Database["public"]['Enums']["target_status"]
             }[]
@@ -296,8 +305,14 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"extend_lease":
+{ Args: { "p_lease"?: string,"p_lease_token": string,"p_target_id": string }; Returns: boolean
+                           },
 "is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"is_team_user":
+{ Args: { "p_user": string }; Returns: boolean
                            },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -305,14 +320,29 @@ isOneToOne: false
 "require_team_member":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"require_team_user":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "retry_target":
 { Args: { "p_target_id": string }; Returns: undefined
+                           },
+"retry_target_as":
+{ Args: { "p_actor": string,"p_target_id": string }; Returns: undefined
                            },
 "schedule_post":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
+"schedule_post_as":
+{ Args: { "p_actor": string,"p_post_id": string }; Returns: undefined
+                           },
+"target_overdue":
+{ Args: { "p_attempts": number,"p_checkpoint": Json,"p_due": string,"p_grace": string,"p_retry_window": string,"p_status": Database["public"]['Enums']["target_status"] }; Returns: boolean
+                           },
 "unschedule_post":
 { Args: { "p_post_id": string }; Returns: undefined
+                           },
+"unschedule_post_as":
+{ Args: { "p_actor": string,"p_post_id": string }; Returns: undefined
                            },
 "vault_delete_secret":
 { Args: { "p_id": string }; Returns: undefined

@@ -108,4 +108,38 @@ describe('estados de publicación', () => {
     expect(t.attempts).toBe(0)
     expect(t.last_error).toBeNull()
   })
+  it('borrar una publicación programada está bloqueado', async () => {
+    const { postId } = await setup()
+    await member.rpc('schedule_post', { p_post_id: postId })
+    const blocked = await member.from('posts').delete().eq('id', postId)
+    expect(blocked.error?.message).toContain('post_not_editable')
+    expect((await member.rpc('unschedule_post', { p_post_id: postId })).error).toBeNull()
+    expect((await member.from('posts').delete().eq('id', postId)).error).toBeNull()
+  })
+
+  it('el servidor programa y aprueba en nombre de un miembro', async () => {
+    const memberId = (await member.auth.getUser()).data.user!.id
+    const { postId } = await setup({ source: 'claude' })
+    expect((await admin.rpc('schedule_post_as', { p_post_id: postId, p_actor: memberId })).error).toBeNull()
+    const { data: scheduled } = await admin.from('post_targets').select('status').eq('post_id', postId)
+    expect(scheduled![0].status).toBe('pending_approval')
+    expect((await admin.rpc('approve_post_as', { p_post_id: postId, p_actor: memberId })).error).toBeNull()
+    const { data: post } = await admin.from('posts').select('approved_by').eq('id', postId).single()
+    expect(post!.approved_by).toBe(memberId)
+
+    const other = await setup({ source: 'claude' })
+    const { error } = await admin.rpc('schedule_post_as', { p_post_id: other.postId, p_actor: randomUUID() })
+    expect(error?.message).toContain('not_team_member')
+  })
+
+  it('reprogramar lo de Claude borra la aprobación anterior', async () => {
+    const { postId, targetId } = await setup({ source: 'claude' })
+    await member.rpc('schedule_post', { p_post_id: postId })
+    expect((await member.rpc('approve_post', { p_post_id: postId })).error).toBeNull()
+    expect((await member.rpc('unschedule_post', { p_post_id: postId })).error).toBeNull()
+    expect((await member.rpc('schedule_post', { p_post_id: postId })).error).toBeNull()
+    const { data: post } = await admin.from('posts').select('approved_by').eq('id', postId).single()
+    expect(post!.approved_by).toBeNull()
+    expect((await targetRow(targetId)).status).toBe('pending_approval')
+  })
 })
