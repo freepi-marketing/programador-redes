@@ -16,7 +16,8 @@ Visión a futuro: integrarse como módulo del CRM Freeleads. Por eso la lógica 
 | Usuario inicial | Interno (equipo de la agencia) | Arranca como herramienta propia |
 | "Marcas" | Multi-cliente: cada marca agrupa sus cuentas | Igual que Metricool |
 | Motor de publicación | Integraciones nativas directas (Meta Graph API, TikTok Content Posting API, YouTube Data API v3) | Control total, sin costo por cuenta, listo para Freeleads |
-| Stack | Next.js + Supabase | Login, Postgres y storage incluidos |
+| Stack | Next.js + Supabase (plan gratis) | Login, Postgres y Vault incluidos |
+| Medios | Cloudflare R2 (S3-compatible), no Supabase Storage | El plan gratis de Supabase limita a 50 MB por archivo y 1 GB en total; R2 da 10 GB gratis y no cobra la descarga (decidido 2026-10-24) |
 | Notificaciones | Bot de Telegram | Avisos inmediatos en el celular, con botón de reintentar |
 | Acceso de Claude | Servidor MCP propio, solo para Claude Code, con API key | Claude puede subir medios, crear y programar; v1 sin OAuth |
 | Lo que crea Claude | Queda "por aprobar" (autoaprobación opcional por marca) | Nada sale publicado sin que una persona lo vea |
@@ -65,7 +66,7 @@ Analíticas, inbox de comentarios/DMs, flujo de aprobación de clientes, generac
 ┌───────────────┐      ┌─────────────────────────┐      ┌──────────────────────┐
 │  apps/web     │      │  Supabase               │      │  apps/worker (Node)  │
 │  Next.js      │◄────►│  Postgres + Auth        │◄────►│  ciclo cada minuto,  │
-│  (Vercel)     │      │  Storage (medios)       │      │  publica trabajos    │
+│  (Vercel)     │      │  (medios en R2)         │      │  publica trabajos    │
 │               │      │  Vault (tokens)         │      │  (Railway)           │
 └───────┬───────┘      └─────────────────────────┘      └──────────┬───────────┘
         │ webhook Telegram                                          │
@@ -98,9 +99,9 @@ type PublishResult =
 `publish` es **reanudable**. Si la red publica en varios pasos, el adaptador devuelve `pending` con un checkpoint, el worker lo guarda y lo vuelve a llamar después. Ningún adaptador bloquea esperando.
 
 ### Flujos por red
-- **Instagram:** se crea un contenedor (`image_url`/`video_url` con una URL firmada de Storage válida por 24 h; `media_type` = `REELS` | `STORIES` | `CAROUSEL`, con contenedores hijos en el carrusel) → se consulta `status_code` hasta `FINISHED` (pending) → `media_publish` → se obtiene el permalink.
+- **Instagram:** se crea un contenedor (`image_url`/`video_url` con una URL firmada de R2 válida por 24 h; `media_type` = `REELS` | `STORIES` | `CAROUSEL`, con contenedores hijos en el carrusel) → se consulta `status_code` hasta `FINISHED` (pending) → `media_publish` → se obtiene el permalink.
 - **Facebook:** imagen vía `/{page}/photos`; video vía `/{page}/videos`; reel vía `/{page}/video_reels` (start → upload → finish, pending mientras procesa); story vía `/{page}/photo_stories` o `/{page}/video_stories`. Se usa el token de página, que no vence si se derivó de un token de usuario de larga duración.
-- **TikTok:** `creator_info/query` (al editar y justo antes de publicar) → `post/publish/video/init` con `FILE_UPLOAD` → se sube por partes desde Storage → se consulta `publish/status/fetch` (pending). Para carruseles de fotos se usa `content/init` con `PULL_FROM_URL`, lo que requiere verificar el dominio de Storage o de un proxy propio. El access token dura 24 h y el refresh token 365 días; el worker los refresca.
+- **TikTok:** `creator_info/query` (al editar y justo antes de publicar) → `post/publish/video/init` con `FILE_UPLOAD` → se sube por partes desde R2 → se consulta `publish/status/fetch` (pending). Para carruseles de fotos se usa `content/init` con `PULL_FROM_URL`, lo que requiere verificar ante TikTok un dominio propio conectado al bucket de R2. El access token dura 24 h y el refresh token 365 días; el worker los refresca.
 - **YouTube:** subida resumable con `videos.insert`. Si la publicación está programada, se sube por adelantado (en cuanto el trabajo está listo) con `privacyStatus: private` y `publishAt`, para que YouTube la publique a la hora. Un Short es un video vertical de ≤ 3 min; se agrega `#Shorts` al título si no lo trae.
 
 ### Modelo de datos
@@ -118,7 +119,9 @@ type PublishResult =
 Las tablas usan RLS. En la v1, cualquier usuario autenticado del equipo ve todas las marcas; la columna `brand_id` deja preparado el control por marca para el futuro multi-tenant.
 
 ### Medios
-- Se suben directo del navegador a Supabase Storage con una URL firmada de subida (subida resumable TUS para archivos > 6 MB). Límite v1: 1 GB por archivo.
+- Se guardan en un bucket privado de **Cloudflare R2**: `<brandId>/<assetId>/<nombre>` para originales y `thumbs/<assetId>.jpg` para miniaturas. Hay un bucket para desarrollo y otro para producción.
+- Se suben directo del navegador a R2 con **subida multiparte** (partes de 16 MB). El servidor verifica que la marca sea visible para el usuario, crea la subida y firma una URL de `PUT` por parte. El navegador sube las partes (3 a la vez, con reintentos por parte) y el servidor cierra la subida y lee el tamaño y tipo reales del objeto. Límite v1: 1 GB por archivo.
+- Ni el navegador ni Claude tienen credenciales de R2: todo acceso es por URL firmada de vida corta (lectura 1 h para la web; 24 h para que Meta descargue).
 - Al terminar la subida, el asset queda con `probed_at = null`. En cada ciclo, el worker toma los assets sin medir, lee los metadatos con ffprobe, genera la miniatura y llena `width`/`height`/`duration_sec`/`thumbnail_path`/`probed_at`. El editor no deja programar con un asset sin medir.
 
 ## 6. Programador (worker)
@@ -221,9 +224,10 @@ Claude, desde Claude Code, puede consultar marcas y cuentas, subir medios, crear
 ## 13. Fases de entrega
 
 1. **Base:** monorepo, esquema, auth, marcas, conexión de cuentas de Meta, biblioteca de medios.
-2. **Meta completo:** adaptadores de IG y FB (todos los formatos), worker, calendario, Telegram, servidor MCP con flujo de aprobación. *Desde aquí reemplaza a Metricool para IG/FB, y Claude ya puede programar.*
-3. **TikTok:** adaptador + UI obligatoria de la auditoría. La auditoría se solicita en la fase 1 para que esté aprobada aquí.
-4. **YouTube:** adaptador con subida por adelantado y `publishAt`. La verificación de Google y el aumento de cuota se solicitan en la fase 1.
+2. **Medios en R2 y cimientos de publicación:** biblioteca de medios sobre R2, endurecimiento del worker y la base de datos que necesita el motor de publicación (consistencia de marca, estados protegidos con RPCs, reclamo de trabajos con `SKIP LOCKED`, limpieza de Vault).
+3. **Meta completo:** adaptadores de IG y FB (todos los formatos), programador del worker, calendario, Telegram, servidor MCP con flujo de aprobación. *Desde aquí reemplaza a Metricool para IG/FB, y Claude ya puede programar.*
+4. **TikTok:** adaptador + UI obligatoria de la auditoría. La auditoría se solicita en la fase 1 para que esté aprobada aquí.
+5. **YouTube:** adaptador con subida por adelantado y `publishAt`. La verificación de Google y el aumento de cuota se solicitan en la fase 1.
 
 ## 14. Trámites externos a iniciar ya
 
@@ -231,3 +235,4 @@ Claude, desde Claude Code, puede consultar marcas y cuentas, subir medios, crear
 - Crear la app de TikTok for Developers, solicitar Content Posting API y **auditoría**.
 - Crear el proyecto de Google Cloud, configurar la pantalla de consentimiento OAuth y solicitar la **verificación** + auditoría/aumento de cuota de la YouTube Data API.
 - Crear el bot de Telegram con BotFather.
+- Crear la cuenta de Cloudflare y los buckets de R2 (desarrollo y producción) con su token de API.
