@@ -10,6 +10,10 @@ const schema = z.object({
   META_APP_SECRET: z.string().min(1),
   META_GRAPH_VERSION: z.string().default('v23.0'),
   OAUTH_STATE_SECRET: z.string().min(32),
+  R2_ACCOUNT_ID: z.string().min(1),
+  R2_ACCESS_KEY_ID: z.string().min(1),
+  R2_SECRET_ACCESS_KEY: z.string().min(1),
+  R2_BUCKET: z.string().min(1),
 })
 
 let cached: z.infer<typeof schema> | undefined
