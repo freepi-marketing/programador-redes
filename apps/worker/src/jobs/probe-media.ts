@@ -34,14 +34,14 @@ export async function probePendingMedia({ db, storage }: { db: Db; storage: Stor
       console.log(`[probe-media] ${asset.id} ${meta.width}x${meta.height}`)
     } catch (err) {
       const message = describeProbeError(err)
-      const attempts = asset.probe_attempts + 1
+      const attempts = asset.probe_attempts
       const giveUp = isContentError(err) || attempts >= MAX_PROBE_ATTEMPTS
       await db
         .from('media_assets')
         .update(
           giveUp
-            ? { probe_attempts: attempts, probe_error: message }
-            : { probe_attempts: attempts, next_probe_at: new Date(Date.now() + probeRetryDelaySec(attempts) * 1000).toISOString() },
+            ? { probe_error: message }
+            : { next_probe_at: new Date(Date.now() + probeRetryDelaySec(attempts) * 1000).toISOString() },
         )
         .eq('id', asset.id)
       console.error(`[probe-media] ${asset.id} intento ${attempts}${giveUp ? ' (definitivo)' : ''}: ${message}`)
