@@ -53,11 +53,13 @@ export async function savePost(input: SaveInput, intent: 'draft' | 'schedule'): 
   }
 
   // Si estaba programada, primero se desprograma (la base no deja editar lo programado).
+  let unscheduled = false
   if (input.postId) {
     const existing = await loadPost(input.postId)
     if (existing && existing.targets.some((t) => t.status === 'scheduled' || t.status === 'pending_approval')) {
       const { error } = await supabase.rpc('unschedule_post', { p_post_id: input.postId })
       if (error) return { ok: false, error: dbErrorMessage(error), postId: input.postId }
+      unscheduled = true
     }
   }
 
@@ -74,7 +76,11 @@ export async function savePost(input: SaveInput, intent: 'draft' | 'schedule'): 
     p_scheduled_at: scheduledAt ?? undefined,
     p_post_id: input.postId ?? undefined,
   })
-  if (error || !postId) return { ok: false, error: dbErrorMessage(error), postId: input.postId ?? undefined }
+  if (error || !postId) {
+    if (unscheduled) refresh(input.postId ?? undefined)
+    const prefix = unscheduled ? 'No se guardaron los cambios y la publicación quedó desprogramada: ' : ''
+    return { ok: false, error: prefix + dbErrorMessage(error), postId: input.postId ?? undefined }
+  }
 
   if (intent === 'schedule') {
     const { error: scheduleError } = await supabase.rpc('schedule_post', { p_post_id: postId })
@@ -148,7 +154,11 @@ export async function reschedulePost(postId: string, newDayKey: string): Promise
     if (error) return { ok: false, error: dbErrorMessage(error), postId }
   }
   const { error: updateError } = await supabase.from('posts').update({ scheduled_at: scheduledAt }).eq('id', postId)
-  if (updateError) return { ok: false, error: dbErrorMessage(updateError), postId }
+  if (updateError) {
+    refresh(postId)
+    const prefix = wasScheduled ? 'No se movió y la publicación quedó desprogramada: ' : ''
+    return { ok: false, error: prefix + dbErrorMessage(updateError), postId }
+  }
   if (wasScheduled) {
     const { error } = await supabase.rpc('schedule_post', { p_post_id: postId })
     if (error) {
