@@ -5,7 +5,8 @@ import { createServiceClient } from '@programador/db'
 import { z } from 'zod'
 
 const FORMATS = ['post', 'carousel', 'reel', 'story', 'video'] as const
-const FINAL = ['published', 'failed', 'expired', 'paused']
+const FINAL = ['published', 'failed', 'expired', 'paused', 'needs_review']
+const MAX_MINUTES = 7 * 24 * 60
 
 const { values } = parseArgs({
   options: {
@@ -20,8 +21,9 @@ const { values } = parseArgs({
 })
 
 const format = z.enum(FORMATS).safeParse(values.formato)
-if (!values.cuenta || !values.equipo || !format.success) {
-  console.error('Uso: publicar-prueba --cuenta <social_account_id> --formato <post|carousel|reel|story|video> --equipo <correo> [--medios id1,id2] [--texto "..."] [--en minutos]')
+const minutes = z.coerce.number().finite().min(1).max(MAX_MINUTES).safeParse(values.en)
+if (!values.cuenta || !values.equipo || !format.success || !minutes.success) {
+  console.error('Uso: publicar-prueba --cuenta <social_account_id> --formato <post|carousel|reel|story|video> --equipo <correo> [--medios id1,id2] [--texto "..."] [--en minutos (1 a 10080)]')
   process.exit(1)
 }
 
@@ -38,7 +40,7 @@ const { data: users } = await db.auth.admin.listUsers({ perPage: 1000 })
 const actor = users?.users.find((u) => u.email?.toLowerCase() === values.equipo!.toLowerCase())
 if (!actor) fail('No existe un usuario con ese correo.')
 
-const scheduledAt = new Date(Date.now() + Number(values.en) * 60_000).toISOString()
+const scheduledAt = new Date(Date.now() + minutes.data * 60_000).toISOString()
 const { data: post, error: postError } = await db
   .from('posts')
   .insert({ brand_id: account!.brand_id, base_caption: values.texto, scheduled_at: scheduledAt, created_by: actor!.id })

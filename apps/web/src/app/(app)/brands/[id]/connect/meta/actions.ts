@@ -7,6 +7,14 @@ import { closeMetaSession, loadMetaSession } from '@/lib/meta-session'
 import { createClient } from '@/lib/supabase/server'
 import { createService } from '@/lib/supabase/service'
 
+type Service = ReturnType<typeof createService>
+
+/** Reanuda lo pausado de la cuenta; si falla, la conexión sigue valiendo y se registra para revisarlo. */
+async function resumeTargets(service: Service, accountId: string) {
+  const { error } = await service.rpc('resume_account_targets', { p_account_id: accountId })
+  if (error) console.error(`[connect/meta] no se pudieron reanudar los destinos de ${accountId}: ${error.message}`)
+}
+
 export async function connectMetaAccounts(sessionId: string, formData: FormData) {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -28,7 +36,7 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
           brandId: session.brandId, network: 'facebook', externalId: page.id, displayName: page.name,
           avatarUrl: page.pictureUrl, accessToken: page.pageToken, scopes,
         })
-        await service.rpc('resume_account_targets', { p_account_id: accountId })
+        await resumeTargets(service, accountId)
         count++
       }
       if (page.instagram && selected.has(`instagram:${page.instagram.id}`)) {
@@ -38,7 +46,7 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
           displayName: `@${page.instagram.username}`, avatarUrl: page.instagram.pictureUrl,
           accessToken: page.pageToken, scopes, meta: { page_id: page.id },
         })
-        await service.rpc('resume_account_targets', { p_account_id: accountId })
+        await resumeTargets(service, accountId)
         count++
       }
     }
