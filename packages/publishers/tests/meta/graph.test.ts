@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { createGraphClient, GraphError } from '../../src/meta/graph'
@@ -39,5 +40,51 @@ describe('createGraphClient', () => {
     const err = (await client.get('me', {}).catch((e) => e)) as GraphError
     expect(err).toBeInstanceOf(GraphError)
     expect(err.status).toBe(502)
+  })
+})
+
+describe('createGraphClient con app secret', () => {
+  const secretClient = createGraphClient({ version: 'v26.0', appSecret: 'SECRETO' })
+  const proof = createHmac('sha256', 'SECRETO').update('TOKEN').digest('hex')
+
+  it('firma GET con appsecret_proof', async () => {
+    server.use(
+      http.get('https://graph.facebook.com/v26.0/me', ({ request }) =>
+        HttpResponse.json({ proof: new URL(request.url).searchParams.get('appsecret_proof') }),
+      ),
+    )
+    expect(await secretClient.get('me', { access_token: 'TOKEN' })).toEqual({ proof })
+  })
+
+  it('manda POST como formulario, con appsecret_proof', async () => {
+    server.use(
+      http.post('https://graph.facebook.com/v26.0/123/media', async ({ request }) => {
+        const form = new URLSearchParams(await request.text())
+        return HttpResponse.json({ image_url: form.get('image_url'), is_carousel_item: form.get('is_carousel_item'), proof: form.get('appsecret_proof') })
+      }),
+    )
+    expect(await secretClient.post('123/media', { access_token: 'TOKEN', image_url: 'https://x/a.jpg', is_carousel_item: true }))
+      .toEqual({ image_url: 'https://x/a.jpg', is_carousel_item: 'true', proof })
+  })
+
+  it('manda encabezados a rupload sin cuerpo', async () => {
+    server.use(
+      http.post('https://rupload.facebook.com/video-upload/v26.0/987', ({ request }) =>
+        HttpResponse.json({ auth: request.headers.get('authorization'), fileUrl: request.headers.get('file_url') }),
+      ),
+    )
+    expect(await secretClient.postUrl('https://rupload.facebook.com/video-upload/v26.0/987', { Authorization: 'OAuth TOKEN', file_url: 'https://r2/v.mp4' }))
+      .toEqual({ auth: 'OAuth TOKEN', fileUrl: 'https://r2/v.mp4' })
+  })
+
+  it('expone el mensaje para el usuario de Meta', async () => {
+    server.use(
+      http.post('https://graph.facebook.com/v26.0/123/media', () =>
+        HttpResponse.json({ error: { message: 'Invalid parameter', code: 100, error_subcode: 2207009, error_user_msg: 'La proporción no es válida.' } }, { status: 400 }),
+      ),
+    )
+    const err = (await secretClient.post('123/media', { access_token: 'TOKEN' }).catch((e) => e)) as GraphError
+    expect(err.userMessage).toBe('La proporción no es válida.')
+    expect(err.subcode).toBe(2207009)
   })
 })

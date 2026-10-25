@@ -2,12 +2,15 @@
   "name": "@programador/publishers",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@types/node": "^22.20.5",
     "msw": "^2.6.0",
     "vitest": "^2.1.0"
   }

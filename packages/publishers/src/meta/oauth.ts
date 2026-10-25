@@ -9,13 +9,15 @@ export const META_SCOPES = [
   'instagram_content_publish',
 ] as const
 
-export function buildMetaAuthorizeUrl(opts: { appId: string; redirectUri: string; state: string; version: string }): string {
+export function buildMetaAuthorizeUrl(opts: { appId: string; redirectUri: string; state: string; version: string; configId?: string }): string {
   const url = new URL(`https://www.facebook.com/${opts.version}/dialog/oauth`)
   url.searchParams.set('client_id', opts.appId)
   url.searchParams.set('redirect_uri', opts.redirectUri)
   url.searchParams.set('state', opts.state)
   url.searchParams.set('response_type', 'code')
-  url.searchParams.set('scope', META_SCOPES.join(','))
+  // Facebook Login for Business define los permisos en una configuración de la app.
+  if (opts.configId) url.searchParams.set('config_id', opts.configId)
+  else url.searchParams.set('scope', META_SCOPES.join(','))
   return url.toString()
 }
 

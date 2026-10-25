@@ -110,12 +110,15 @@ importers:
 
   packages/publishers:
     devDependencies:
+      '@types/node':
+        specifier: ^22.20.5
+        version: 22.20.5
       msw:
         specifier: ^2.6.0
-        version: 2.15.0(@types/node@26.6.5)(typescript@5.9.3)
+        version: 2.15.0(@types/node@22.20.5)(typescript@5.9.3)
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@26.6.5)(lightningcss@1.33.0)(msw@2.15.0(@types/node@26.6.5)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 2.1.9(@types/node@22.20.5)(lightningcss@1.33.0)(msw@2.15.0(@types/node@22.20.5)(typescript@5.9.3))(supports-color@7.2.0)
 
   packages/storage:
     dependencies:
@@ -3825,7 +3828,6 @@ snapshots:
       '@inquirer/type': 4.2.0(@types/node@22.20.5)
     optionalDependencies:
       '@types/node': 22.20.5
-    optional: true
 
   '@inquirer/confirm@6.3.4(@types/node@26.6.5)':
     dependencies:
@@ -3833,6 +3835,7 @@ snapshots:
       '@inquirer/type': 4.2.0(@types/node@26.6.5)
     optionalDependencies:
       '@types/node': 26.6.5
+    optional: true
 
   '@inquirer/core@12.0.5(@types/node@20.19.43)':
     dependencies:
@@ -3858,7 +3861,6 @@ snapshots:
       signal-exit: 4.1.0
     optionalDependencies:
       '@types/node': 22.20.5
-    optional: true
 
   '@inquirer/core@12.0.5(@types/node@26.6.5)':
     dependencies:
@@ -3871,6 +3873,7 @@ snapshots:
       signal-exit: 4.1.0
     optionalDependencies:
       '@types/node': 26.6.5
+    optional: true
 
   '@inquirer/figures@2.0.9': {}
 
@@ -3882,11 +3885,11 @@ snapshots:
   '@inquirer/type@4.2.0(@types/node@22.20.5)':
     optionalDependencies:
       '@types/node': 22.20.5
-    optional: true
 
   '@inquirer/type@4.2.0(@types/node@26.6.5)':
     optionalDependencies:
       '@types/node': 26.6.5
+    optional: true
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -5726,7 +5729,6 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@types/node'
-    optional: true
 
   msw@2.15.0(@types/node@26.6.5)(typescript@5.9.3):
     dependencies:
@@ -5752,6 +5754,7 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - '@types/node'
+    optional: true
 
   mute-stream@3.0.0: {}
 

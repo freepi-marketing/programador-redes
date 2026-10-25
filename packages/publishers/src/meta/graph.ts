@@ -1,4 +1,6 @@
-export const DEFAULT_GRAPH_VERSION = 'v23.0'
+import { createHmac } from 'node:crypto'
+
+export const DEFAULT_GRAPH_VERSION = 'v26.0'
 
 export class GraphError extends Error {
   constructor(
@@ -7,17 +9,26 @@ export class GraphError extends Error {
     readonly code?: number,
     readonly subcode?: number,
     readonly raw?: unknown,
+    readonly userMessage?: string,
   ) {
     super(message)
     this.name = 'GraphError'
   }
 }
 
-export type GraphParams = Record<string, string | number | undefined>
+export type GraphParams = Record<string, string | number | boolean | undefined>
 
 export interface GraphClientOptions {
   version?: string
   fetch?: typeof fetch
+  /** Con el secreto de la app, cada llamada con access_token lleva appsecret_proof. */
+  appSecret?: string
+  timeoutMs?: number
+}
+
+interface GraphBody {
+  error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string }
+  debug_info?: { message?: string }
 }
 
 export function createGraphClient(opts: GraphClientOptions = {}) {
@@ -25,22 +36,46 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
   // Resolver el fetch global en cada llamada (no al crear el cliente) para que
   // interceptores como MSW, instalados después, también apliquen.
   const doFetch: typeof fetch = opts.fetch ?? ((input, init) => fetch(input, init))
+  const timeoutMs = opts.timeoutMs ?? 60_000
+
+  const entries = (params: GraphParams): [string, string][] => {
+    const withProof =
+      opts.appSecret && typeof params.access_token === 'string'
+        ? { ...params, appsecret_proof: createHmac('sha256', opts.appSecret).update(params.access_token).digest('hex') }
+        : params
+    return Object.entries(withProof).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)] as [string, string]]))
+  }
+  const endpoint = (path: string) => new URL(`https://graph.facebook.com/${version}/${path.replace(/^\//, '')}`)
+
+  async function send<T>(url: URL | string, init: RequestInit): Promise<T> {
+    const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+    const body = (await res.json().catch(() => ({}))) as GraphBody
+    if (!res.ok || body.error) {
+      throw new GraphError(
+        body.error?.message ?? body.debug_info?.message ?? `HTTP ${res.status}`,
+        res.status,
+        body.error?.code,
+        body.error?.error_subcode,
+        body,
+        body.error?.error_user_msg,
+      )
+    }
+    return body as T
+  }
 
   return {
     version,
-    async get<T>(path: string, params: GraphParams): Promise<T> {
-      const url = new URL(`https://graph.facebook.com/${version}/${path.replace(/^\//, '')}`)
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined) url.searchParams.set(key, String(value))
-      }
-      const res = await doFetch(url)
-      const body = (await res.json().catch(() => ({}))) as {
-        error?: { message?: string; code?: number; error_subcode?: number }
-      }
-      if (!res.ok || body.error) {
-        throw new GraphError(body.error?.message ?? `HTTP ${res.status}`, res.status, body.error?.code, body.error?.error_subcode, body)
-      }
-      return body as T
+    get<T>(path: string, params: GraphParams): Promise<T> {
+      const url = endpoint(path)
+      for (const [k, v] of entries(params)) url.searchParams.set(k, v)
+      return send<T>(url, { method: 'GET' })
+    },
+    post<T>(path: string, params: GraphParams): Promise<T> {
+      return send<T>(endpoint(path), { method: 'POST', body: new URLSearchParams(entries(params)) })
+    },
+    /** POST a otro host de Meta (rupload.facebook.com) con encabezados y sin cuerpo. */
+    postUrl<T>(url: string, headers: Record<string, string>): Promise<T> {
+      return send<T>(url, { method: 'POST', headers })
     },
   }
 }

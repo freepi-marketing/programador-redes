@@ -43,3 +43,11 @@ describe('exchangeCodeForLongLivedToken', () => {
     expect(token.expiresAt?.toISOString()).toBe('2026-12-22T12:00:00.000Z')
   })
 })
+
+describe('buildMetaAuthorizeUrl con configuración', () => {
+  it('usa config_id en lugar de scope (Facebook Login for Business)', () => {
+    const url = new URL(buildMetaAuthorizeUrl({ appId: 'APP', redirectUri: 'http://localhost:3000/cb', state: 'S', version: 'v26.0', configId: 'CFG' }))
+    expect(url.searchParams.get('config_id')).toBe('CFG')
+    expect(url.searchParams.get('scope')).toBeNull()
+  })
+})
