@@ -1,4 +1,4 @@
-import { classifyMetaError } from '../meta/errors'
+import { classifyMetaError, isAmbiguousMetaError } from '../meta/errors'
 import type { GraphClient, GraphParams } from '../meta/graph'
 import type { Checkpoint, PublishResult, Publisher } from '../types'
 import { INSTAGRAM_FORMATS, validateInstagram } from './rules'
@@ -7,6 +7,8 @@ type State =
   | { step: 'children'; childIds: string[]; polls: number }
   /** startedAt (ISO): cuándo se creó el contenedor; acota la búsqueda si hay que recuperar la publicación. */
   | { step: 'container'; containerId: string; polls: number; startedAt?: string }
+  /** Punto sin retorno: el siguiente paso es media_publish. */
+  | { step: 'committing'; containerId: string; startedAt?: string }
   | { step: 'published'; mediaId: string }
 
 export interface InstagramPublisherOptions {
@@ -17,9 +19,16 @@ export interface InstagramPublisherOptions {
 const POLL_SEC = 30
 const MAX_POLLS = 30 // 15 minutos procesando
 const CONTAINER_TIMEOUT_MS = 120_000
+const PUBLISH_TIMEOUT_MS = 120_000
 const RECOVERY_WINDOW_MS = 60_000
 
+const NOT_SURE = 'No se pudo confirmar si salió en Instagram; revisa la cuenta antes de reintentar.'
+
 const pending = (state: State, retryInSec: number): PublishResult => ({ kind: 'pending', checkpoint: state as unknown as Checkpoint, retryInSec })
+const commit = (state: Extract<State, { step: 'committing' }>): PublishResult => ({
+  kind: 'pending', checkpoint: state as unknown as Checkpoint, retryInSec: 0, commit: true,
+})
+const uncertain = (raw?: unknown): PublishResult => ({ kind: 'error', category: 'uncertain', message: NOT_SURE, ...(raw === undefined ? {} : { raw }) })
 const restart = (message: string): PublishResult => ({ kind: 'error', category: 'transient', message, restart: true })
 const unprocessable = (detail?: string): PublishResult => ({
   kind: 'error', category: 'content', message: `Instagram no pudo procesar el archivo${detail ? `: ${detail}` : '.'}`,
@@ -46,7 +55,9 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
 
     async publish(target, ctx, checkpoint) {
       const tok = { access_token: ctx.accessToken }
-      const state = checkpoint as unknown as State | null
+      // fresh lo agrega el motor en memoria justo después de guardar el punto sin retorno; nunca se devuelve.
+      const { fresh, ...saved } = checkpoint ?? {}
+      const state = checkpoint ? (saved as unknown as State) : null
       const hasVideo = target.media.some((m) => m.kind === 'video')
 
       const statusOf = (id: string) => graph.get<{ status_code?: string; status?: string }>(id, { ...tok, fields: 'status_code,status' })
@@ -99,12 +110,9 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
       async function advanceContainer(s: Extract<State, { step: 'container' }>): Promise<PublishResult> {
         const r = await statusOf(s.containerId)
         switch (r.status_code) {
-          case 'FINISHED': {
-            // media_publish no necesita punto sin retorno: al reanudar, el estado del contenedor dice si ya salió.
-            const media = await graph.post<{ id?: string }>(`${ctx.accountId}/media_publish`, { ...tok, creation_id: s.containerId })
-            if (!media.id) return pending(s, POLL_SEC)
-            return pending({ step: 'published', mediaId: media.id }, 0)
-          }
+          case 'FINISHED':
+            // Listo para publicar: antes de media_publish, el punto sin retorno.
+            return commit({ step: 'committing', containerId: s.containerId, ...(s.startedAt ? { startedAt: s.startedAt } : {}) })
           case 'PUBLISHED':
             return recoverPublished(s)
           case 'ERROR':
@@ -118,12 +126,50 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
         }
       }
 
+      const mediaPublish = (containerId: string) =>
+        graph.post<{ id?: string }>(`${ctx.accountId}/media_publish`, { ...tok, creation_id: containerId }, { timeoutMs: PUBLISH_TIMEOUT_MS })
+
+      /**
+       * Con fresh: se acaba de guardar el punto sin retorno y se publica. Una falla ambigua (o 200 sin id) es temporal sin
+       * reiniciar: el motor conserva el checkpoint committing y al reanudar (sin fresh) el estado del contenedor decide.
+       * Un rechazo claro de Meta no publicó nada: vuelve al contenedor (notApplied).
+       *
+       * Sin fresh: el worker se cayó o la llamada fue ambigua. PUBLISHED → se recupera; FINISHED → se repite media_publish
+       * con el mismo contenedor (no puede crear una segunda publicación); cualquier otra cosa o falla → revisar.
+       */
+      async function committing(s: Extract<State, { step: 'committing' }>): Promise<PublishResult> {
+        if (fresh === true) {
+          let media: { id?: string }
+          try {
+            media = await mediaPublish(s.containerId)
+          } catch (err) {
+            const raw = (err as { raw?: unknown }).raw
+            const classified = classifyMetaError(err)
+            if (isAmbiguousMetaError(err)) return { kind: 'error', ...classified, category: 'transient', restart: false, raw }
+            const revertTo = { step: 'container', containerId: s.containerId, polls: 0, ...(s.startedAt ? { startedAt: s.startedAt } : {}) }
+            return { kind: 'error', ...classified, raw, notApplied: true, revertTo }
+          }
+          if (!media.id) return { kind: 'error', category: 'transient', message: 'Instagram respondió sin el id de la publicación; se comprobará el estado.' }
+          return pending({ step: 'published', mediaId: media.id }, 0)
+        }
+        const r = await statusOf(s.containerId)
+        if (r.status_code === 'PUBLISHED') return recoverPublished(s)
+        if (r.status_code !== 'FINISHED') return uncertain()
+        try {
+          const media = await mediaPublish(s.containerId)
+          return media.id ? pending({ step: 'published', mediaId: media.id }, 0) : uncertain()
+        } catch (err) {
+          // Meta puede rechazar un contenedor ya usado mientras se pone al día: no se sabe si salió.
+          return uncertain((err as { raw?: unknown }).raw)
+        }
+      }
+
       /**
        * El contenedor ya se publicó pero no alcanzamos a guardar el id (p. ej. el worker se reinició). Se busca entre lo
        * reciente, desde startedAt - 60 s: por texto normalizado, o en stories la más antigua. Sin coincidencia no se
        * adivina: sale como publicada sin id.
        */
-      async function recoverPublished(s: Extract<State, { step: 'container' }>): Promise<PublishResult> {
+      async function recoverPublished(s: { startedAt?: string }): Promise<PublishResult> {
         const isStory = target.format === 'story'
         const recent = await graph.get<{ data?: RecentMedia[] }>(`${ctx.accountId}/${isStory ? 'stories' : 'media'}`, {
           ...tok, fields: 'id,caption,permalink,timestamp,media_type', limit: 25,
@@ -160,6 +206,7 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
 
       try {
         if (state?.step === 'published') return await done(state.mediaId)
+        if (state?.step === 'committing') return await committing(state)
         if (state?.step === 'container') return await advanceContainer(state)
         if (state?.step === 'children') return await advanceChildren(state)
         return await start()

@@ -74,9 +74,12 @@ describe('Facebook: publicaciones', () => {
     expect(feedForm!.get('attached_media[1]')).toBe(JSON.stringify({ media_fbid: 'F2' }))
   })
 
-  it('un checkpoint "photos" completo del formato anterior pasa al punto sin retorno sin llamar a Meta', async () => {
+  it('un checkpoint "photos" completo del formato anterior queda por revisar (el worker viejo pudo caerse publicando)', async () => {
+    let calls = 0
+    server.use(http.post(`${G}/111/feed`, () => (calls++, HttpResponse.json({ id: '111_3' }))))
     expect(await fb.publish(target('post', [img(1), img(2)]), ctx, { step: 'photos', photoIds: ['F1', 'F2'] }))
-      .toEqual({ kind: 'pending', checkpoint: { step: 'committing', action: 'feed-photos', photoIds: ['F1', 'F2'] }, retryInSec: 0, commit: true })
+      .toEqual({ kind: 'error', category: 'uncertain', message: NOT_SURE })
+    expect(calls).toBe(0)
   })
 })
 
@@ -204,9 +207,12 @@ describe('Facebook: stories', () => {
     expect(await fb.publish(t, ctx, fresh(r1))).toEqual({ kind: 'done', externalId: 'ST1', permalink: null })
   })
 
-  it('un checkpoint "story-photo" del formato anterior pasa al punto sin retorno sin llamar a Meta', async () => {
+  it('un checkpoint "story-photo" del formato anterior queda por revisar sin llamar a Meta', async () => {
+    let calls = 0
+    server.use(http.post(`${G}/111/photo_stories`, () => (calls++, HttpResponse.json({ post_id: 'ST1' }))))
     expect(await fb.publish(target('story', [img(1)]), ctx, { step: 'story-photo', photoId: 'SP1' }))
-      .toEqual({ kind: 'pending', checkpoint: { step: 'committing', action: 'photo-story', photoId: 'SP1' }, retryInSec: 0, commit: true })
+      .toEqual({ kind: 'error', category: 'uncertain', message: NOT_SURE })
+    expect(calls).toBe(0)
   })
 
   it('video: start → rupload → punto sin retorno → finish', async () => {
@@ -288,9 +294,30 @@ describe.each(irreversibles)('Facebook: punto sin retorno de $action', ({ target
     expect(await offline.publish(t, ctx, { ...checkpoint, fresh: true })).toMatchObject({ kind: 'error', category: 'uncertain' })
   })
 
-  it('un 4xx de contenido con fresh es content (no se publicó nada)', async () => {
+  it('un 4xx de contenido con fresh es content y no se aplicó: vuelve a ready', async () => {
     server.use(http.post(`${G}/${path}`, () => HttpResponse.json({ error: { message: 'Invalid parameter', code: 100, error_user_msg: 'Texto inválido' } }, { status: 400 })))
-    expect(await fb.publish(t, ctx, { ...checkpoint, fresh: true })).toMatchObject({ kind: 'error', category: 'content' })
+    expect(await fb.publish(t, ctx, { ...checkpoint, fresh: true }))
+      .toMatchObject({ kind: 'error', category: 'content', notApplied: true, revertTo: { ...checkpoint, step: 'ready' } })
+  })
+
+  it('un límite de llamadas con fresh es temporal y no se aplicó: vuelve a ready', async () => {
+    server.use(http.post(`${G}/${path}`, () => HttpResponse.json({ error: { message: 'Rate limit', code: 32 } }, { status: 400 })))
+    expect(await fb.publish(t, ctx, { ...checkpoint, fresh: true }))
+      .toMatchObject({ kind: 'error', category: 'transient', notApplied: true, revertTo: { ...checkpoint, step: 'ready' } })
+  })
+
+  it('ready vuelve al punto sin retorno sin llamar a Meta', async () => {
+    let calls = 0
+    server.use(http.post(`${G}/${path}`, () => (calls++, HttpResponse.json(ok))))
+    expect(await fb.publish(t, ctx, { ...checkpoint, step: 'ready' }))
+      .toEqual({ kind: 'pending', checkpoint, retryInSec: 0, commit: true })
+    expect(calls).toBe(0)
+  })
+
+  it('las fallas ambiguas no se marcan como no aplicadas', async () => {
+    server.use(http.post(`${G}/${path}`, () => HttpResponse.json({ error: { message: 'Unknown', code: 2 } }, { status: 503 })))
+    const r = await fb.publish(t, ctx, { ...checkpoint, fresh: true })
+    expect(r.kind === 'error' && r.notApplied).toBeFalsy()
   })
 
   it.runIf(needsId)('un 200 sin id con fresh es uncertain', async () => {
@@ -303,7 +330,7 @@ describe('Facebook: errores', () => {
   it('un permiso faltante es un problema de la cuenta', async () => {
     server.use(http.post(`${G}/111/feed`, () => HttpResponse.json({ error: { message: 'Requires pages_manage_posts', code: 200 } }, { status: 403 })))
     expect(await fb.publish(target('post', []), ctx, { step: 'committing', action: 'feed-text', fresh: true }))
-      .toMatchObject({ kind: 'error', category: 'account' })
+      .toMatchObject({ kind: 'error', category: 'account', notApplied: true, revertTo: { step: 'ready', action: 'feed-text' } })
   })
 
   it('una falla temporal al subir fotos sin publicar sigue siendo temporal (aún no hay nada publicado)', async () => {

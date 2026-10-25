@@ -53,7 +53,20 @@ export type PublishResult =
    * comprometido y vuelve a llamar con `{ ...checkpoint, fresh: true }` (fresh no se guarda).
    */
   | { kind: 'pending'; checkpoint: Checkpoint; retryInSec: number; commit?: boolean }
-  | { kind: 'error'; category: ErrorCategory; message: string; retryInSec?: number; restart?: boolean; raw?: unknown }
+  | {
+      kind: 'error'
+      category: ErrorCategory
+      message: string
+      retryInSec?: number
+      restart?: boolean
+      raw?: unknown
+      /**
+       * Meta rechazó claramente la llamada irreversible (no se publicó nada). El motor deshace el compromiso, guarda
+       * `revertTo` (un checkpoint previo al punto sin retorno) y sigue el manejo normal de la categoría.
+       */
+      notApplied?: boolean
+      revertTo?: Checkpoint | null
+    }
 
 /**
  * Cada `publish` hace un paso y devuelve: listo, pendiente (con checkpoint para reanudar; retryInSec 0 = siguiente paso ya)

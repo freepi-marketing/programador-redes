@@ -4,18 +4,23 @@ import type { Checkpoint, PublishResult, Publisher } from '../types'
 import { FACEBOOK_FORMATS, validateFacebook } from './rules'
 
 /** Llamadas que publican de forma irreversible; cada una va precedida del punto sin retorno. */
-type Committing =
-  | { step: 'committing'; action: 'feed-text' | 'photo' | 'video' }
-  | { step: 'committing'; action: 'feed-photos'; photoIds: string[] }
-  | { step: 'committing'; action: 'photo-story'; photoId: string }
-  | { step: 'committing'; action: 'video-story-finish' | 'reel-finish'; videoId: string }
+type Action =
+  | { action: 'feed-text' | 'photo' | 'video' }
+  | { action: 'feed-photos'; photoIds: string[] }
+  | { action: 'photo-story'; photoId: string }
+  | { action: 'video-story-finish' | 'reel-finish'; videoId: string }
+type Committing = { step: 'committing' } & Action
+/** Antes del punto sin retorno, con todo listo: Meta rechazó la llamada sin publicar y se vuelve a intentar. */
+type Ready = { step: 'ready' } & Action
 
 type State =
   | { step: 'photos'; photoIds: string[] }
   | { step: 'uploading'; videoId: string; uploadUrl: string }
   | Committing
+  | Ready
   | { step: 'processing'; videoId: string; polls: number }
-  // Formato anterior (antes del punto sin retorno): al reanudar pasan a committing sin llamar a Meta.
+  // Formato anterior (antes del punto sin retorno). 'story-photo' (y 'photos' completo) pudieron quedar a medio
+  // publicar: van a revisión. 'uploaded' solo había subido el video: pasa a committing sin llamar a Meta.
   | { step: 'story-photo'; photoId: string }
   | { step: 'uploaded'; videoId: string }
 
@@ -121,8 +126,11 @@ export function createFacebookPublisher(graph: GraphClient): Publisher {
         try {
           return await irreversible(s)
         } catch (err) {
-          if (err instanceof MissingIdError || isAmbiguousMetaError(err)) return uncertain(NOT_SURE, (err as { raw?: unknown }).raw)
-          throw err
+          const raw = (err as { raw?: unknown }).raw
+          if (err instanceof MissingIdError || isAmbiguousMetaError(err)) return uncertain(NOT_SURE, raw)
+          // Rechazo claro de Meta: no se publicó nada. Se vuelve a "ready" para intentarlo de nuevo con el punto sin retorno.
+          const revertTo = { ...s, step: 'ready' } as unknown as Checkpoint
+          return { kind: 'error', ...classifyMetaError(err), raw, notApplied: true, revertTo }
         }
       }
 
@@ -149,7 +157,8 @@ export function createFacebookPublisher(graph: GraphClient): Publisher {
         if (images.length === 1) return commit({ step: 'committing', action: 'photo' })
         // Varias fotos: se suben sin publicar (una por paso, para reanudar sin duplicar) y se publican juntas.
         const photoIds = state?.step === 'photos' ? state.photoIds : []
-        if (photoIds.length >= images.length) return commit({ step: 'committing', action: 'feed-photos', photoIds })
+        // Solo el formato anterior guardaba 'photos' completo, justo antes de publicar: pudo haber salido.
+        if (photoIds.length >= images.length) return uncertain()
         const r = await graph.post<{ id: string }>(
           `${page}/photos`, { ...tok, url: images[photoIds.length].url, published: false }, { timeoutMs: UPLOAD_TIMEOUT_MS },
         )
@@ -172,7 +181,6 @@ export function createFacebookPublisher(graph: GraphClient): Publisher {
       }
 
       async function photoStory(): Promise<PublishResult> {
-        if (state?.step === 'story-photo') return commit({ step: 'committing', action: 'photo-story', photoId: state.photoId })
         if (state) return uncertain()
         const r = await graph.post<{ id: string }>(`${page}/photos`, { ...tok, url: target.media[0].url, published: false }, { timeoutMs: UPLOAD_TIMEOUT_MS })
         return commit({ step: 'committing', action: 'photo-story', photoId: r.id })
@@ -194,6 +202,7 @@ export function createFacebookPublisher(graph: GraphClient): Publisher {
       }
 
       try {
+        if (state?.step === 'ready') return commit({ ...state, step: 'committing' } as Committing)
         if (state?.step === 'committing') return await committing(state)
         if (state?.step === 'processing') return await processing(state)
         return await start()
