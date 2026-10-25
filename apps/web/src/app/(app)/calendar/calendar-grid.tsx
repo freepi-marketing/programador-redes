@@ -3,10 +3,13 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Plus } from 'lucide-react'
+import { Badge, BrandDot, DateChip, Notice } from '@/components/ui'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
-import { STATUS_CLASS, STATUS_LABEL } from '@/lib/posts/status'
+import { STATUS_LABEL, STATUS_TONE } from '@/lib/posts/status'
 import type { CalendarItem } from '@/lib/posts/queries'
 import { dayKeyInTz, timeInTz } from '@/lib/time'
+import { cn } from '@/lib/ui/cn'
 import { reschedulePost } from '../posts/actions'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
@@ -23,6 +26,7 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
+  const weekView = currentMonth === null
 
   const byDay = new Map<string, CalendarItem[]>()
   for (const item of items) {
@@ -46,62 +50,85 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
   }
 
   return (
-    <div className="space-y-2">
-      {error && <p className="rounded-md bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-      <div className={`grid grid-cols-7 gap-px overflow-hidden rounded-lg border bg-gray-200 ${pending ? 'opacity-60' : ''}`}>
-        {WEEKDAYS.map((d) => <div key={d} className="bg-gray-50 p-1 text-center text-xs font-medium text-gray-600">{d}</div>)}
-        {days.map((day) => {
-          const outside = currentMonth !== null && !day.startsWith(currentMonth)
-          const past = day < today
-          return (
-            <div
-              key={day}
-              onDragOver={(e) => dragging && !past && e.preventDefault()}
-              onDrop={(e) => {
-                // Sin preventDefault, Firefox abre el enlace que se soltó.
-                e.preventDefault()
-                if (!past) drop(day)
-              }}
-              className={`min-h-28 space-y-1 bg-white p-1 ${outside ? 'bg-gray-50 text-gray-400' : ''} ${currentMonth === null ? 'min-h-72' : ''}`}
-            >
-              <div className="flex items-center justify-between">
-                <span className={`text-xs ${day === today ? 'rounded-full bg-black px-1.5 text-white' : ''}`}>{Number(day.slice(8))}</span>
-                {newPostBrandId && !past && (
-                  <Link href={`/brands/${newPostBrandId}/posts/new?dia=${day}`} className="text-xs text-gray-400 hover:text-black" title="Nueva publicación">+</Link>
-                )}
-              </div>
-              {(byDay.get(day) ?? []).map((item) => {
-                const movable = item.targets.every((t) => MOVABLE.includes(t.status))
-                return (
-                  <Link
-                    key={item.postId}
-                    href={`/posts/${item.postId}`}
-                    draggable={movable}
-                    onDragStart={() => setDragging(item.postId)}
-                    onDragEnd={() => setDragging(null)}
-                    className="block rounded border-l-4 bg-gray-50 px-1 py-0.5 text-xs hover:bg-gray-100"
-                    style={{ borderLeftColor: item.brand.color }}
-                    title={item.caption}
-                  >
-                    <div className="flex items-center gap-1">
-                      <span className="font-medium">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
-                      <span className="truncate text-gray-600">{item.caption || item.brand.name}</span>
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap gap-0.5">
-                      {item.targets.map((t, i) => (
-                        <span key={i} className={`rounded px-1 ${STATUS_CLASS[t.status]}`} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
-                          {NETWORK_LABEL[t.network].slice(0, 2)}
-                        </span>
-                      ))}
-                    </div>
-                  </Link>
-                )
-              })}
+    <div className="space-y-3">
+      {error && <Notice>{error}</Notice>}
+      <div className="overflow-x-auto pb-1">
+        <div className="min-w-[720px] space-y-2">
+          {weekView ? (
+            <div className="grid grid-cols-7 gap-2">
+              {days.map((day, i) => <DateChip key={day} weekday={WEEKDAYS[i]} day={Number(day.slice(8))} today={day === today} />)}
             </div>
-          )
-        })}
+          ) : (
+            <div className="grid grid-cols-7 gap-2">
+              {WEEKDAYS.map((d) => <div key={d} className="eyebrow text-center">{d}</div>)}
+            </div>
+          )}
+          <div className={cn('grid grid-cols-7 gap-px overflow-hidden rounded-row border border-line bg-line transition-opacity', pending && 'opacity-60')}>
+            {days.map((day) => {
+              const outside = currentMonth !== null && !day.startsWith(currentMonth)
+              const past = day < today
+              return (
+                <div
+                  key={day}
+                  onDragOver={(e) => dragging && !past && e.preventDefault()}
+                  onDrop={(e) => {
+                    // Sin preventDefault, Firefox abre el enlace que se soltó.
+                    e.preventDefault()
+                    if (!past) drop(day)
+                  }}
+                  className={cn('group space-y-1 p-1.5', weekView ? 'min-h-80' : 'min-h-28', outside ? 'bg-bg' : 'bg-surface')}
+                >
+                  <div className="flex h-6 items-center justify-between">
+                    {!weekView && (
+                      <span className={cn('grid h-5 min-w-5 place-items-center rounded-full px-1 text-meta', day === today ? 'bg-pink font-semibold text-white' : outside ? 'text-muted' : 'text-fg-2')}>
+                        {Number(day.slice(8))}
+                      </span>
+                    )}
+                    {newPostBrandId && !past && (
+                      <Link
+                        href={`/brands/${newPostBrandId}/posts/new?dia=${day}`}
+                        className="ml-auto grid size-5 place-items-center rounded-badge text-muted opacity-0 hover:bg-line hover:text-fg group-hover:opacity-100 focus-visible:opacity-100"
+                        title="Nueva publicación"
+                        aria-label="Nueva publicación"
+                      >
+                        <Plus className="size-3.5" aria-hidden />
+                      </Link>
+                    )}
+                  </div>
+                  {(byDay.get(day) ?? []).map((item) => {
+                    const movable = item.targets.every((t) => MOVABLE.includes(t.status))
+                    return (
+                      <Link
+                        key={item.postId}
+                        href={`/posts/${item.postId}`}
+                        draggable={movable}
+                        onDragStart={() => setDragging(item.postId)}
+                        onDragEnd={() => setDragging(null)}
+                        className={cn('block rounded-ctrl border border-line bg-bg px-1.5 py-1 hover:border-line-strong', movable && 'cursor-grab active:cursor-grabbing')}
+                        title={item.caption}
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <BrandDot color={item.brand.color} />
+                          <span className="font-mono text-meta text-fg">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
+                          <span className="truncate text-meta text-fg-2">{item.caption || item.brand.name}</span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-0.5">
+                          {item.targets.map((t, i) => (
+                            <Badge key={i} size="xs" tone={STATUS_TONE[t.status]} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
+                              {NETWORK_LABEL[t.network].slice(0, 2)}
+                            </Badge>
+                          ))}
+                        </div>
+                      </Link>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </div>
+        </div>
       </div>
-      <p className="text-xs text-gray-500">Arrastra una publicación a otro día para moverla (conserva la hora). Cada publicación se muestra en la zona horaria de su marca.</p>
+      <p className="text-meta text-muted">Arrastra una publicación a otro día para moverla (conserva la hora). Cada publicación se muestra en la zona horaria de su marca.</p>
     </div>
   )
 }

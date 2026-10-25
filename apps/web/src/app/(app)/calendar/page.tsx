@@ -1,4 +1,5 @@
-import Link from 'next/link'
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
 import { loadBrands, loadCalendar } from '@/lib/posts/queries'
 import { dayKeyInTz, monthGrid, shiftDay, weekDays } from '@/lib/time'
 import { CalendarGrid } from './calendar-grid'
@@ -9,9 +10,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const { vista, dia, marca } = await searchParams
   const view = vista === 'semana' ? 'semana' : 'mes'
   const brands = await loadBrands()
-  const brandId = brands.some((b) => b.id === marca) ? marca : undefined
+  const brand = brands.find((b) => b.id === marca)
+  const brandId = brand?.id
   // "Hoy" en la zona de la marca filtrada; sin filtro, la del equipo.
-  const tz = brands.find((b) => b.id === brandId)?.timezone ?? 'America/Mexico_City'
+  const tz = brand?.timezone ?? 'America/Mexico_City'
   const today = dayKeyInTz(new Date().toISOString(), tz)
   const anchor = dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : today
   const [year, month] = anchor.split('-').map(Number)
@@ -27,22 +29,38 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const q = new URLSearchParams(Object.entries({ vista: view, dia: anchor, marca: brandId, ...params }).filter(([, v]) => v) as [string, string][])
     return `/calendar?${q.toString()}`
   }
-  const title = view === 'mes' ? `${MONTHS[month - 1]} ${year}` : `Semana del ${Number(days[0].slice(8))} ${MONTHS[Number(days[0].slice(5, 7)) - 1]}`
+  const title = view === 'mes' ? `${MONTHS[month - 1]} ${year}` : `Semana del ${Number(days[0].slice(8))} de ${MONTHS[Number(days[0].slice(5, 7)) - 1]}`
+  const count = items.length
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold capitalize">{title}</h1>
-        <div className="flex gap-1">
-          <Link href={href({ dia: step(-1) })} className="rounded-md border px-2 py-1 text-sm">←</Link>
-          <Link href={href({ dia: today })} className="rounded-md border px-2 py-1 text-sm">Hoy</Link>
-          <Link href={href({ dia: step(1) })} className="rounded-md border px-2 py-1 text-sm">→</Link>
-        </div>
-        <div className="flex gap-1">
-          <Link href={href({ vista: 'mes' })} className={`rounded-md px-2 py-1 text-sm ${view === 'mes' ? 'bg-black text-white' : 'border'}`}>Mes</Link>
-          <Link href={href({ vista: 'semana' })} className={`rounded-md px-2 py-1 text-sm ${view === 'semana' ? 'bg-black text-white' : 'border'}`}>Semana</Link>
-        </div>
-      </div>
+      <PageHeader
+        title={<span className="first-letter:uppercase">{title}</span>}
+        subtitle={
+          <span className="inline-flex items-center gap-1.5">
+            {brand ? <><BrandDot color={brand.color} />{brand.name}</> : 'Todas las marcas'}
+            {` · ${count} ${count === 1 ? 'publicación' : 'publicaciones'}`}
+          </span>
+        }
+        actions={
+          <>
+            <div className="flex items-center gap-1">
+              <ButtonLink href={href({ dia: step(-1) })} size="sm" aria-label="Anterior"><ChevronLeft aria-hidden /></ButtonLink>
+              <ButtonLink href={href({ dia: today })} size="sm">Hoy</ButtonLink>
+              <ButtonLink href={href({ dia: step(1) })} size="sm" aria-label="Siguiente"><ChevronRight aria-hidden /></ButtonLink>
+            </div>
+            <Segmented
+              items={[
+                { label: 'Mes', href: href({ vista: 'mes' }), active: view === 'mes' },
+                { label: 'Semana', href: href({ vista: 'semana' }), active: view === 'semana' },
+              ]}
+            />
+            {brandId && (
+              <ButtonLink href={`/brands/${brandId}/posts/new`} variant="primary"><Plus aria-hidden />Nueva</ButtonLink>
+            )}
+          </>
+        }
+      />
       <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} newPostBrandId={brandId ?? null} />
     </div>
   )
