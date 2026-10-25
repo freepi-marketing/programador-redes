@@ -1,15 +1,23 @@
 import { classifyMetaError } from '../meta/errors'
-import type { GraphClient } from '../meta/graph'
+import type { GraphClient, GraphParams } from '../meta/graph'
 import type { Checkpoint, PublishResult, Publisher } from '../types'
 import { INSTAGRAM_FORMATS, validateInstagram } from './rules'
 
 type State =
   | { step: 'children'; childIds: string[]; polls: number }
-  | { step: 'container'; containerId: string; polls: number }
+  /** startedAt (ISO): cuándo se creó el contenedor; acota la búsqueda si hay que recuperar la publicación. */
+  | { step: 'container'; containerId: string; polls: number; startedAt?: string }
   | { step: 'published'; mediaId: string }
+
+export interface InstagramPublisherOptions {
+  /** Reloj inyectable para pruebas. */
+  now?: () => Date
+}
 
 const POLL_SEC = 30
 const MAX_POLLS = 30 // 15 minutos procesando
+const CONTAINER_TIMEOUT_MS = 120_000
+const RECOVERY_WINDOW_MS = 60_000
 
 const pending = (state: State, retryInSec: number): PublishResult => ({ kind: 'pending', checkpoint: state as unknown as Checkpoint, retryInSec })
 const restart = (message: string): PublishResult => ({ kind: 'error', category: 'transient', message, restart: true })
@@ -17,7 +25,20 @@ const unprocessable = (detail?: string): PublishResult => ({
   kind: 'error', category: 'content', message: `Instagram no pudo procesar el archivo${detail ? `: ${detail}` : '.'}`,
 })
 
-export function createInstagramPublisher(graph: GraphClient): Publisher {
+const normalize = (caption: string | undefined) => (caption ?? '').replace(/\r\n/g, '\n').trim()
+/** Instagram manda "2026-10-24T12:00:00+0000"; se pasa a "+00:00" para que Date.parse no dependa del motor. */
+const parseTime = (ts: string | undefined) => (ts ? Date.parse(ts.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) : NaN)
+
+interface RecentMedia {
+  id: string
+  caption?: string
+  permalink?: string
+  timestamp?: string
+  media_type?: string
+}
+
+export function createInstagramPublisher(graph: GraphClient, opts: InstagramPublisherOptions = {}): Publisher {
+  const now = opts.now ?? (() => new Date())
   return {
     network: 'instagram',
     formats: INSTAGRAM_FORMATS,
@@ -26,22 +47,16 @@ export function createInstagramPublisher(graph: GraphClient): Publisher {
     async publish(target, ctx, checkpoint) {
       const tok = { access_token: ctx.accessToken }
       const state = checkpoint as unknown as State | null
+      const hasVideo = target.media.some((m) => m.kind === 'video')
 
       const statusOf = (id: string) => graph.get<{ status_code?: string; status?: string }>(id, { ...tok, fields: 'status_code,status' })
+      const createContainer = (params: GraphParams) =>
+        graph.post<{ id: string }>(`${ctx.accountId}/media`, { ...tok, ...params }, { timeoutMs: CONTAINER_TIMEOUT_MS })
+      const container = (containerId: string, retryInSec: number) =>
+        pending({ step: 'container', containerId, polls: 0, startedAt: now().toISOString() }, retryInSec)
 
       async function start(): Promise<PublishResult> {
-        if (target.format === 'carousel') {
-          const childIds: string[] = []
-          for (const m of target.media) {
-            const child = await graph.post<{ id: string }>(`${ctx.accountId}/media`, {
-              ...tok,
-              is_carousel_item: true,
-              ...(m.kind === 'image' ? { image_url: m.url } : { media_type: 'VIDEO', video_url: m.url }),
-            })
-            childIds.push(child.id)
-          }
-          return pending({ step: 'children', childIds, polls: 0 }, target.media.some((m) => m.kind === 'video') ? POLL_SEC : 0)
-        }
+        if (target.format === 'carousel') return createChild([])
         const m = target.media[0]
         const params =
           target.format === 'post'
@@ -49,11 +64,24 @@ export function createInstagramPublisher(graph: GraphClient): Publisher {
             : target.format === 'reel'
               ? { media_type: 'REELS', video_url: m.url, caption: target.caption, share_to_feed: target.options.shareToFeed !== false }
               : { media_type: 'STORIES', ...(m.kind === 'image' ? { image_url: m.url } : { video_url: m.url }) }
-        const container = await graph.post<{ id: string }>(`${ctx.accountId}/media`, { ...tok, ...params })
-        return pending({ step: 'container', containerId: container.id, polls: 0 }, m.kind === 'video' ? POLL_SEC : 0)
+        const c = await createContainer(params)
+        return container(c.id, m.kind === 'video' ? POLL_SEC : 0)
+      }
+
+      /** Un hijo del carrusel por paso: el motor extiende el lease entre hijos y un reinicio no duplica contenedores. */
+      async function createChild(childIds: string[]): Promise<PublishResult> {
+        const m = target.media[childIds.length]
+        const child = await createContainer({
+          is_carousel_item: true,
+          ...(m.kind === 'image' ? { image_url: m.url } : { media_type: 'VIDEO', video_url: m.url }),
+        })
+        const next = [...childIds, child.id]
+        const allCreated = next.length >= target.media.length
+        return pending({ step: 'children', childIds: next, polls: 0 }, allCreated && hasVideo ? POLL_SEC : 0)
       }
 
       async function advanceChildren(s: Extract<State, { step: 'children' }>): Promise<PublishResult> {
+        if (s.childIds.length < target.media.length) return createChild(s.childIds)
         const statuses = await Promise.all(s.childIds.map(statusOf))
         const expired = statuses.find((r) => r.status_code === 'EXPIRED')
         if (expired) return restart('Un elemento del carrusel venció en Instagram; se volverá a crear.')
@@ -64,21 +92,21 @@ export function createInstagramPublisher(graph: GraphClient): Publisher {
             ? restart('Instagram tardó demasiado en procesar el carrusel.')
             : pending({ ...s, polls: s.polls + 1 }, POLL_SEC)
         }
-        const parent = await graph.post<{ id: string }>(`${ctx.accountId}/media`, {
-          ...tok, media_type: 'CAROUSEL', children: s.childIds.join(','), caption: target.caption,
-        })
-        return pending({ step: 'container', containerId: parent.id, polls: 0 }, 0)
+        const parent = await createContainer({ media_type: 'CAROUSEL', children: s.childIds.join(','), caption: target.caption })
+        return container(parent.id, 0)
       }
 
       async function advanceContainer(s: Extract<State, { step: 'container' }>): Promise<PublishResult> {
         const r = await statusOf(s.containerId)
         switch (r.status_code) {
           case 'FINISHED': {
-            const media = await graph.post<{ id: string }>(`${ctx.accountId}/media_publish`, { ...tok, creation_id: s.containerId })
+            // media_publish no necesita punto sin retorno: al reanudar, el estado del contenedor dice si ya salió.
+            const media = await graph.post<{ id?: string }>(`${ctx.accountId}/media_publish`, { ...tok, creation_id: s.containerId })
+            if (!media.id) return pending(s, POLL_SEC)
             return pending({ step: 'published', mediaId: media.id }, 0)
           }
           case 'PUBLISHED':
-            return recoverPublished()
+            return recoverPublished(s)
           case 'ERROR':
             return unprocessable(r.status)
           case 'EXPIRED':
@@ -90,20 +118,44 @@ export function createInstagramPublisher(graph: GraphClient): Publisher {
         }
       }
 
-      // El contenedor ya se publicó pero no alcanzamos a guardar el id (p. ej. el worker se reinició).
-      async function recoverPublished(): Promise<PublishResult> {
-        const edge = target.format === 'story' ? 'stories' : 'media'
-        const recent = await graph.get<{ data: { id: string; caption?: string; permalink?: string }[] }>(`${ctx.accountId}/${edge}`, {
-          ...tok, fields: 'id,caption,permalink', limit: 10,
+      /**
+       * El contenedor ya se publicó pero no alcanzamos a guardar el id (p. ej. el worker se reinició). Se busca entre lo
+       * reciente, desde startedAt - 60 s: por texto normalizado, o en stories la más antigua. Sin coincidencia no se
+       * adivina: sale como publicada sin id.
+       */
+      async function recoverPublished(s: Extract<State, { step: 'container' }>): Promise<PublishResult> {
+        const isStory = target.format === 'story'
+        const recent = await graph.get<{ data?: RecentMedia[] }>(`${ctx.accountId}/${isStory ? 'stories' : 'media'}`, {
+          ...tok, fields: 'id,caption,permalink,timestamp,media_type', limit: 25,
         })
-        const match = recent.data.find((m) => (m.caption ?? '') === (target.format === 'story' ? '' : target.caption)) ?? recent.data[0]
-        if (!match) return restart('Instagram indica que ya se publicó, pero no se encontró la publicación.')
-        return { kind: 'done', externalId: match.id, permalink: match.permalink ?? null }
+        const started = parseTime(s.startedAt)
+        const bounded = !Number.isNaN(started)
+        const since = started - RECOVERY_WINDOW_MS
+        const inWindow = (recent.data ?? [])
+          .filter((m) => !bounded || parseTime(m.timestamp) >= since)
+          .sort((a, b) => parseTime(a.timestamp) - parseTime(b.timestamp))
+
+        let match: RecentMedia | undefined
+        if (isStory) {
+          // Las stories no tienen texto: sin startedAt no hay forma segura de elegir.
+          match = bounded ? inWindow[0] : undefined
+        } else {
+          const caption = normalize(target.caption)
+          const same = inWindow.filter((m) => normalize(m.caption) === caption)
+          // Con ventana, la primera que salió después de crear el contenedor; sin ella (checkpoint anterior), la última.
+          match = bounded ? same[0] : (recent.data ?? []).find((m) => normalize(m.caption) === caption)
+        }
+        return { kind: 'done', externalId: match?.id ?? null, permalink: match?.permalink ?? null }
       }
 
       async function done(mediaId: string): Promise<PublishResult> {
-        const r = await graph.get<{ permalink?: string }>(mediaId, { ...tok, fields: 'permalink' })
-        return { kind: 'done', externalId: mediaId, permalink: r.permalink ?? null }
+        let permalink: string | null = null
+        try {
+          permalink = (await graph.get<{ permalink?: string }>(mediaId, { ...tok, fields: 'permalink' })).permalink ?? null
+        } catch {
+          // El permalink es opcional: la publicación ya salió.
+        }
+        return { kind: 'done', externalId: mediaId, permalink }
       }
 
       try {

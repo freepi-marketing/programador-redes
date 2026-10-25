@@ -35,7 +35,7 @@ export class LoadError extends Error {
 /** Escrituras del motor. Todas exigen el lease_token: devuelven false si otro worker ya tomó el destino. */
 export interface Store {
   saveCheckpoint(t: Claimed, checkpoint: Checkpoint): Promise<boolean>
-  markPublished(t: Claimed, externalId: string, permalink: string | null): Promise<boolean>
+  markPublished(t: Claimed, externalId: string | null, permalink: string | null): Promise<boolean>
   markWaiting(t: Claimed, checkpoint: Checkpoint, retryInSec: number): Promise<boolean>
   markRetry(t: Claimed, attempts: number, retryInSec: number, checkpoint: Checkpoint | null, message: string): Promise<boolean>
   markFailed(t: Claimed, message: string): Promise<boolean>

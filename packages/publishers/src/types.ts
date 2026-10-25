@@ -1,6 +1,7 @@
 export type Network = 'instagram' | 'facebook' | 'tiktok' | 'youtube'
 export type Format = 'post' | 'carousel' | 'reel' | 'story' | 'video' | 'short' | 'photo_carousel'
-export type ErrorCategory = 'transient' | 'account' | 'content'
+/** uncertain: no se sabe si salió (falla en el punto sin retorno); lo resuelve una persona. */
+export type ErrorCategory = 'transient' | 'account' | 'content' | 'uncertain'
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 export type Checkpoint = { [key: string]: Json }
 
@@ -45,8 +46,13 @@ export interface Issue {
 }
 
 export type PublishResult =
-  | { kind: 'done'; externalId: string; permalink: string | null }
-  | { kind: 'pending'; checkpoint: Checkpoint; retryInSec: number }
+  /** externalId null: salió, pero no se pudo identificar la publicación. */
+  | { kind: 'done'; externalId: string | null; permalink: string | null }
+  /**
+   * commit: el siguiente paso publica de forma irreversible. El motor guarda el checkpoint, marca el destino como
+   * comprometido y vuelve a llamar con `{ ...checkpoint, fresh: true }` (fresh no se guarda).
+   */
+  | { kind: 'pending'; checkpoint: Checkpoint; retryInSec: number; commit?: boolean }
   | { kind: 'error'; category: ErrorCategory; message: string; retryInSec?: number; restart?: boolean; raw?: unknown }
 
 /**

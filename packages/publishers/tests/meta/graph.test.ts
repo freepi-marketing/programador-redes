@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { createGraphClient, GraphError } from '../../src/meta/graph'
 import { server, useMsw } from '../msw'
 
@@ -86,5 +86,33 @@ describe('createGraphClient con app secret', () => {
     const err = (await secretClient.post('123/media', { access_token: 'TOKEN' }).catch((e) => e)) as GraphError
     expect(err.userMessage).toBe('La proporción no es válida.')
     expect(err.subcode).toBe(2207009)
+  })
+})
+
+describe('createGraphClient: timeout por llamada', () => {
+  it('un timeoutMs corto en la llamada gana al del cliente', async () => {
+    const c = createGraphClient({ version: 'v26.0', timeoutMs: 10_000 })
+    server.use(http.get('https://graph.facebook.com/v26.0/lento', async () => {
+      await delay(300)
+      return HttpResponse.json({ ok: true })
+    }))
+    const err = await c.get('lento', {}, { timeoutMs: 20 }).catch((e) => e)
+    expect(err).toMatchObject({ name: 'TimeoutError' })
+  })
+
+  it('un timeoutMs largo en la llamada deja terminar subidas lentas (post y postUrl)', async () => {
+    const c = createGraphClient({ version: 'v26.0', timeoutMs: 20 })
+    server.use(
+      http.post('https://graph.facebook.com/v26.0/111/videos', async () => {
+        await delay(100)
+        return HttpResponse.json({ id: 'V1' })
+      }),
+      http.post('https://rupload.facebook.com/video-upload/v26.0/V1', async () => {
+        await delay(100)
+        return HttpResponse.json({ success: true })
+      }),
+    )
+    expect(await c.post('111/videos', {}, { timeoutMs: 5_000 })).toEqual({ id: 'V1' })
+    expect(await c.postUrl('https://rupload.facebook.com/video-upload/v26.0/V1', {}, { timeoutMs: 5_000 })).toEqual({ success: true })
   })
 })

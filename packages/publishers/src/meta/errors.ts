@@ -14,6 +14,26 @@ const RETRY_SAME = new Set([2207001, 2207003, 2207027, 2207032])
 const RETRY_NEW_CONTAINER = new Set([2207006, 2207008, 2207020, 2207053])
 const ACCOUNT_SUBCODES = new Set([2207050, 2207051])
 const RATE_LIMIT_CODES = new Set([4, 17, 32, 613])
+// Errores genéricos de Graph: Meta pudo o no haber hecho el cambio.
+const AMBIGUOUS_CODES = new Set([1, 2, -1, -2])
+
+const errorName = (err: unknown): string | undefined =>
+  typeof err === 'object' && err !== null && typeof (err as { name?: unknown }).name === 'string' ? (err as { name: string }).name : undefined
+
+/** Sin respuesta de Meta: timeout, abort o falla de red de fetch (TypeError con cause). */
+function isNoResponse(err: unknown): boolean {
+  const name = errorName(err)
+  return name === 'TimeoutError' || name === 'AbortError' || (err instanceof TypeError && err.cause !== undefined)
+}
+
+/**
+ * La llamada pudo haber surtido efecto aunque falló: timeout, abort, falla de red, HTTP 5xx o códigos 1, 2, -1, -2.
+ * Tras una llamada irreversible significa "no se sabe si salió".
+ */
+export function isAmbiguousMetaError(err: unknown): boolean {
+  if (err instanceof GraphError) return err.status >= 500 || (err.code !== undefined && AMBIGUOUS_CODES.has(err.code))
+  return isNoResponse(err)
+}
 
 export function classifyMetaError(err: unknown): ClassifiedError {
   if (err instanceof GraphError) {
@@ -37,13 +57,17 @@ export function classifyMetaError(err: unknown): ClassifiedError {
     if (code !== undefined && RATE_LIMIT_CODES.has(code)) {
       return { category: 'transient', message: 'Meta pidió esperar por exceso de llamadas.', retryInSec: 900 }
     }
-    if (status >= 500 || code === 1 || code === 2 || code === -1 || code === -2) {
+    if (status >= 500 || (code !== undefined && AMBIGUOUS_CODES.has(code))) {
       return { category: 'transient', message: `Falla temporal de Meta: ${detail}` }
     }
     return { category: 'content', message: `Meta rechazó la publicación: ${detail}` }
   }
-  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError' || err instanceof TypeError)) {
+  if (isNoResponse(err)) {
     return { category: 'transient', message: 'Meta no respondió a tiempo.' }
+  }
+  // Un TypeError sin cause no viene de la red: es un bug nuestro y reintentar no lo arregla.
+  if (err instanceof TypeError) {
+    return { category: 'content', message: 'Error inesperado al publicar.' }
   }
   return { category: 'transient', message: 'Error inesperado al publicar.' }
 }

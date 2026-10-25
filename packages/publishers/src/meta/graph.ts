@@ -26,6 +26,11 @@ export interface GraphClientOptions {
   timeoutMs?: number
 }
 
+/** Opciones de una llamada: timeoutMs reemplaza al del cliente (p. ej. subidas largas). */
+export interface CallOptions {
+  timeoutMs?: number
+}
+
 interface GraphBody {
   error?: { message?: string; code?: number; error_subcode?: number; error_user_msg?: string }
   debug_info?: { message?: string }
@@ -47,8 +52,8 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
   }
   const endpoint = (path: string) => new URL(`https://graph.facebook.com/${version}/${path.replace(/^\//, '')}`)
 
-  async function send<T>(url: URL | string, init: RequestInit): Promise<T> {
-    const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+  async function send<T>(url: URL | string, init: RequestInit, call: CallOptions = {}): Promise<T> {
+    const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(call.timeoutMs ?? timeoutMs) })
     const body = (await res.json().catch(() => ({}))) as GraphBody
     if (!res.ok || body.error) {
       throw new GraphError(
@@ -65,17 +70,17 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
 
   return {
     version,
-    get<T>(path: string, params: GraphParams): Promise<T> {
+    get<T>(path: string, params: GraphParams, call?: CallOptions): Promise<T> {
       const url = endpoint(path)
       for (const [k, v] of entries(params)) url.searchParams.set(k, v)
-      return send<T>(url, { method: 'GET' })
+      return send<T>(url, { method: 'GET' }, call)
     },
-    post<T>(path: string, params: GraphParams): Promise<T> {
-      return send<T>(endpoint(path), { method: 'POST', body: new URLSearchParams(entries(params)) })
+    post<T>(path: string, params: GraphParams, call?: CallOptions): Promise<T> {
+      return send<T>(endpoint(path), { method: 'POST', body: new URLSearchParams(entries(params)) }, call)
     },
     /** POST a otro host de Meta (rupload.facebook.com) con encabezados y sin cuerpo. */
-    postUrl<T>(url: string, headers: Record<string, string>): Promise<T> {
-      return send<T>(url, { method: 'POST', headers })
+    postUrl<T>(url: string, headers: Record<string, string>, call?: CallOptions): Promise<T> {
+      return send<T>(url, { method: 'POST', headers }, call)
     },
   }
 }

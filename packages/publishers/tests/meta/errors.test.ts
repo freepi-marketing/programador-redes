@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GraphError } from '../../src/meta/graph'
-import { classifyMetaError } from '../../src/meta/errors'
+import { classifyMetaError, isAmbiguousMetaError } from '../../src/meta/errors'
 
 const graph = (status: number, code?: number, subcode?: number, userMessage?: string) =>
   new GraphError('error de Meta', status, code, subcode, {}, userMessage)
@@ -41,6 +41,33 @@ describe('classifyMetaError', () => {
 
   it('sin respuesta de Meta (timeout o red): temporal', () => {
     expect(classifyMetaError(Object.assign(new Error('timeout'), { name: 'TimeoutError' })).category).toBe('transient')
-    expect(classifyMetaError(new TypeError('fetch failed')).category).toBe('transient')
+    expect(classifyMetaError(Object.assign(new TypeError('fetch failed'), { cause: new Error('ECONNRESET') })).category).toBe('transient')
+  })
+
+  it('un TypeError sin causa es un bug, no una falla de red: no se reintenta', () => {
+    expect(classifyMetaError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toEqual({
+      category: 'content', message: 'Error inesperado al publicar.',
+    })
+  })
+})
+
+describe('isAmbiguousMetaError', () => {
+  it('timeout, abort, falla de red, 5xx y códigos 1, 2, -1, -2: no se sabe si salió', () => {
+    expect(isAmbiguousMetaError(Object.assign(new Error('timeout'), { name: 'TimeoutError' }))).toBe(true)
+    expect(isAmbiguousMetaError(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))).toBe(true)
+    expect(isAmbiguousMetaError(Object.assign(new Error('aborted'), { name: 'AbortError' }))).toBe(true)
+    expect(isAmbiguousMetaError(Object.assign(new TypeError('fetch failed'), { cause: new Error('ECONNRESET') }))).toBe(true)
+    expect(isAmbiguousMetaError(graph(500))).toBe(true)
+    expect(isAmbiguousMetaError(graph(502))).toBe(true)
+    for (const code of [1, 2, -1, -2]) expect(isAmbiguousMetaError(graph(400, code))).toBe(true)
+  })
+
+  it('un rechazo claro de Meta o un bug no es ambiguo', () => {
+    expect(isAmbiguousMetaError(graph(400, 100))).toBe(false)
+    expect(isAmbiguousMetaError(graph(403, 200))).toBe(false)
+    expect(isAmbiguousMetaError(graph(400, 4))).toBe(false)
+    expect(isAmbiguousMetaError(new TypeError('x is not a function'))).toBe(false)
+    expect(isAmbiguousMetaError(new Error('otro'))).toBe(false)
+    expect(isAmbiguousMetaError('cadena')).toBe(false)
   })
 })
