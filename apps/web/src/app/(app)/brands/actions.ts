@@ -31,11 +31,12 @@ export async function updateBrand(brandId: string, _prev: BrandFormState, formDa
 }
 
 const LOGO_MIMES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
+const LOGO_MAX_BYTES = 5 * 1024 * 1024
 
 export async function startLogoUpload(brandId: string, mime: string, size: number): Promise<{ key: string; uploadId: string; url: string } | { error: string }> {
   const ext = LOGO_MIMES[mime]
   if (!ext) return { error: 'El logo debe ser JPG o PNG.' }
-  if (size <= 0 || size > 5 * 1024 * 1024) return { error: 'El logo debe pesar hasta 5 MB.' }
+  if (size <= 0 || size > LOGO_MAX_BYTES) return { error: 'El logo debe pesar hasta 5 MB.' }
   const supabase = await createClient()
   const { data: brand } = await supabase.from('brands').select('id').eq('id', brandId).maybeSingle()
   if (!brand) return { error: 'Marca no encontrada.' }
@@ -47,16 +48,27 @@ export async function startLogoUpload(brandId: string, mime: string, size: numbe
 }
 
 export async function completeLogoUpload(brandId: string, key: string, uploadId: string, etag: string): Promise<{ ok: true } | { error: string }> {
-  if (!key.startsWith(`logos/${brandId}/`)) return { error: 'Subida inválida.' }
+  if (!/^logos\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png)$/.test(key) || !key.startsWith(`logos/${brandId}/`)) return { error: 'Subida inválida.' }
+  const supabase = await createClient()
+  const { data: brand } = await supabase.from('brands').select('id').eq('id', brandId).maybeSingle()
+  if (!brand) return { error: 'Marca no encontrada.' }
   const storage = mediaStorage()
   try {
     await storage.completeMultipart(key, uploadId, [{ partNumber: 1, etag }])
   } catch {
     return { error: 'No se pudo cerrar la subida del logo.' }
   }
-  const supabase = await createClient()
-  const { error } = await supabase.from('brands').update({ logo_path: key }).eq('id', brandId)
-  if (error) return { error: 'No se pudo guardar el logo.' }
+  // El tamaño y el tipo declarados por el navegador no cuentan: se revisa el objeto real.
+  const head = await storage.head(key)
+  if (!head || head.size === 0 || head.size > LOGO_MAX_BYTES || !head.contentType || !LOGO_MIMES[head.contentType]) {
+    await storage.remove(key).catch(() => undefined)
+    return { error: 'El logo debe ser JPG o PNG de hasta 5 MB.' }
+  }
+  const { data: updated, error } = await supabase.from('brands').update({ logo_path: key }).eq('id', brandId).select('id')
+  if (error || !updated?.length) {
+    await storage.remove(key).catch(() => undefined)
+    return { error: 'No se pudo guardar el logo.' }
+  }
   revalidatePath(`/brands/${brandId}`)
   revalidatePath('/brands')
   return { ok: true }
