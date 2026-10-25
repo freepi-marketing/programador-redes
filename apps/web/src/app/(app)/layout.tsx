@@ -1,8 +1,11 @@
-import Link from 'next/link'
+import { Suspense } from 'react'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { countPending } from '@/lib/posts/queries'
+import { countPending, loadBrands } from '@/lib/posts/queries'
 import { createClient } from '@/lib/supabase/server'
-import { signOut } from './actions'
+import { parseSidebarCollapsed, parseTheme, SIDEBAR_COOKIE, THEME_COOKIE } from '@/lib/theme'
+import { MobileTabBar } from './mobile-tabbar'
+import { Sidebar } from './sidebar'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
@@ -10,25 +13,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect('/login')
   const { data: isMember } = await supabase.rpc('is_team_member')
   if (!isMember) redirect('/auth/signout')
-  const pending = await countPending()
+  const [pending, brands] = await Promise.all([countPending(), loadBrands()])
+  const jar = await cookies()
+  const theme = parseTheme(jar.get(THEME_COOKIE)?.value)
+  const collapsed = parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)
 
   return (
-    <div className="min-h-screen">
-      <header className="flex items-center justify-between border-b px-4 py-3">
-        <nav className="flex gap-4 font-medium">
-          <Link href="/calendar">Calendario</Link>
-          <Link href="/pendientes" className="flex items-center gap-1">
-            Pendientes
-            {pending > 0 && <span className="rounded-full bg-red-600 px-1.5 text-xs text-white">{pending}</span>}
-          </Link>
-          <Link href="/brands">Marcas</Link>
-        </nav>
-        <form action={signOut} className="flex items-center gap-3 text-sm text-gray-600">
-          <span>{user.email}</span>
-          <button className="underline">Salir</button>
-        </form>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+    <div className="flex min-h-screen gap-3 p-3">
+      {/* useSearchParams en el sidebar necesita Suspense. */}
+      <Suspense fallback={<div className={collapsed ? 'hidden w-16 shrink-0 md:block' : 'hidden w-64 shrink-0 md:block'} />}>
+        <Sidebar
+          email={user.email ?? ''}
+          pending={pending}
+          brands={brands.map((b) => ({ id: b.id, name: b.name, color: b.color }))}
+          theme={theme}
+          initialCollapsed={collapsed}
+        />
+      </Suspense>
+      <main className="min-w-0 flex-1 px-1 pb-24 pt-2 md:px-4 md:pb-8">{children}</main>
+      <MobileTabBar pending={pending} theme={theme} />
     </div>
   )
 }

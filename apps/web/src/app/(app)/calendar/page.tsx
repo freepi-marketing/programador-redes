@@ -42,15 +42,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <Link href={href({ vista: 'mes' })} className={`rounded-md px-2 py-1 text-sm ${view === 'mes' ? 'bg-black text-white' : 'border'}`}>Mes</Link>
           <Link href={href({ vista: 'semana' })} className={`rounded-md px-2 py-1 text-sm ${view === 'semana' ? 'bg-black text-white' : 'border'}`}>Semana</Link>
         </div>
-        <div className="ml-auto flex flex-wrap gap-1">
-          <Link href={href({ marca: '' })} className={`rounded-md px-2 py-1 text-sm ${!brandId ? 'bg-black text-white' : 'border'}`}>Todas</Link>
-          {brands.map((b) => (
-            <Link key={b.id} href={href({ marca: b.id })} className={`flex items-center gap-1 rounded-md px-2 py-1 text-sm ${brandId === b.id ? 'bg-black text-white' : 'border'}`}>
-              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: b.color }} />
-              {b.name}
-            </Link>
-          ))}
-        </div>
       </div>
       <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} newPostBrandId={brandId ?? null} />
     </div>

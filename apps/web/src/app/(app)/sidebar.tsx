@@ -1,0 +1,115 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import Link from 'next/link'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { Building2, CalendarDays, ChevronsLeft, ChevronsRight, Inbox, LogOut } from 'lucide-react'
+import { BrandDot, Wordmark } from '@/components/ui'
+import type { Theme } from '@/lib/theme'
+import { cn } from '@/lib/ui/cn'
+import { brandHref, isNavActive } from '@/lib/ui/nav'
+import { setSidebarCollapsed } from '../theme-actions'
+import { signOut } from './actions'
+import { ThemeToggle } from './theme-toggle'
+
+export interface NavBrand {
+  id: string
+  name: string
+  color: string
+}
+
+export const NAV = [
+  { href: '/calendar', label: 'Calendario', icon: CalendarDays },
+  { href: '/pendientes', label: 'Pendientes', icon: Inbox },
+  { href: '/brands', label: 'Marcas', icon: Building2 },
+] as const
+
+const ITEM = 'relative flex h-[35px] items-center gap-2.5 rounded-ctrl border border-transparent text-body font-medium'
+const ACTIVE = 'border-nav-active-line bg-nav-active text-nav-active-text'
+const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
+
+export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
+  email: string
+  pending: number
+  brands: NavBrand[]
+  theme: Theme
+  initialCollapsed: boolean
+}) {
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const [collapsed, setCollapsed] = useState(initialCollapsed)
+  const [, start] = useTransition()
+  const currentBrand = pathname === '/calendar' ? searchParams.get('marca') : undefined
+
+  function toggleCollapsed() {
+    setCollapsed(!collapsed)
+    start(() => setSidebarCollapsed(!collapsed))
+  }
+
+  return (
+    <aside
+      className={cn(
+        'sticky top-3 hidden h-[calc(100vh-24px)] shrink-0 flex-col gap-1 rounded-side border border-line bg-surface p-3 shadow-float md:flex',
+        collapsed ? 'w-16 items-center' : 'w-64',
+      )}
+    >
+      <div className={cn('mb-3 flex items-center px-1 pt-1', collapsed ? 'justify-center' : 'justify-between')}>
+        <Link href="/calendar"><Wordmark compact={collapsed} /></Link>
+      </div>
+
+      {!collapsed && <p className="eyebrow px-3 pb-1">Publicar</p>}
+      {NAV.map(({ href, label, icon: Icon }) => {
+        const active = isNavActive(pathname, href)
+        return (
+          <Link key={href} href={href} title={label} aria-current={active ? 'page' : undefined} className={cn(ITEM, active ? ACTIVE : IDLE, collapsed ? 'w-10 justify-center' : 'px-3')}>
+            <Icon className="size-4 shrink-0" aria-hidden />
+            {!collapsed && <span className="flex-1">{label}</span>}
+            {href === '/pendientes' && pending > 0 && (
+              <span className={cn('rounded-badge bg-primary-soft px-1.5 text-badge leading-4 text-primary-text', collapsed && 'absolute -right-1 -top-1')}>{pending}</span>
+            )}
+          </Link>
+        )
+      })}
+
+      {!collapsed && <p className="eyebrow px-3 pb-1 pt-5">Marca</p>}
+      <div className={cn('min-h-0 flex-1 space-y-0.5 overflow-y-auto', collapsed && 'mt-4')}>
+        {!collapsed && (
+          <Link href={brandHref(searchParams, null)} className={cn(ITEM, 'px-3', pathname === '/calendar' && !currentBrand ? ACTIVE : IDLE)}>
+            <span className="size-2 rounded-full border border-muted" aria-hidden />
+            Todas
+          </Link>
+        )}
+        {brands.map((b) => (
+          <Link
+            key={b.id}
+            href={brandHref(searchParams, b.id)}
+            title={b.name}
+            className={cn(ITEM, currentBrand === b.id ? ACTIVE : IDLE, collapsed ? 'w-10 justify-center' : 'px-3')}
+          >
+            <BrandDot color={b.color} />
+            {!collapsed && <span className="truncate">{b.name}</span>}
+          </Link>
+        ))}
+      </div>
+
+      <div className={cn('space-y-1 border-t border-line pt-2', collapsed && 'flex flex-col items-center')}>
+        <ThemeToggle initial={theme} compact={collapsed} className={cn('h-[35px]', collapsed ? 'w-10 justify-center' : 'w-full px-3')} />
+        <form action={signOut} className={cn('flex items-center gap-2', collapsed ? 'justify-center' : 'px-3')}>
+          {!collapsed && <span className="min-w-0 flex-1 truncate text-meta text-muted" title={email}>{email}</span>}
+          <button type="submit" title="Salir" aria-label="Salir" className="grid size-7 place-items-center rounded-ctrl text-fg-2 hover:bg-line/40 hover:text-fg">
+            <LogOut className="size-4" aria-hidden />
+          </button>
+        </form>
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'}
+          title={collapsed ? 'Expandir menú' : 'Contraer menú'}
+          className={cn('grid size-7 place-items-center rounded-ctrl text-muted hover:bg-line/40 hover:text-fg', !collapsed && 'ml-auto')}
+        >
+          {collapsed ? <ChevronsRight className="size-4" aria-hidden /> : <ChevronsLeft className="size-4" aria-hidden />}
+        </button>
+      </div>
+    </aside>
+  )
+}
