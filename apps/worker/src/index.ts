@@ -27,7 +27,7 @@ console.log(`worker iniciado (ciclo de ${env.LOOP_INTERVAL_MS} ms)`)
 await runForever(
   [
     { name: 'probe-media', run: () => probePendingMedia({ db, storage }) },
-    { name: 'publish', run: () => publishDueTargets(publishDeps) },
+    { name: 'publish', run: () => publishDueTargets(publishDeps, 4, controller.signal) },
     { name: 'purge-oauth-sessions', run: every(60 * 60_000, () => purgeExpiredOauthSessions(db)) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },
   ],

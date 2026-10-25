@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Publisher, PublishResult } from '@programador/publishers'
-import { LoadError, MAX_ATTEMPTS, processTarget, type Claimed, type Loaded, type Store } from './engine'
+import { LoadError, MAX_ATTEMPTS, MAX_INLINE_STEPS, processTarget, type Claimed, type Loaded, type Store } from './engine'
 
 const claimed = (over: Partial<Claimed> = {}): Claimed => ({
-  id: 'T1', lease_token: 'L1', attempts: 0, checkpoint: null, social_account_id: 'A1', ...over,
+  id: 'T1', lease_token: 'L1', attempts: 0, checkpoint: null, committed_at: null, social_account_id: 'A1', ...over,
 })
 const loaded: Loaded = {
   network: 'instagram',
@@ -27,6 +27,8 @@ function fakeStore(held = true): Store & { calls: string[] } {
     markFailed: rec('failed'),
     pauseAccount: rec('pause'),
     extendLease: rec('extend'),
+    markCommitting: rec('committing'),
+    markNeedsReview: rec('review'),
     logEvent: vi.fn(async () => {}),
   }
 }
@@ -135,5 +137,122 @@ describe('processTarget', () => {
     ])
     expect(await processTarget(claimed(), deps(store, pub))).toBe('lost')
     expect(pub.publish).toHaveBeenCalledTimes(1)
+  })
+
+  describe('punto sin retorno', () => {
+    const committing = { step: 'committing', action: 'feed-text' }
+    const COMMITTED = '2026-10-24T10:00:00Z'
+
+    it('al comprometer guarda el checkpoint, marca committed_at y llama de inmediato con fresh', async () => {
+      const store = fakeStore()
+      const pub = publisher([
+        { kind: 'pending', checkpoint: committing, retryInSec: 0, commit: true },
+        { kind: 'done', externalId: 'P1', permalink: 'p' },
+      ])
+      expect(await processTarget(claimed(), deps(store, pub))).toBe('published')
+      expect(store.calls).toEqual([
+        'committing [{"step":"committing","action":"feed-text"}]',
+        'extend []',
+        'published ["P1","p"]',
+      ])
+      expect(pub.publish).toHaveBeenLastCalledWith(loaded.input, loaded.ctx, { ...committing, fresh: true })
+    })
+
+    it('si pierde el lease al comprometer, no llama a publicar', async () => {
+      const store = fakeStore(false)
+      const pub = publisher([{ kind: 'pending', checkpoint: committing, retryInSec: 0, commit: true }])
+      expect(await processTarget(claimed(), deps(store, pub))).toBe('lost')
+      expect(pub.publish).toHaveBeenCalledTimes(1)
+    })
+
+    it('aunque se acaben los pasos justo al comprometer, hace la llamada con fresh', async () => {
+      const store = fakeStore()
+      const steps: PublishResult[] = Array.from({ length: MAX_INLINE_STEPS - 1 }, (_, i) => ({
+        kind: 'pending' as const, checkpoint: { step: 'upload', n: i }, retryInSec: 0,
+      }))
+      const pub = publisher([
+        ...steps,
+        { kind: 'pending', checkpoint: committing, retryInSec: 0, commit: true },
+        { kind: 'done', externalId: 'P1', permalink: null },
+      ])
+      expect(await processTarget(claimed(), deps(store, pub))).toBe('published')
+      expect(pub.publish).toHaveBeenCalledTimes(MAX_INLINE_STEPS + 1)
+      expect(pub.publish).toHaveBeenLastCalledWith(loaded.input, loaded.ctx, { ...committing, fresh: true })
+      expect(store.calls.at(-1)).toBe('published ["P1",null]')
+    })
+
+    it('un error uncertain deja el destino en revisión', async () => {
+      const store = fakeStore()
+      const pub = publisher([
+        { kind: 'pending', checkpoint: committing, retryInSec: 0, commit: true },
+        { kind: 'error', category: 'uncertain', message: 'No sabemos si salió' },
+      ])
+      expect(await processTarget(claimed(), deps(store, pub))).toBe('review')
+      expect(store.calls.at(-1)).toBe('review ["No sabemos si salió"]')
+    })
+
+    it('comprometido: un error de contenido va a revisión, no a fallido', async () => {
+      const store = fakeStore()
+      const pub = publisher([{ kind: 'error', category: 'content', message: 'Rechazado' }])
+      expect(await processTarget(claimed({ committed_at: COMMITTED, checkpoint: committing }), deps(store, pub))).toBe('review')
+      expect(store.calls).toEqual(['review ["Después de publicar: Rechazado"]'])
+    })
+
+    it('comprometido: un error de cuenta va a revisión, sin pausar', async () => {
+      const store = fakeStore()
+      const pub = publisher([{ kind: 'error', category: 'account', message: 'Token vencido' }])
+      expect(await processTarget(claimed({ committed_at: COMMITTED }), deps(store, pub))).toBe('review')
+      expect(store.calls).toEqual(['review ["Después de publicar: Token vencido"]'])
+    })
+
+    it('comprometido: un error que pide empezar de nuevo va a revisión', async () => {
+      const store = fakeStore()
+      const pub = publisher([{ kind: 'error', category: 'transient', message: 'Venció', restart: true }])
+      expect(await processTarget(claimed({ committed_at: COMMITTED, checkpoint: { step: 'x' } }), deps(store, pub))).toBe('review')
+      expect(store.calls).toEqual(['review ["Después de publicar: Venció"]'])
+    })
+
+    it('comprometido en esta misma corrida: un error de contenido también va a revisión', async () => {
+      const store = fakeStore()
+      const pub = publisher([
+        { kind: 'pending', checkpoint: committing, retryInSec: 0, commit: true },
+        { kind: 'error', category: 'content', message: 'Rechazado' },
+      ])
+      expect(await processTarget(claimed(), deps(store, pub))).toBe('review')
+      expect(store.calls.at(-1)).toBe('review ["Después de publicar: Rechazado"]')
+    })
+
+    it('comprometido: un error temporal se reintenta conservando el checkpoint', async () => {
+      const store = fakeStore()
+      const pub = publisher([{ kind: 'error', category: 'transient', message: 'Falla temporal' }])
+      const cp = { step: 'processing', videoId: 'V1' }
+      expect(await processTarget(claimed({ committed_at: COMMITTED, checkpoint: cp, attempts: 1 }), deps(store, pub))).toBe('retry')
+      expect(store.calls).toEqual(['retry [2,300,{"step":"processing","videoId":"V1"},"Falla temporal"]'])
+    })
+
+    it('comprometido: al agotar los intentos va a revisión', async () => {
+      const store = fakeStore()
+      const pub = publisher([{ kind: 'error', category: 'transient', message: 'Falla temporal' }])
+      expect(await processTarget(claimed({ committed_at: COMMITTED, attempts: MAX_ATTEMPTS - 1 }), deps(store, pub))).toBe('review')
+      expect(store.calls).toEqual([`review ["Después de publicar: Falla temporal (se intentó ${MAX_ATTEMPTS} veces)"]`])
+    })
+
+    it('comprometido: no vuelve a validar el contenido', async () => {
+      const store = fakeStore()
+      const pub = publisher([{ kind: 'done', externalId: 'P1', permalink: null }], () => [
+        { severity: 'error', code: 'x', message: 'Ya no pasa la validación' },
+      ])
+      expect(await processTarget(claimed({ committed_at: COMMITTED, checkpoint: { step: 'processing' } }), deps(store, pub))).toBe('published')
+      expect(store.calls).toEqual(['published ["P1",null]'])
+    })
+
+    it('comprometido: si no se puede cargar el contexto, va a revisión', async () => {
+      const s1 = fakeStore()
+      await processTarget(claimed({ committed_at: COMMITTED }), deps(s1, publisher([]), async () => { throw new LoadError('account', 'Sin token') }))
+      expect(s1.calls).toEqual(['review ["Después de publicar: Sin token"]'])
+      const s2 = fakeStore()
+      await processTarget(claimed({ committed_at: COMMITTED }), deps(s2, publisher([]), async () => { throw new LoadError('content', 'Archivo no listo') }))
+      expect(s2.calls).toEqual(['review ["Después de publicar: Archivo no listo"]'])
+    })
   })
 })

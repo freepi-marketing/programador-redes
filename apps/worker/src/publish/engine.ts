@@ -14,6 +14,8 @@ export interface Claimed {
   lease_token: string | null
   attempts: number
   checkpoint: Json | null
+  /** Ya pasó por el punto sin retorno: pudo haberse publicado. */
+  committed_at: string | null
   social_account_id: string
 }
 
@@ -41,6 +43,10 @@ export interface Store {
   markFailed(t: Claimed, message: string): Promise<boolean>
   pauseAccount(t: Claimed, message: string): Promise<boolean>
   extendLease(t: Claimed): Promise<boolean>
+  /** Guarda el checkpoint del punto sin retorno y marca committed_at. */
+  markCommitting(t: Claimed, checkpoint: Checkpoint): Promise<boolean>
+  /** Estado "Revisar": no se sabe si salió; conserva el checkpoint y lo resuelve una persona. */
+  markNeedsReview(t: Claimed, message: string): Promise<boolean>
   logEvent(t: Claimed, step: number, result: PublishResult): Promise<void>
 }
 
@@ -50,40 +56,67 @@ export interface EngineDeps {
   store: Store
 }
 
-export type Outcome = 'published' | 'waiting' | 'retry' | 'failed' | 'paused' | 'lost'
+export type Outcome = 'published' | 'waiting' | 'retry' | 'failed' | 'paused' | 'review' | 'lost'
 
 const held = async (write: Promise<boolean>, outcome: Outcome): Promise<Outcome> => ((await write) ? outcome : 'lost')
 
+const afterCommit = (message: string) => `Después de publicar: ${message}`
+
 /**
  * Publica un destino reclamado: valida, ejecuta los pasos del adaptador (los inmediatos seguidos, guardando el checkpoint
- * tras cada uno) y deja el destino publicado, esperando, por reintentar, fallido o con la cuenta pausada.
+ * tras cada uno) y deja el destino publicado, esperando, por reintentar, fallido, en revisión o con la cuenta pausada.
+ *
+ * Punto sin retorno: un `pending` con `commit` se guarda (con committed_at) antes de la llamada irreversible, que se hace
+ * enseguida con `fresh: true`. Desde ahí el destino pudo haber salido, así que ninguna falla lo marca como fallido ni lo
+ * reinicia: va a revisión ("Revisar").
  */
 export async function processTarget(target: Claimed, deps: EngineDeps): Promise<Outcome> {
   const { store } = deps
+  let committed = Boolean(target.committed_at)
+  const review = (message: string) => held(store.markNeedsReview(target, message), 'review')
+
   let loaded: Loaded
   try {
     loaded = await deps.load(target)
   } catch (err) {
     if (!(err instanceof LoadError)) throw err // infraestructura: el lease vence y se reintenta
+    if (committed) return review(afterCommit(err.message)) // sin contexto no se puede comprobar si salió
     return err.category === 'account'
       ? held(store.pauseAccount(target, err.message), 'paused')
       : held(store.markFailed(target, err.message), 'failed')
   }
 
   const publisher = deps.publishers[loaded.network]
-  if (!publisher) return held(store.markFailed(target, `Todavía no se puede publicar en ${loaded.network}.`), 'failed')
+  if (!publisher) {
+    const message = `Todavía no se puede publicar en ${loaded.network}.`
+    return committed ? review(afterCommit(message)) : held(store.markFailed(target, message), 'failed')
+  }
 
-  const errors = publisher.validate(loaded.draft).filter((i) => i.severity === 'error')
-  if (errors.length) return held(store.markFailed(target, errors.map((e) => e.message).join(' ')), 'failed')
+  // Lo comprometido ya se validó antes del punto sin retorno; volver a validar podría marcar como fallido algo que salió.
+  if (!committed) {
+    const errors = publisher.validate(loaded.draft).filter((i) => i.severity === 'error')
+    if (errors.length) return held(store.markFailed(target, errors.map((e) => e.message).join(' ')), 'failed')
+  }
 
   let checkpoint = (target.checkpoint ?? null) as Checkpoint | null
+  let fresh = false
   for (let step = 1; ; step++) {
-    const result = await publisher.publish(loaded.input, loaded.ctx, checkpoint)
+    // fresh solo vive en memoria: indica al adaptador que el checkpoint committing se acaba de guardar.
+    const result = await publisher.publish(loaded.input, loaded.ctx, fresh && checkpoint ? { ...checkpoint, fresh: true } : checkpoint)
+    fresh = false
     await store.logEvent(target, step, result)
 
     if (result.kind === 'done') return held(store.markPublished(target, result.externalId, result.permalink), 'published')
 
     if (result.kind === 'pending') {
+      if (result.commit) {
+        // Nunca se corta entre guardar committing y la llamada irreversible, aunque se acabe el presupuesto de pasos.
+        if (!(await store.markCommitting(target, result.checkpoint)) || !(await store.extendLease(target))) return 'lost'
+        committed = true
+        checkpoint = result.checkpoint
+        fresh = true
+        continue
+      }
       if (result.retryInSec === 0 && step < MAX_INLINE_STEPS) {
         if (!(await store.saveCheckpoint(target, result.checkpoint)) || !(await store.extendLease(target))) return 'lost'
         checkpoint = result.checkpoint
@@ -92,12 +125,16 @@ export async function processTarget(target: Claimed, deps: EngineDeps): Promise<
       return held(store.markWaiting(target, result.checkpoint, Math.max(result.retryInSec, 5)), 'waiting')
     }
 
+    if (result.category === 'uncertain') return review(result.message)
+    if (committed && (result.category !== 'transient' || result.restart)) return review(afterCommit(result.message))
+
     if (result.category === 'account') return held(store.pauseAccount(target, result.message), 'paused')
     if (result.category === 'content') return held(store.markFailed(target, result.message), 'failed')
 
     const attempts = target.attempts + 1
     if (attempts >= MAX_ATTEMPTS) {
-      return held(store.markFailed(target, `${result.message} (se intentó ${MAX_ATTEMPTS} veces)`), 'failed')
+      const message = `${result.message} (se intentó ${MAX_ATTEMPTS} veces)`
+      return committed ? review(afterCommit(message)) : held(store.markFailed(target, message), 'failed')
     }
     return held(
       store.markRetry(target, attempts, result.retryInSec ?? retryDelaySec(attempts), result.restart ? null : checkpoint, result.message),
