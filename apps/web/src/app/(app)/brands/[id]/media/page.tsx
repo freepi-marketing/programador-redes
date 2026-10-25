@@ -1,5 +1,6 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Film, ImageIcon } from 'lucide-react'
+import { Badge, EmptyState, PageHeader } from '@/components/ui'
 import { formatBytes, formatDuration } from '@/lib/media/format'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
@@ -30,34 +31,38 @@ export default async function MediaPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Link href={`/brands/${id}`} className="text-sm text-gray-500">← {brand.name}</Link>
-        <h1 className="text-xl font-semibold">Biblioteca de medios</h1>
-      </div>
+      <PageHeader back={{ href: `/brands/${id}`, label: brand.name }} title="Biblioteca de medios" subtitle={`${assets?.length ?? 0} archivos`} />
       <MediaUploader brandId={id} />
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {assets?.map((a) => (
-          <li key={a.id} className="overflow-hidden rounded-lg border">
-            <div className="flex aspect-square items-center justify-center bg-gray-100">
-              {a.thumbnail_path && thumbUrl.get(a.thumbnail_path) ? (
-                <img src={thumbUrl.get(a.thumbnail_path)!} alt="" className="h-full w-full object-cover" />
-              ) : (
-                <span className="text-xs text-gray-500">{a.probe_error ? 'No se pudo leer' : 'Procesando…'}</span>
-              )}
-            </div>
-            <div className="space-y-0.5 p-2 text-xs text-gray-600">
-              <p className="truncate">{a.storage_path.split('/').pop()}</p>
-              <p>
-                {a.kind === 'video' ? 'Video' : 'Imagen'}
-                {a.width && a.height ? ` · ${a.width}×${a.height}` : ''}
-                {a.duration_sec ? ` · ${formatDuration(Number(a.duration_sec))}` : ''}
-                {` · ${formatBytes(a.size_bytes)}`}
-              </p>
-              {a.probe_error && <p className="text-red-600">{a.probe_error}</p>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {!assets?.length ? (
+        <EmptyState title="Sube tus primeros archivos" body="Fotos y videos quedan listos para usarse en cualquier publicación de la marca." />
+      ) : (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">
+          {assets.map((a) => (
+            <li key={a.id} className="overflow-hidden rounded-chip border border-line bg-surface">
+              <div className="relative flex aspect-square items-center justify-center bg-line">
+                {a.thumbnail_path && thumbUrl.get(a.thumbnail_path) ? (
+                  <img src={thumbUrl.get(a.thumbnail_path)!} alt="" className="size-full object-cover" />
+                ) : (
+                  <Badge tone={a.probe_error ? 'danger' : 'neutral'}>{a.probe_error ? 'No se pudo leer' : 'Procesando…'}</Badge>
+                )}
+                <span className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-badge bg-scrim text-white">
+                  {a.kind === 'video' ? <Film className="size-3.5" aria-label="Video" /> : <ImageIcon className="size-3.5" aria-label="Imagen" />}
+                </span>
+              </div>
+              <div className="space-y-0.5 p-2">
+                <p className="truncate text-body text-fg">{a.storage_path.split('/').pop()}</p>
+                <p className="text-meta text-muted">
+                  {a.kind === 'video' ? 'Video' : 'Imagen'}
+                  {a.width && a.height ? ` · ${a.width}×${a.height}` : ''}
+                  {a.duration_sec ? ` · ${formatDuration(Number(a.duration_sec))}` : ''}
+                  {` · ${formatBytes(a.size_bytes)}`}
+                </p>
+                {a.probe_error && <p className="text-meta text-danger-text">{a.probe_error}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
