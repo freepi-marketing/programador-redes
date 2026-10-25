@@ -37,6 +37,20 @@ async function setup(opts: { source?: 'panel' | 'claude'; autoApprove?: boolean;
     .select('id')
     .single()
   if (targetError) throw targetError
+  const { data: media, error: mediaError } = await admin
+    .from('media_assets')
+    .insert({
+      brand_id: brand!.id, storage_path: `${brand!.id}/${randomUUID()}/a.jpg`, kind: 'image', mime: 'image/jpeg',
+      size_bytes: 1000, uploaded_at: new Date().toISOString(), probed_at: new Date().toISOString(),
+      width: 1080, height: 1350, publish_path: `${brand!.id}/x/a.jpg`, publish_mime: 'image/jpeg', publish_size_bytes: 1000,
+    })
+    .select('id')
+    .single()
+  if (mediaError) throw mediaError
+  const { error: linkError } = await creator
+    .from('post_target_media')
+    .insert({ post_target_id: target!.id, brand_id: brand!.id, media_asset_id: media!.id, position: 0 })
+  if (linkError) throw linkError
   return { postId: post!.id, targetId: target!.id, scheduledAt }
 }
 
