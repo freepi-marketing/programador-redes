@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest'
+import { http, HttpResponse } from 'msw'
+import { createGraphClient } from '../../src/meta/graph'
+import { createInstagramPublisher } from '../../src/instagram/publisher'
+import type { Checkpoint, MediaInput, PublishResult, TargetInput } from '../../src/types'
+import { server, useMsw } from '../msw'
+
+useMsw()
+const G = 'https://graph.facebook.com/v26.0'
+const ig = createInstagramPublisher(createGraphClient({ version: 'v26.0' }))
+const ctx = { accessToken: 'PAGE_TOKEN', accountId: '1784', meta: {} }
+const img: MediaInput = { kind: 'image', mime: 'image/jpeg', width: 1080, height: 1350, durationSec: null, sizeBytes: 1, videoCodec: null, url: 'https://r2/a.jpg' }
+const vid: MediaInput = { kind: 'video', mime: 'video/mp4', width: 1080, height: 1920, durationSec: 20, sizeBytes: 1, videoCodec: 'h264', url: 'https://r2/v.mp4' }
+const target = (format: TargetInput['format'], media: MediaInput[], caption = 'Hola'): TargetInput => ({ format, caption, options: {}, media })
+const cp = (r: PublishResult) => (r.kind === 'pending' ? r.checkpoint : null) as Checkpoint
+
+describe('Instagram: publicación de una imagen', () => {
+  it('crea el contenedor, publica y devuelve el permalink', async () => {
+    const calls: string[] = []
+    server.use(
+      http.post(`${G}/1784/media`, async ({ request }) => {
+        const f = new URLSearchParams(await request.text())
+        calls.push(`media image_url=${f.get('image_url')} caption=${f.get('caption')}`)
+        return HttpResponse.json({ id: 'C1' })
+      }),
+      http.get(`${G}/C1`, () => HttpResponse.json({ status_code: 'FINISHED' })),
+      http.post(`${G}/1784/media_publish`, async ({ request }) => {
+        calls.push(`publish ${new URLSearchParams(await request.text()).get('creation_id')}`)
+        return HttpResponse.json({ id: 'M1' })
+      }),
+      http.get(`${G}/M1`, () => HttpResponse.json({ permalink: 'https://instagram.com/p/abc' })),
+    )
+    const t = target('post', [img])
+    const r1 = await ig.publish(t, ctx, null)
+    expect(r1).toEqual({ kind: 'pending', checkpoint: { step: 'container', containerId: 'C1', polls: 0 }, retryInSec: 0 })
+    const r2 = await ig.publish(t, ctx, cp(r1))
+    expect(r2).toEqual({ kind: 'pending', checkpoint: { step: 'published', mediaId: 'M1' }, retryInSec: 0 })
+    expect(await ig.publish(t, ctx, cp(r2))).toEqual({ kind: 'done', externalId: 'M1', permalink: 'https://instagram.com/p/abc' })
+    expect(calls).toEqual(['media image_url=https://r2/a.jpg caption=Hola', 'publish C1'])
+  })
+})
+
+describe('Instagram: reels', () => {
+  it('espera mientras Instagram procesa el video', async () => {
+    server.use(
+      http.post(`${G}/1784/media`, async ({ request }) => {
+        const f = new URLSearchParams(await request.text())
+        expect(f.get('media_type')).toBe('REELS')
+        expect(f.get('share_to_feed')).toBe('true')
+        return HttpResponse.json({ id: 'C2' })
+      }),
+      http.get(`${G}/C2`, () => HttpResponse.json({ status_code: 'IN_PROGRESS' })),
+    )
+    const t = target('reel', [vid])
+    const r1 = await ig.publish(t, ctx, null)
+    expect(r1).toMatchObject({ kind: 'pending', retryInSec: 30 })
+    expect(await ig.publish(t, ctx, cp(r1))).toEqual({ kind: 'pending', checkpoint: { step: 'container', containerId: 'C2', polls: 1 }, retryInSec: 30 })
+  })
+
+  it('un error de procesamiento es un problema del archivo', async () => {
+    server.use(http.get(`${G}/C3`, () => HttpResponse.json({ status_code: 'ERROR', status: 'Video demasiado corto' })))
+    const r = await ig.publish(target('reel', [vid]), ctx, { step: 'container', containerId: 'C3', polls: 2 })
+    expect(r).toMatchObject({ kind: 'error', category: 'content' })
+    expect(r.kind === 'error' && r.message).toContain('Video demasiado corto')
+  })
+
+  it('un contenedor vencido se vuelve a crear', async () => {
+    server.use(http.get(`${G}/C4`, () => HttpResponse.json({ status_code: 'EXPIRED' })))
+    expect(await ig.publish(target('reel', [vid]), ctx, { step: 'container', containerId: 'C4', polls: 0 }))
+      .toMatchObject({ kind: 'error', category: 'transient', restart: true })
+  })
+})
+
+describe('Instagram: carrusel', () => {
+  it('crea los hijos, espera a que terminen y crea el padre con el texto', async () => {
+    const children: string[] = []
+    let parentForm: URLSearchParams | null = null
+    server.use(
+      http.post(`${G}/1784/media`, async ({ request }) => {
+        const f = new URLSearchParams(await request.text())
+        if (f.get('media_type') === 'CAROUSEL') {
+          parentForm = f
+          return HttpResponse.json({ id: 'P1' })
+        }
+        expect(f.get('is_carousel_item')).toBe('true')
+        children.push(f.get('image_url') ?? `video:${f.get('video_url')}`)
+        return HttpResponse.json({ id: `H${children.length}` })
+      }),
+      http.get(`${G}/:id`, () => HttpResponse.json({ status_code: 'FINISHED' })),
+    )
+    const t = target('carousel', [img, vid], 'Carrusel')
+    const r1 = await ig.publish(t, ctx, null)
+    expect(r1).toEqual({ kind: 'pending', checkpoint: { step: 'children', childIds: ['H1', 'H2'], polls: 0 }, retryInSec: 30 })
+    expect(children).toEqual(['https://r2/a.jpg', 'video:https://r2/v.mp4'])
+    const r2 = await ig.publish(t, ctx, cp(r1))
+    expect(r2).toEqual({ kind: 'pending', checkpoint: { step: 'container', containerId: 'P1', polls: 0 }, retryInSec: 0 })
+    expect(parentForm!.get('children')).toBe('H1,H2')
+    expect(parentForm!.get('caption')).toBe('Carrusel')
+  })
+})
+
+describe('Instagram: recuperación y errores', () => {
+  it('si el contenedor ya se publicó, encuentra la publicación por su texto', async () => {
+    server.use(
+      http.get(`${G}/C5`, () => HttpResponse.json({ status_code: 'PUBLISHED' })),
+      http.get(`${G}/1784/media`, () =>
+        HttpResponse.json({ data: [{ id: 'OTRO', caption: 'otra cosa', permalink: 'p0' }, { id: 'M5', caption: 'Hola', permalink: 'p5' }] }),
+      ),
+    )
+    expect(await ig.publish(target('post', [img]), ctx, { step: 'container', containerId: 'C5', polls: 0 }))
+      .toEqual({ kind: 'done', externalId: 'M5', permalink: 'p5' })
+  })
+
+  it('un token vencido es un problema de la cuenta', async () => {
+    server.use(http.post(`${G}/1784/media`, () => HttpResponse.json({ error: { message: 'Session expired', code: 190 } }, { status: 400 })))
+    expect(await ig.publish(target('post', [img]), ctx, null)).toMatchObject({ kind: 'error', category: 'account' })
+  })
+})
