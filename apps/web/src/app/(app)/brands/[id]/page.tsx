@@ -31,6 +31,7 @@ export default async function BrandPage({
         <span className="h-5 w-5 rounded-full" style={{ backgroundColor: brand.color }} />
         <h1 className="text-xl font-semibold">{brand.name}</h1>
         <Link href={`/brands/${id}/media`} className="ml-auto rounded-md border px-3 py-2 text-sm">Biblioteca de medios</Link>
+        <Link href={`/brands/${id}/posts/new`} className="rounded-md bg-black px-3 py-2 text-sm text-white">Nueva publicación</Link>
       </div>
 
       {connected && <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">Se conectaron {connected} cuenta(s).</p>}
