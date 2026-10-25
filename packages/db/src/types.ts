@@ -346,6 +346,9 @@ isOneToOne: false
 "retry_target_as":
 { Args: { "p_actor": string,"p_target_id": string }; Returns: undefined
                            },
+"save_post_draft":
+{ Args: { "p_base_caption": string,"p_brand_id": string,"p_post_id"?: string,"p_scheduled_at"?: string,"p_targets": Json }; Returns: string
+                           },
 "schedule_post":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
