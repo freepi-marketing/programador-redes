@@ -1,22 +1,20 @@
 'use client'
 
 import { useActionState } from 'react'
+import { Button, Field, Input, Notice } from '@/components/ui'
 import { requestMagicLink, type LoginState } from './actions'
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(requestMagicLink, { status: 'idle' })
   return (
-    <form action={action} className="space-y-3">
-      <input
-        name="email" type="email" required placeholder="tu@correo.com" autoComplete="email"
-        className="w-full rounded-md border px-3 py-2"
-      />
-      <button disabled={pending} className="w-full rounded-md bg-black px-3 py-2 text-white disabled:opacity-50">
+    <form action={action} className="space-y-4">
+      <Field label="Correo">
+        <Input name="email" type="email" required placeholder="tu@correo.com" autoComplete="email" />
+      </Field>
+      <Button type="submit" variant="primary" size="lg" disabled={pending} className="w-full">
         {pending ? 'Enviando…' : 'Enviarme link de acceso'}
-      </button>
-      {state.message && (
-        <p className={state.status === 'error' ? 'text-sm text-red-600' : 'text-sm text-green-700'}>{state.message}</p>
-      )}
+      </Button>
+      {state.message && <Notice tone={state.status === 'error' ? 'danger' : 'success'}>{state.message}</Notice>}
     </form>
   )
 }
