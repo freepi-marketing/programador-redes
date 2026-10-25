@@ -1,5 +1,6 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Images, Link2, Plus } from 'lucide-react'
+import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, Notice, PageHeader } from '@/components/ui'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { BrandForm } from '../brand-form'
@@ -28,49 +29,63 @@ export default async function BrandPage({
     .eq('brand_id', id)
     .order('network')
 
+  // Enlace normal (no Link): es una ruta de API que inicia el OAuth y no debe precargarse.
+  const connectMeta = (
+    <a href={`/api/oauth/meta/start?brandId=${id}`} className={buttonClass('secondary')}>
+      <Link2 aria-hidden />Conectar Facebook / Instagram
+    </a>
+  )
+
   return (
     <div className="space-y-8">
-      <div className="flex items-center gap-3">
-        <span className="h-5 w-5 rounded-full" style={{ backgroundColor: brand.color }} />
-        <h1 className="text-xl font-semibold">{brand.name}</h1>
-        <Link href={`/brands/${id}/media`} className="ml-auto rounded-md border px-3 py-2 text-sm">Biblioteca de medios</Link>
-        <Link href={`/brands/${id}/posts/new`} className="rounded-md bg-black px-3 py-2 text-sm text-white">Nueva publicación</Link>
-      </div>
+      <PageHeader
+        back={{ href: '/brands', label: 'Marcas' }}
+        title={<><BrandDot color={brand.color} size="md" />{brand.name}</>}
+        subtitle={brand.timezone}
+        actions={
+          <>
+            <ButtonLink href={`/brands/${id}/media`}><Images aria-hidden />Biblioteca de medios</ButtonLink>
+            <ButtonLink href={`/brands/${id}/posts/new`} variant="primary"><Plus aria-hidden />Nueva publicación</ButtonLink>
+          </>
+        }
+      />
 
-      {connected && <p className="rounded-md bg-green-50 p-3 text-sm text-green-800">Se conectaron {connected} cuenta(s).</p>}
-      {error === 'meta' && <p className="rounded-md bg-red-50 p-3 text-sm text-red-700">No se pudo conectar con Meta. Intenta de nuevo.</p>}
+      {connected && <Notice tone="success">Se conectaron {connected} cuenta(s).</Notice>}
+      {error === 'meta' && <Notice>No se pudo conectar con Meta. Intenta de nuevo.</Notice>}
 
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-medium">Cuentas conectadas</h2>
-          <a href={`/api/oauth/meta/start?brandId=${id}`} className="rounded-md bg-[#1877F2] px-3 py-2 text-sm text-white">
-            Conectar Facebook / Instagram
-          </a>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-section text-fg">Cuentas conectadas</h2>
+          {accounts?.length ? connectMeta : null}
         </div>
         {accounts?.length ? (
-          <ul className="divide-y rounded-lg border">
+          <ul className="space-y-2">
             {accounts.map((a) => (
-              <li key={a.id} className="flex items-center gap-3 p-3">
-                {a.avatar_url ? <img src={a.avatar_url} alt="" className="h-8 w-8 rounded-full" /> : <span className="h-8 w-8 rounded-full bg-gray-200" />}
-                <span className="flex-1">{a.display_name}</span>
-                <span className="text-sm text-gray-500">{NETWORK_LABEL[a.network]}</span>
-                <span className={a.status === 'active' ? 'text-sm text-green-700' : 'text-sm text-red-600'}>{STATUS_LABEL[a.status]}</span>
+              <li key={a.id}>
+                <ListRow
+                  thumb={a.avatar_url ? <img src={a.avatar_url} alt="" className="size-full object-cover" /> : <span className="text-group text-muted">{a.display_name.slice(0, 1)}</span>}
+                  title={a.display_name}
+                  meta={NETWORK_LABEL[a.network]}
+                  aside={<Badge tone={a.status === 'active' ? 'success' : 'danger'}>{STATUS_LABEL[a.status]}</Badge>}
+                />
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-gray-500">Todavía no hay cuentas conectadas.</p>
+          <EmptyState title="Conecta las redes de esta marca" body="Con una sola conexión eliges las páginas de Facebook y cuentas de Instagram." action={connectMeta} />
         )}
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-medium">Datos de la marca</h2>
-        <LogoUploader brandId={id} logoUrl={logoUrl} />
-        <BrandForm
-          action={updateBrand.bind(null, id)}
-          defaults={{ name: brand.name, color: brand.color, timezone: brand.timezone }}
-          submitLabel="Guardar cambios"
-        />
+        <h2 className="text-section text-fg">Datos de la marca</h2>
+        <Card className="max-w-md space-y-5 p-4">
+          <LogoUploader brandId={id} logoUrl={logoUrl} />
+          <BrandForm
+            action={updateBrand.bind(null, id)}
+            defaults={{ name: brand.name, color: brand.color, timezone: brand.timezone }}
+            submitLabel="Guardar cambios"
+          />
+        </Card>
       </section>
     </div>
   )

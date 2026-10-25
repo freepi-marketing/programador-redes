@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { Plus } from 'lucide-react'
+import { Badge, BrandDot, ButtonLink, EmptyState, PageHeader } from '@/components/ui'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 
@@ -16,25 +18,36 @@ export default async function BrandsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Marcas</h1>
-        <Link href="/brands/new" className="rounded-md bg-black px-3 py-2 text-sm text-white">Nueva marca</Link>
-      </div>
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {brands?.map((b) => (
-          <li key={b.id}>
-            <Link href={`/brands/${b.id}`} className="flex items-center gap-3 rounded-lg border p-4 hover:bg-gray-50">
-              {logos.get(b.id) ? (
-                <img src={logos.get(b.id)} alt="" className="h-6 w-6 rounded-full object-cover" />
-              ) : (
-                <span className="h-4 w-4 rounded-full" style={{ backgroundColor: b.color }} />
-              )}
-              <span className="flex-1 font-medium">{b.name}</span>
-              <span className="text-sm text-gray-500">{b.social_accounts[0]?.count ?? 0} cuentas</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <PageHeader
+        title="Marcas"
+        subtitle={`${brands?.length ?? 0} marcas`}
+        actions={<ButtonLink href="/brands/new" variant="primary"><Plus aria-hidden />Nueva marca</ButtonLink>}
+      />
+      {!brands?.length ? (
+        <EmptyState title="Crea tu primera marca" body="Cada marca agrupa sus cuentas, archivos y publicaciones." action={<ButtonLink href="/brands/new" variant="primary">Nueva marca</ButtonLink>} />
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {brands.map((b) => {
+            const count = b.social_accounts[0]?.count ?? 0
+            return (
+              <li key={b.id}>
+                <Link href={`/brands/${b.id}`} className="flex items-center gap-3 rounded-row border border-line bg-surface px-3 py-3 hover:border-line-strong">
+                  {logos.get(b.id) ? (
+                    <img src={logos.get(b.id)} alt="" className="size-10 rounded-chip object-cover" />
+                  ) : (
+                    <span className="grid size-10 place-items-center rounded-chip bg-line"><BrandDot color={b.color} size="md" /></span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-group text-fg">{b.name}</span>
+                    <span className="block text-meta text-muted">{b.timezone}</span>
+                  </span>
+                  <Badge tone={count ? 'info' : 'neutral'}>{count} {count === 1 ? 'cuenta' : 'cuentas'}</Badge>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

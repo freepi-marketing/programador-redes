@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { ImageUp } from 'lucide-react'
+import { buttonClass } from '@/components/ui'
 import { putPart } from '@/lib/media/multipart'
 import { completeLogoUpload, startLogoUpload } from './actions'
 
@@ -27,13 +29,14 @@ export function LogoUploader({ brandId, logoUrl }: { brandId: string; logoUrl: s
   }
 
   return (
-    <div className="flex items-center gap-3">
-      {logoUrl ? <img src={logoUrl} alt="Logo" className="h-12 w-12 rounded-full border object-cover" /> : <span className="h-12 w-12 rounded-full border bg-gray-100" />}
-      <label className="cursor-pointer text-sm underline">
+    <div className="flex flex-wrap items-center gap-3">
+      {logoUrl ? <img src={logoUrl} alt="Logo" className="size-12 rounded-chip border border-line object-cover" /> : <span className="size-12 rounded-chip border border-line bg-line" />}
+      <label className={buttonClass('secondary', 'sm')}>
+        <ImageUp aria-hidden />
         {pending ? 'Subiendo…' : logoUrl ? 'Cambiar logo' : 'Subir logo'}
         <input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
-      {error && <span className="text-sm text-red-600">{error}</span>}
+      {error && <span className="text-meta text-danger-text">{error}</span>}
     </div>
   )
 }
