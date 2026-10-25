@@ -1,8 +1,10 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { randomUUID } from 'node:crypto'
 import { redirect } from 'next/navigation'
 import { parseBrandForm } from '@/lib/brands/schema'
+import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 
 export type BrandFormState = { error?: string; saved?: boolean }
@@ -26,4 +28,36 @@ export async function updateBrand(brandId: string, _prev: BrandFormState, formDa
   revalidatePath('/brands')
   revalidatePath(`/brands/${brandId}`)
   return { saved: true }
+}
+
+const LOGO_MIMES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
+
+export async function startLogoUpload(brandId: string, mime: string, size: number): Promise<{ key: string; uploadId: string; url: string } | { error: string }> {
+  const ext = LOGO_MIMES[mime]
+  if (!ext) return { error: 'El logo debe ser JPG o PNG.' }
+  if (size <= 0 || size > 5 * 1024 * 1024) return { error: 'El logo debe pesar hasta 5 MB.' }
+  const supabase = await createClient()
+  const { data: brand } = await supabase.from('brands').select('id').eq('id', brandId).maybeSingle()
+  if (!brand) return { error: 'Marca no encontrada.' }
+  const storage = mediaStorage()
+  const key = `logos/${brand.id}/${randomUUID()}.${ext}`
+  const uploadId = await storage.startMultipart(key, mime)
+  const [part] = await storage.presignParts(key, uploadId, 1)
+  return { key, uploadId, url: part.url }
+}
+
+export async function completeLogoUpload(brandId: string, key: string, uploadId: string, etag: string): Promise<{ ok: true } | { error: string }> {
+  if (!key.startsWith(`logos/${brandId}/`)) return { error: 'Subida inválida.' }
+  const storage = mediaStorage()
+  try {
+    await storage.completeMultipart(key, uploadId, [{ partNumber: 1, etag }])
+  } catch {
+    return { error: 'No se pudo cerrar la subida del logo.' }
+  }
+  const supabase = await createClient()
+  const { error } = await supabase.from('brands').update({ logo_path: key }).eq('id', brandId)
+  if (error) return { error: 'No se pudo guardar el logo.' }
+  revalidatePath(`/brands/${brandId}`)
+  revalidatePath('/brands')
+  return { ok: true }
 }

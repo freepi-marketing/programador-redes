@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { BrandForm } from '../brand-form'
+import { LogoUploader } from '../logo-uploader'
 import { updateBrand } from '../actions'
 
 const NETWORK_LABEL = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' } as const
@@ -17,8 +19,9 @@ export default async function BrandPage({
   const { id } = await params
   const { connected, error } = await searchParams
   const supabase = await createClient()
-  const { data: brand } = await supabase.from('brands').select('id, name, color, timezone').eq('id', id).maybeSingle()
+  const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path').eq('id', id).maybeSingle()
   if (!brand) notFound()
+  const logoUrl = brand.logo_path ? await mediaStorage().presignGet(brand.logo_path) : null
   const { data: accounts } = await supabase
     .from('social_accounts')
     .select('id, network, display_name, avatar_url, status')
@@ -62,6 +65,7 @@ export default async function BrandPage({
 
       <section className="space-y-3">
         <h2 className="font-medium">Datos de la marca</h2>
+        <LogoUploader brandId={id} logoUrl={logoUrl} />
         <BrandForm
           action={updateBrand.bind(null, id)}
           defaults={{ name: brand.name, color: brand.color, timezone: brand.timezone }}
