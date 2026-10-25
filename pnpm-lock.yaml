@@ -81,6 +81,9 @@ importers:
       '@programador/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@programador/publishers':
+        specifier: workspace:*
+        version: link:../../packages/publishers
       '@programador/storage':
         specifier: workspace:*
         version: link:../../packages/storage

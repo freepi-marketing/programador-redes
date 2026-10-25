@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@programador/db": "workspace:*",
+    "@programador/publishers": "workspace:*",
     "@programador/storage": "workspace:*",
     "tsx": "^4.19.0",
     "zod": "^3.23.0"
