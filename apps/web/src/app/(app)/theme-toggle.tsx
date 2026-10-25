@@ -14,9 +14,11 @@ export function ThemeToggle({ initial, compact, className }: { initial: Theme; c
   const label = next === 'light' ? 'Tema claro' : 'Tema oscuro'
 
   function toggle() {
-    setLocal(next)
-    document.documentElement.dataset.theme = next
-    start(() => setTheme(next))
+    // Hay dos botones (sidebar y barra móvil): se parte del tema real de la página, no del estado de este botón.
+    const target: Theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light'
+    setLocal(target)
+    document.documentElement.dataset.theme = target
+    start(() => setTheme(target))
   }
 
   return (
