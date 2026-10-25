@@ -1,4 +1,4 @@
-// Programa una publicación de prueba y sigue su estado. Uso:
+// Programa una publicación de prueba y sigue su estado (--en: minutos de 1 a 10080, por defecto 1). Uso:
 // pnpm --filter @programador/worker publicar-prueba --cuenta <id> --formato reel --equipo tu@correo --medios <id1,id2> --texto "Hola" --en 2
 import { parseArgs } from 'node:util'
 import { createServiceClient } from '@programador/db'
@@ -23,7 +23,7 @@ const { values } = parseArgs({
 const format = z.enum(FORMATS).safeParse(values.formato)
 const minutes = z.coerce.number().finite().min(1).max(MAX_MINUTES).safeParse(values.en)
 if (!values.cuenta || !values.equipo || !format.success || !minutes.success) {
-  console.error('Uso: publicar-prueba --cuenta <social_account_id> --formato <post|carousel|reel|story|video> --equipo <correo> [--medios id1,id2] [--texto "..."] [--en minutos (1 a 10080)]')
+  console.error('Uso: publicar-prueba --cuenta <social_account_id> --formato <post|carousel|reel|story|video> --equipo <correo> [--medios id1,id2] [--texto "..."] [--en <minutos> (1 a 10080; por defecto 1)]')
   process.exit(1)
 }
 

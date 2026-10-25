@@ -332,10 +332,10 @@ isOneToOne: false
 { Args: { "p_user": string }; Returns: undefined
                            },
 "resolve_review":
-{ Args: { "p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
+{ Args: { "p_external_id"?: string,"p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
                            },
 "resolve_review_as":
-{ Args: { "p_actor": string,"p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
+{ Args: { "p_actor": string,"p_external_id"?: string,"p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
                            },
 "resume_account_targets":
 { Args: { "p_account_id": string }; Returns: number

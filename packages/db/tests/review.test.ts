@@ -64,6 +64,22 @@ describe('destinos comprometidos', () => {
     expect((await row(targetId)).status).toBe('failed')
   })
 
+  it('no se puede desprogramar un post con un destino de Instagram comprometido (media_publish pendiente)', async () => {
+    const { data: brand } = await admin.from('brands').insert({ name: `Prueba ${randomUUID().slice(0, 8)}` }).select('id').single()
+    const { data: account } = await admin
+      .from('social_accounts')
+      .insert({ brand_id: brand!.id, network: 'instagram', external_id: randomUUID(), display_name: 'ig' })
+      .select('id')
+      .single()
+    const { postId, targetId } = await addTarget(brand!.id, account!.id, {
+      status: 'scheduled', next_attempt_at: inOneHour(), committed_at: now(),
+      checkpoint: { step: 'committing', containerId: 'C1' },
+    })
+    const { error } = await admin.rpc('unschedule_post_as', { p_post_id: postId, p_actor: actor })
+    expect(error?.message).toContain('post_committed')
+    expect((await row(targetId)).status).toBe('scheduled')
+  })
+
   it('un destino comprometido ya publicado no impide desprogramar', async () => {
     const { postId } = await target({ status: 'published', committed_at: now() })
     expect((await admin.rpc('unschedule_post_as', { p_post_id: postId, p_actor: actor })).error).toBeNull()
@@ -148,10 +164,21 @@ describe('revisar', () => {
     expect(r.lease_token).toBeNull()
   })
 
-  it('"sí salió" sin permalink conserva el que había', async () => {
-    const { targetId } = await target({ ...review(), permalink: 'https://facebook.com/viejo' })
+  it('"sí salió" sin permalink ni id conserva los que había', async () => {
+    const { targetId } = await target({ ...review(), permalink: 'https://facebook.com/viejo', external_id: 'VIEJO' })
     expect((await admin.rpc('resolve_review_as', { p_target_id: targetId, p_actor: actor, p_published: true })).error).toBeNull()
-    expect((await row(targetId)).permalink).toBe('https://facebook.com/viejo')
+    const r = await row(targetId)
+    expect(r.permalink).toBe('https://facebook.com/viejo')
+    expect(r.external_id).toBe('VIEJO')
+  })
+
+  it('"sí salió" guarda el id externo que da la persona', async () => {
+    const { targetId } = await target({ ...review(), external_id: 'VIEJO' })
+    const { error } = await member.rpc('resolve_review', { p_target_id: targetId, p_published: true, p_external_id: '111_42' })
+    expect(error).toBeNull()
+    const r = await row(targetId)
+    expect(r.status).toBe('published')
+    expect(r.external_id).toBe('111_42')
   })
 
   it('"no salió" lo deja fallido y se puede reintentar', async () => {
