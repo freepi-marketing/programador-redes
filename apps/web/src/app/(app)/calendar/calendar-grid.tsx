@@ -87,7 +87,7 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
                     {newPostBrandId && !past && (
                       <Link
                         href={`/brands/${newPostBrandId}/posts/new?dia=${day}`}
-                        className="ml-auto grid size-5 place-items-center rounded-badge text-muted opacity-0 hover:bg-line hover:text-fg group-hover:opacity-100 focus-visible:opacity-100"
+                        className="ml-auto grid size-5 place-items-center rounded-badge text-muted opacity-0 hover:bg-line hover:text-fg group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                         title="Nueva publicación"
                         aria-label="Nueva publicación"
                       >

@@ -2,9 +2,11 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { LogOut } from 'lucide-react'
 import type { Theme } from '@/lib/theme'
 import { cn } from '@/lib/ui/cn'
 import { isNavActive } from '@/lib/ui/nav'
+import { signOut } from './actions'
 import { NAV } from './sidebar'
 import { ThemeToggle } from './theme-toggle'
 
@@ -26,6 +28,11 @@ export function MobileTabBar({ pending, theme }: { pending: number; theme: Theme
         )
       })}
       <ThemeToggle initial={theme} compact className="size-10 justify-center" />
+      <form action={signOut}>
+        <button type="submit" title="Salir" aria-label="Salir" className="grid size-10 place-items-center rounded-ctrl text-fg-2 hover:bg-line/40 hover:text-fg">
+          <LogOut className="size-5" aria-hidden />
+        </button>
+      </form>
     </nav>
   )
 }

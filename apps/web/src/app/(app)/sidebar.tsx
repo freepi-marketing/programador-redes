@@ -54,7 +54,7 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
       )}
     >
       <div className={cn('mb-3 flex items-center px-1 pt-1', collapsed ? 'justify-center' : 'justify-between')}>
-        <Link href="/calendar"><Wordmark compact={collapsed} /></Link>
+        <Link href="/calendar" aria-label="Programador · Calendario"><Wordmark compact={collapsed} /></Link>
       </div>
 
       {!collapsed && <p className="eyebrow px-3 pb-1">Publicar</p>}

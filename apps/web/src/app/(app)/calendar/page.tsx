@@ -61,6 +61,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </>
         }
       />
+      {/* En celular el sidebar (con el selector de marca) está oculto. */}
+      <nav aria-label="Marca" className="flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+        <ButtonLink href={href({ marca: '' })} size="sm" variant={brandId ? 'secondary' : 'primary'}>Todas</ButtonLink>
+        {brands.map((b) => (
+          <ButtonLink key={b.id} href={href({ marca: b.id })} size="sm" variant={brandId === b.id ? 'primary' : 'secondary'}>
+            <BrandDot color={b.color} />{b.name}
+          </ButtonLink>
+        ))}
+      </nav>
       <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} newPostBrandId={brandId ?? null} />
     </div>
   )
