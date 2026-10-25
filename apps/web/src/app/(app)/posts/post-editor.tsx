@@ -2,10 +2,13 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { ChevronLeft, ChevronRight, CircleAlert, Save, Send, TriangleAlert, X } from 'lucide-react'
 import type { Format, Issue, Network } from '@programador/publishers/rules'
+import { Badge, Button, Card, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { FORMAT_LABEL, formatsFor, NETWORK_LABEL, suggestFormat } from '@/lib/posts/formats'
 import { validatePost } from '@/lib/posts/validate'
 import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
+import { cn } from '@/lib/ui/cn'
 import { savePost, type SaveInput } from './actions'
 
 export interface EditorInitial {
@@ -109,52 +112,55 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-6">
         <section className="space-y-2">
-          <h2 className="font-medium">Cuentas</h2>
-          {publishable.length === 0 && <p className="text-sm text-gray-500">Esta marca no tiene cuentas de Instagram o Facebook conectadas.</p>}
-          <ul className="divide-y rounded-lg border">
+          <h2 className="text-section text-fg">Cuentas</h2>
+          {publishable.length === 0 && <Notice tone="active">Esta marca no tiene cuentas de Instagram o Facebook conectadas.</Notice>}
+          <ul className="space-y-2">
             {publishable.map((a) => {
               const t = targets[a.id]
               return (
-                <li key={a.id} className="space-y-2 p-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={t.enabled} disabled={a.status !== 'active' && !t.enabled} onChange={(e) => update(a.id, { enabled: e.target.checked })} />
-                      <span className="font-medium">{a.display_name}</span>
-                      <span className="text-sm text-gray-500">{NETWORK_LABEL[a.network]}</span>
-                    </label>
-                    {a.status !== 'active' && <span className="text-sm text-red-600">Reconectar la cuenta</span>}
-                    {t.enabled && (
-                      <>
-                        <select
-                          value={effectiveFormat(a)}
-                          onChange={(e) => update(a.id, { format: e.target.value as Format, formatTouched: true })}
-                          className="rounded-md border px-2 py-1 text-sm"
-                        >
-                          {formatsFor(a.network).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
-                        </select>
-                        <button type="button" className="text-sm underline" onClick={() => update(a.id, { showOverride: !t.showOverride })}>
-                          {t.showOverride ? 'Usar el texto base' : 'Texto propio'}
-                        </button>
-                      </>
+                <li key={a.id}>
+                  <Card className={cn('space-y-2 px-3 py-2.5', t.enabled && 'ring-1 ring-line-strong')}>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <input type="checkbox" className="size-4 accent-pink" checked={t.enabled} disabled={a.status !== 'active' && !t.enabled} onChange={(e) => update(a.id, { enabled: e.target.checked })} />
+                        <span className="text-group text-fg">{a.display_name}</span>
+                        <span className="text-meta text-muted">{NETWORK_LABEL[a.network]}</span>
+                      </label>
+                      {a.status !== 'active' && <Badge tone="danger">Reconectar la cuenta</Badge>}
+                      {t.enabled && (
+                        <div className="ml-auto flex items-center gap-2">
+                          <Select
+                            inline
+                            value={effectiveFormat(a)}
+                            onChange={(e) => update(a.id, { format: e.target.value as Format, formatTouched: true })}
+                            aria-label="Formato"
+                          >
+                            {formatsFor(a.network).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
+                          </Select>
+                          <Button size="sm" variant="ghost" onClick={() => update(a.id, { showOverride: !t.showOverride })}>
+                            {t.showOverride ? 'Usar el texto base' : 'Texto propio'}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                    {t.enabled && t.showOverride && (
+                      <Textarea
+                        value={t.captionOverride}
+                        onChange={(e) => update(a.id, { captionOverride: e.target.value })}
+                        placeholder={`Texto solo para ${NETWORK_LABEL[a.network]}`}
+                        rows={3}
+                      />
                     )}
-                  </div>
-                  {t.enabled && t.showOverride && (
-                    <textarea
-                      value={t.captionOverride}
-                      onChange={(e) => update(a.id, { captionOverride: e.target.value })}
-                      placeholder={`Texto solo para ${NETWORK_LABEL[a.network]}`}
-                      rows={3}
-                      className="w-full rounded-md border px-3 py-2 text-sm"
-                    />
-                  )}
-                  {t.enabled && (issues[a.id] ?? []).map((i) => (
-                    <p key={i.code} className={i.severity === 'error' ? 'text-sm text-red-600' : 'text-sm text-amber-600'}>
-                      {i.severity === 'error' ? '●' : '▲'} {i.message}
-                    </p>
-                  ))}
+                    {t.enabled && (issues[a.id] ?? []).map((i) => (
+                      <p key={i.code} className={cn('flex items-start gap-1.5 text-body', i.severity === 'error' ? 'text-danger-text' : 'text-active-text')}>
+                        {i.severity === 'error' ? <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
+                        {i.message}
+                      </p>
+                    ))}
+                  </Card>
                 </li>
               )
             })}
@@ -163,35 +169,35 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
 
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h2 className="font-medium">Texto</h2>
-            <span className="text-xs text-gray-500">{[...caption].length} caracteres</span>
+            <h2 className="text-section text-fg">Texto</h2>
+            <span className="font-mono text-meta text-muted">{[...caption].length} caracteres</span>
           </div>
-          <textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={6} className="w-full rounded-md border px-3 py-2" placeholder="Escribe el texto de la publicación" />
+          <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={7} placeholder="Escribe el texto de la publicación" />
         </section>
 
         <section className="space-y-2">
-          <h2 className="font-medium">Archivos</h2>
+          <h2 className="text-section text-fg">Archivos</h2>
           {selectedMedia.length > 0 && (
             <ol className="flex flex-wrap gap-2">
               {selectedMedia.map((m, i) => (
-                <li key={m.id} className="w-28 space-y-1 rounded-md border p-1 text-xs">
-                  <div className="flex aspect-square items-center justify-center overflow-hidden bg-gray-100">
-                    {m.failed ? <span className="p-1 text-center text-red-600">No se pudo procesar; quítalo</span> : m.thumbUrl ? <img src={m.thumbUrl} alt="" className="h-full w-full object-cover" /> : <span>{m.ready ? '' : 'Procesando…'}</span>}
+                <li key={m.id} className="w-28 space-y-1 rounded-chip border border-line bg-surface p-1">
+                  <div className="flex aspect-square items-center justify-center overflow-hidden rounded-ctrl bg-line">
+                    {m.failed ? <span className="p-1 text-center text-meta text-danger-text">No se pudo procesar; quítalo</span> : m.thumbUrl ? <img src={m.thumbUrl} alt="" className="size-full object-cover" /> : <span className="text-meta text-muted">{m.ready ? '' : 'Procesando…'}</span>}
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span>{i + 1}</span>
-                    <span className="space-x-1">
-                      <button type="button" onClick={() => moveMedia(m.id, -1)} aria-label="Antes">←</button>
-                      <button type="button" onClick={() => moveMedia(m.id, 1)} aria-label="Después">→</button>
-                      <button type="button" onClick={() => toggleMedia(m.id)} aria-label="Quitar">✕</button>
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="font-mono text-meta text-muted">{i + 1}</span>
+                    <span className="flex">
+                      <button type="button" onClick={() => moveMedia(m.id, -1)} aria-label="Antes" className="grid size-6 place-items-center rounded-badge text-fg-2 hover:bg-line"><ChevronLeft className="size-3.5" aria-hidden /></button>
+                      <button type="button" onClick={() => moveMedia(m.id, 1)} aria-label="Después" className="grid size-6 place-items-center rounded-badge text-fg-2 hover:bg-line"><ChevronRight className="size-3.5" aria-hidden /></button>
+                      <button type="button" onClick={() => toggleMedia(m.id)} aria-label="Quitar" className="grid size-6 place-items-center rounded-badge text-danger-text hover:bg-danger-soft"><X className="size-3.5" aria-hidden /></button>
                     </span>
                   </div>
                 </li>
               ))}
             </ol>
           )}
-          <details className="rounded-lg border p-3" open={selectedMedia.length === 0}>
-            <summary className="cursor-pointer text-sm">Elegir de la biblioteca ({library.length})</summary>
+          <details className="rounded-row border border-line bg-surface p-3" open={selectedMedia.length === 0}>
+            <summary className="cursor-pointer text-control text-fg-2">Elegir de la biblioteca ({library.length})</summary>
             <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
               {library.map((m) => {
                 const position = mediaIds.indexOf(m.id)
@@ -200,12 +206,12 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
                     <button
                       type="button"
                       onClick={() => toggleMedia(m.id)}
-                      className={`relative block aspect-square w-full overflow-hidden rounded-md border ${position >= 0 ? 'ring-2 ring-blue-600' : ''}`}
+                      className={cn('relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip border border-line bg-line', position >= 0 && 'ring-2 ring-pink')}
                       title={m.name}
                     >
-                      {m.thumbUrl ? <img src={m.thumbUrl} alt="" className="h-full w-full object-cover" /> : <span className="text-xs">{m.ready ? m.name : 'Procesando…'}</span>}
-                      {position >= 0 && <span className="absolute right-1 top-1 rounded-full bg-blue-600 px-1.5 text-xs text-white">{position + 1}</span>}
-                      {m.kind === 'video' && <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-xs text-white">Video</span>}
+                      {m.thumbUrl ? <img src={m.thumbUrl} alt="" className="size-full object-cover" /> : <span className="p-1 text-meta text-muted">{m.ready ? m.name : 'Procesando…'}</span>}
+                      {position >= 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-pink text-badge text-white">{position + 1}</span>}
+                      {m.kind === 'video' && <span className="absolute bottom-1 left-1 rounded-badge bg-scrim px-1.5 text-badge text-white">Video</span>}
                     </button>
                   </li>
                 )
@@ -215,25 +221,27 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
         </section>
       </div>
 
-      <aside className="space-y-4 rounded-lg border p-4 lg:sticky lg:top-4 lg:self-start">
-        <label className="block space-y-1">
-          <span className="text-sm font-medium">Fecha y hora</span>
-          <input type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} className="w-full rounded-md border px-3 py-2" />
-          <span className="block text-xs text-gray-500">Hora de {brand.name} ({brand.timezone})</span>
-        </label>
-        <button
-          type="button"
-          disabled={pending || hasErrors || enabledTargets.length === 0 || !scheduledLocal}
-          onClick={() => submit('schedule')}
-          className="w-full rounded-md bg-black px-4 py-2 text-white disabled:opacity-40"
-        >
-          {pending ? 'Guardando…' : 'Programar'}
-        </button>
-        <button type="button" disabled={pending} onClick={() => submit('draft')} className="w-full rounded-md border px-4 py-2 disabled:opacity-40">
-          Guardar borrador
-        </button>
-        {message && <p className="text-sm text-red-600">{message}</p>}
-        {hasErrors && <p className="text-xs text-gray-500">Corrige los avisos en rojo para poder programar.</p>}
+      <aside className="lg:sticky lg:top-3 lg:self-start">
+        <Card className="space-y-4 p-4">
+          <Field label="Fecha y hora" hint={`Hora de ${brand.name} (${brand.timezone})`}>
+            <Input type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} />
+          </Field>
+          <div className="space-y-2">
+            <Button
+              variant="primary"
+              size="lg" className="w-full"
+              disabled={pending || hasErrors || enabledTargets.length === 0 || !scheduledLocal}
+              onClick={() => submit('schedule')}
+            >
+              <Send aria-hidden />{pending ? 'Guardando…' : 'Programar'}
+            </Button>
+            <Button size="lg" className="w-full" disabled={pending} onClick={() => submit('draft')}>
+              <Save aria-hidden />Guardar borrador
+            </Button>
+          </div>
+          {message && <Notice>{message}</Notice>}
+          {hasErrors && <p className="text-meta text-muted">Corrige los avisos en rojo para poder programar.</p>}
+        </Card>
       </aside>
     </div>
   )

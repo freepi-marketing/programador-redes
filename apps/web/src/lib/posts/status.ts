@@ -14,19 +14,6 @@ export const STATUS_LABEL: Record<TargetStatus, string> = {
   needs_review: 'Revisar',
 }
 
-/** Clases de Tailwind para el chip de estado. */
-export const STATUS_CLASS: Record<TargetStatus, string> = {
-  draft: 'bg-gray-200 text-gray-800',
-  pending_approval: 'bg-violet-200 text-violet-900',
-  scheduled: 'bg-blue-200 text-blue-900',
-  publishing: 'bg-sky-200 text-sky-900',
-  published: 'bg-green-200 text-green-900',
-  failed: 'bg-red-200 text-red-900',
-  expired: 'bg-orange-200 text-orange-900',
-  paused: 'bg-amber-200 text-amber-900',
-  needs_review: 'bg-yellow-300 text-yellow-950',
-}
-
 /** Tono del badge de estado (ver DESIGN.md §2.4). */
 export const STATUS_TONE: Record<TargetStatus, Tone> = {
   draft: 'neutral',

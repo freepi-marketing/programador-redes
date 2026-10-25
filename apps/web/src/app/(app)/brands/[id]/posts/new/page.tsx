@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { PageHeader } from '@/components/ui'
 import { loadAccounts, loadBrand, loadLibrary } from '@/lib/posts/queries'
 import { PostEditor } from '../../../../posts/post-editor'
 
@@ -11,10 +11,7 @@ export default async function NewPostPage({ params, searchParams }: { params: Pr
   const [accounts, library] = await Promise.all([loadAccounts(id), loadLibrary(id)])
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <Link href={`/brands/${id}`} className="text-sm text-gray-500">← {brand.name}</Link>
-        <h1 className="text-xl font-semibold">Nueva publicación</h1>
-      </div>
+      <PageHeader back={{ href: `/brands/${id}`, label: brand.name }} title="Nueva publicación" subtitle={brand.name} />
       <PostEditor
         brand={brand}
         accounts={accounts}

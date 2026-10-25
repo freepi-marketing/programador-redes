@@ -1,5 +1,5 @@
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { PageHeader } from '@/components/ui'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
 import { isEditable } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
@@ -13,10 +13,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
   const library = await loadLibrary(bundle.brand.id, bundle.mediaIds)
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <Link href={`/posts/${postId}`} className="text-sm text-gray-500">← Volver</Link>
-        <h1 className="text-xl font-semibold">Editar publicación · {bundle.brand.name}</h1>
-      </div>
+      <PageHeader back={{ href: `/posts/${postId}`, label: 'Volver' }} title="Editar publicación" subtitle={bundle.brand.name} />
       <PostEditor
         brand={bundle.brand}
         accounts={bundle.accounts}
