@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { isEditable, needsAttention, schedulesOnMove, STATUS_LABEL } from './status'
+import { isEditable, needsAttention, schedulesOnMove, STATUS_LABEL, STATUS_TONE } from './status'
 
 describe('estados', () => {
+  it('cada estado tiene un tono del sistema de diseño', () => {
+    expect(STATUS_TONE.scheduled).toBe('info')
+    expect(STATUS_TONE.pending_approval).toBe('primary')
+    expect(STATUS_TONE.publishing).toBe('active')
+    expect(STATUS_TONE.published).toBe('success')
+    expect(STATUS_TONE.failed).toBe('danger')
+    expect(STATUS_TONE.needs_review).toBe('danger')
+    expect(STATUS_TONE.expired).toBe('danger')
+    expect(STATUS_TONE.draft).toBe('neutral')
+    expect(STATUS_TONE.paused).toBe('neutral')
+  })
   it('etiquetas en español', () => {
     expect(STATUS_LABEL.needs_review).toBe('Revisar')
     expect(STATUS_LABEL.pending_approval).toBe('Por aprobar')

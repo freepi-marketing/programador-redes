@@ -1,3 +1,5 @@
+import type { Tone } from '@/lib/ui/tone'
+
 export type TargetStatus = 'draft' | 'pending_approval' | 'scheduled' | 'publishing' | 'published' | 'failed' | 'expired' | 'paused' | 'needs_review'
 
 export const STATUS_LABEL: Record<TargetStatus, string> = {
@@ -23,6 +25,19 @@ export const STATUS_CLASS: Record<TargetStatus, string> = {
   expired: 'bg-orange-200 text-orange-900',
   paused: 'bg-amber-200 text-amber-900',
   needs_review: 'bg-yellow-300 text-yellow-950',
+}
+
+/** Tono del badge de estado (ver DESIGN.md §2.4). */
+export const STATUS_TONE: Record<TargetStatus, Tone> = {
+  draft: 'neutral',
+  pending_approval: 'primary',
+  scheduled: 'info',
+  publishing: 'active',
+  published: 'success',
+  failed: 'danger',
+  expired: 'danger',
+  paused: 'neutral',
+  needs_review: 'danger',
 }
 
 const EDITABLE: TargetStatus[] = ['draft', 'failed', 'expired', 'paused', 'scheduled', 'pending_approval']

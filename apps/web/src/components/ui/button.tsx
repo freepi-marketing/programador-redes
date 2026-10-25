@@ -1,0 +1,40 @@
+import Link from 'next/link'
+import type { ButtonHTMLAttributes, ComponentProps } from 'react'
+import { cn } from '@/lib/ui/cn'
+
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
+export type ButtonSize = 'md' | 'sm' | 'lg'
+
+const VARIANT: Record<ButtonVariant, string> = {
+  primary: 'bg-pink text-white hover:brightness-110',
+  secondary: 'border border-line-strong text-fg-2 hover:bg-line/40 hover:text-fg',
+  ghost: 'text-fg-2 hover:bg-line/50 hover:text-fg',
+  danger: 'border border-danger-text/40 text-danger-text hover:bg-danger-soft',
+}
+
+const SIZE: Record<ButtonSize, string> = {
+  md: 'h-8 px-3',
+  sm: 'h-7 px-2.5',
+  lg: 'h-9 px-4',
+}
+
+/** Clases de botón para usar también en <a> y <label>. */
+export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md', extra?: string) {
+  return cn(
+    'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-ctrl text-control transition',
+    'disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5',
+    VARIANT[variant],
+    SIZE[size],
+    extra,
+  )
+}
+
+type Look = { variant?: ButtonVariant; size?: ButtonSize }
+
+export function Button({ variant, size, className, type = 'button', ...props }: Look & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type={type} className={buttonClass(variant, size, className)} {...props} />
+}
+
+export function ButtonLink({ variant, size, className, ...props }: Look & ComponentProps<typeof Link>) {
+  return <Link className={buttonClass(variant, size, className)} {...props} />
+}
