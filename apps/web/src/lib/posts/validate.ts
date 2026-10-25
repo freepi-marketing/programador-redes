@@ -1,0 +1,30 @@
+import { validateDraft, type Format, type Issue, type MediaMeta, type Network } from '@programador/publishers/rules'
+
+export interface EditorMediaMeta extends MediaMeta {
+  id: string
+  ready: boolean
+}
+
+export interface EditorTarget {
+  accountId: string
+  network: Network
+  format: Format
+  captionOverride: string
+}
+
+/** Avisos por destino (accountId → issues), con las mismas reglas que aplica el worker al publicar. */
+export function validatePost(input: { caption: string; media: EditorMediaMeta[]; targets: EditorTarget[] }): Record<string, Issue[]> {
+  const notReady = input.media.some((m) => !m.ready)
+  return Object.fromEntries(
+    input.targets.map((t) => {
+      const issues = validateDraft(t.network, {
+        format: t.format,
+        caption: t.captionOverride.trim() ? t.captionOverride : input.caption,
+        options: {},
+        media: input.media.filter((m) => m.ready),
+      })
+      if (notReady) issues.unshift({ severity: 'error', code: 'media_not_ready', message: 'Algún archivo todavía se está procesando.' })
+      return [t.accountId, issues]
+    }),
+  )
+}
