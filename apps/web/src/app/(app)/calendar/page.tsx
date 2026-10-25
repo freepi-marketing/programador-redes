@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { loadBrands, loadCalendar } from '@/lib/posts/queries'
-import { monthGrid, shiftDay, weekDays } from '@/lib/time'
+import { dayKeyInTz, monthGrid, shiftDay, weekDays } from '@/lib/time'
 import { CalendarGrid } from './calendar-grid'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -8,7 +8,11 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ vista?: string; dia?: string; marca?: string }> }) {
   const { vista, dia, marca } = await searchParams
   const view = vista === 'semana' ? 'semana' : 'mes'
-  const today = new Date().toISOString().slice(0, 10)
+  const brands = await loadBrands()
+  const brandId = brands.some((b) => b.id === marca) ? marca : undefined
+  // "Hoy" en la zona de la marca filtrada; sin filtro, la del equipo.
+  const tz = brands.find((b) => b.id === brandId)?.timezone ?? 'America/Mexico_City'
+  const today = dayKeyInTz(new Date().toISOString(), tz)
   const anchor = dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : today
   const [year, month] = anchor.split('-').map(Number)
   const days = view === 'mes' ? monthGrid(year, month) : weekDays(anchor)
@@ -16,8 +20,6 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const fromIso = `${shiftDay(days[0], -1)}T00:00:00Z`
   const toIso = `${shiftDay(days[days.length - 1], 2)}T00:00:00Z`
 
-  const brands = await loadBrands()
-  const brandId = brands.some((b) => b.id === marca) ? marca : undefined
   const items = await loadCalendar(fromIso, toIso, brandId)
 
   const step = (delta: number) => (view === 'mes' ? `${new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 10)}` : shiftDay(anchor, 7 * delta))
