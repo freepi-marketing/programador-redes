@@ -50,8 +50,8 @@ Escala tipográfica del DESIGN.md §3 como utilidades (`text-title`, `text-secti
 
 - `app/layout.tsx`: fuentes, `lang="es"`, título "Programador", lee la cookie `theme` y pone `data-theme` en `<html>` (por defecto `dark`).
 - `(app)/layout.tsx`: sidebar flotante de 256px (12px de margen, radio 18, sombra 1) + contenido sobre `--bg` sin contenedor.
-- Sidebar: wordmark → eyebrow "PUBLICAR" → Calendario, Pendientes (badge rosa con conteo), Marcas → eyebrow "MARCA" → selector de marca (enlaces a `/calendar?brand=<id>`, "Todas" incluida) → pie con cambio de tema, correo y Salir. Item activo con el estilo amarillo del DESIGN.md §2.4. Colapsable a iconos (estado en cookie `sidebar`).
-- El selector de marca reemplaza los botones de filtro que hoy están arriba del calendario; el parámetro `?brand=` no cambia.
+- Sidebar: wordmark → eyebrow "PUBLICAR" → Calendario, Pendientes (badge rosa con conteo), Marcas → eyebrow "MARCA" → selector de marca (enlaces a `/calendar?marca=<id>`, "Todas" incluida) → pie con cambio de tema, correo y Salir. Item activo con el estilo amarillo del DESIGN.md §2.4. Colapsable a iconos (estado en cookie `sidebar`).
+- El selector de marca reemplaza los botones de filtro que hoy están arriba del calendario; el parámetro `?marca=` no cambia.
 - Móvil (<768px): sidebar oculto y tab bar inferior de 60px con glass.
 - Cambiar tema: server action que escribe la cookie y revalida; el botón también cambia `data-theme` al instante en el cliente.
 
