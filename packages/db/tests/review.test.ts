@@ -164,6 +164,14 @@ describe('revisar', () => {
     expect(r.lease_token).toBeNull()
   })
 
+  it('"sí salió" limpia el último error', async () => {
+    const { targetId } = await target({ ...review(), last_error: 'Error viejo' })
+    expect((await member.rpc('resolve_review', { p_target_id: targetId, p_published: true })).error).toBeNull()
+    const r = await row(targetId)
+    expect(r.status).toBe('published')
+    expect(r.last_error).toBeNull()
+  })
+
   it('"sí salió" sin permalink ni id conserva los que había', async () => {
     const { targetId } = await target({ ...review(), permalink: 'https://facebook.com/viejo', external_id: 'VIEJO' })
     expect((await admin.rpc('resolve_review_as', { p_target_id: targetId, p_actor: actor, p_published: true })).error).toBeNull()
