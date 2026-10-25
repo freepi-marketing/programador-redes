@@ -44,6 +44,7 @@ export function createStore(db: Db): Store {
   return {
     saveCheckpoint: (t, checkpoint) => update(t, { checkpoint }),
     markCommitting: (t, checkpoint) => update(t, { checkpoint, committed_at: new Date().toISOString() }),
+    uncommit: (t, checkpoint) => update(t, { committed_at: null, checkpoint }),
     async markPublished(t, externalId, permalink) {
       // Ya salió en la red: si la base falla, insistir antes de rendirse (si no, el destino se reintentaría).
       const fields = {

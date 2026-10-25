@@ -34,6 +34,15 @@ describe('createStore', () => {
     expect(updates[0]).toMatchObject({ checkpoint: { step: 'committing', action: 'video' }, committed_at: expect.any(String) })
   })
 
+  it('uncommit borra committed_at y vuelve al checkpoint indicado', async () => {
+    const { db, updates } = fakeDb([{ data: [{ id: 'T1' }], error: null }, { data: [], error: null }])
+    const store = createStore(db)
+    expect(await store.uncommit(t, { step: 'ready', action: 'video' })).toBe(true)
+    expect(updates[0]).toEqual({ committed_at: null, checkpoint: { step: 'ready', action: 'video' } })
+    expect(await store.uncommit(t, null)).toBe(false)
+    expect(updates[1]).toEqual({ committed_at: null, checkpoint: null })
+  })
+
   it('markNeedsReview conserva checkpoint y committed_at', async () => {
     const { db, updates } = fakeDb([{ data: [{ id: 'T1' }], error: null }])
     await createStore(db).markNeedsReview(t, 'No sabemos')

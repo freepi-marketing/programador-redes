@@ -29,6 +29,7 @@ function fakeStore(held = true): Store & { calls: string[] } {
     extendLease: rec('extend'),
     markCommitting: rec('committing'),
     markNeedsReview: rec('review'),
+    uncommit: rec('uncommit'),
     logEvent: vi.fn(async () => {}),
   }
 }
@@ -244,6 +245,79 @@ describe('processTarget', () => {
       ])
       expect(await processTarget(claimed({ committed_at: COMMITTED, checkpoint: { step: 'processing' } }), deps(store, pub))).toBe('published')
       expect(store.calls).toEqual(['published ["P1",null]'])
+    })
+
+    it('Instagram: media_publish ambiguo en el último intento queda comprometido y va a revisión, nunca a fallido', async () => {
+      const store = fakeStore()
+      const igCommit = { step: 'committing', containerId: 'C1', startedAt: COMMITTED }
+      const pub = publisher([
+        { kind: 'pending', checkpoint: igCommit, retryInSec: 0, commit: true },
+        { kind: 'error', category: 'transient', message: 'Meta no respondió a tiempo.' },
+      ])
+      const t = claimed({ attempts: MAX_ATTEMPTS - 1, checkpoint: { step: 'container', containerId: 'C1', polls: 0 } })
+      expect(await processTarget(t, deps(store, pub))).toBe('review')
+      expect(store.calls).toEqual([
+        `committing [${JSON.stringify(igCommit)}]`,
+        'extend []',
+        `review ["Después de publicar: Meta no respondió a tiempo. (se intentó ${MAX_ATTEMPTS} veces)"]`,
+      ])
+    })
+
+    it('Instagram: media_publish ambiguo con intentos de sobra se reintenta conservando committing', async () => {
+      const store = fakeStore()
+      const igCommit = { step: 'committing', containerId: 'C1' }
+      const pub = publisher([
+        { kind: 'pending', checkpoint: igCommit, retryInSec: 0, commit: true },
+        { kind: 'error', category: 'transient', message: 'Meta no respondió a tiempo.' },
+      ])
+      expect(await processTarget(claimed({ attempts: 1 }), deps(store, pub))).toBe('retry')
+      expect(store.calls.at(-1)).toBe(`retry [2,300,${JSON.stringify(igCommit)},"Meta no respondió a tiempo."]`)
+    })
+
+    describe('Meta rechazó sin publicar (notApplied)', () => {
+      const ready = { step: 'ready', action: 'feed-text' }
+      const rejected = (category: 'transient' | 'content' | 'account', extra: Partial<PublishResult> = {}): PublishResult[] => [
+        { kind: 'pending', checkpoint: committing, retryInSec: 0, commit: true },
+        { kind: 'error', category, message: 'Rechazado', notApplied: true, revertTo: ready, ...extra } as PublishResult,
+      ]
+
+      it('temporal: deshace el compromiso y reintenta desde revertTo', async () => {
+        const store = fakeStore()
+        expect(await processTarget(claimed({ attempts: 1 }), deps(store, publisher(rejected('transient', { retryInSec: 900 }))))).toBe('retry')
+        expect(store.calls.slice(2)).toEqual([`uncommit [${JSON.stringify(ready)}]`, `retry [2,900,${JSON.stringify(ready)},"Rechazado"]`])
+      })
+
+      it('temporal en el último intento: ya no está comprometido, así que falla', async () => {
+        const store = fakeStore()
+        expect(await processTarget(claimed({ attempts: MAX_ATTEMPTS - 1 }), deps(store, publisher(rejected('transient'))))).toBe('failed')
+        expect(store.calls.slice(2)).toEqual([`uncommit [${JSON.stringify(ready)}]`, `failed ["Rechazado (se intentó ${MAX_ATTEMPTS} veces)"]`])
+      })
+
+      it('contenido: deshace el compromiso y falla', async () => {
+        const store = fakeStore()
+        expect(await processTarget(claimed(), deps(store, publisher(rejected('content'))))).toBe('failed')
+        expect(store.calls.slice(2)).toEqual([`uncommit [${JSON.stringify(ready)}]`, 'failed ["Rechazado"]'])
+      })
+
+      it('cuenta: deshace el compromiso y pausa', async () => {
+        const store = fakeStore()
+        expect(await processTarget(claimed(), deps(store, publisher(rejected('account'))))).toBe('paused')
+        expect(store.calls.slice(2)).toEqual([`uncommit [${JSON.stringify(ready)}]`, 'pause ["Rechazado"]'])
+      })
+
+      it('desde un destino ya comprometido al reclamarlo también deshace el compromiso', async () => {
+        const store = fakeStore()
+        const pub = publisher([{ kind: 'error', category: 'content', message: 'Rechazado', notApplied: true, revertTo: ready }])
+        expect(await processTarget(claimed({ committed_at: COMMITTED, checkpoint: committing }), deps(store, pub))).toBe('failed')
+        expect(store.calls).toEqual([`uncommit [${JSON.stringify(ready)}]`, 'failed ["Rechazado"]'])
+      })
+
+      it('si pierde el lease al deshacer, se detiene', async () => {
+        const store = fakeStore()
+        store.uncommit = vi.fn(async () => false)
+        expect(await processTarget(claimed(), deps(store, publisher(rejected('content'))))).toBe('lost')
+        expect(store.markFailed).not.toHaveBeenCalled()
+      })
     })
 
     it('comprometido: si no se puede cargar el contexto, va a revisión', async () => {

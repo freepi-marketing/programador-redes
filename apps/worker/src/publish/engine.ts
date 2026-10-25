@@ -47,6 +47,8 @@ export interface Store {
   markCommitting(t: Claimed, checkpoint: Checkpoint): Promise<boolean>
   /** Estado "Revisar": no se sabe si salió; conserva el checkpoint y lo resuelve una persona. */
   markNeedsReview(t: Claimed, message: string): Promise<boolean>
+  /** Meta rechazó la llamada irreversible sin publicar: committed_at = null y checkpoint = revertTo. */
+  uncommit(t: Claimed, checkpoint: Checkpoint | null): Promise<boolean>
   logEvent(t: Claimed, step: number, result: PublishResult): Promise<void>
 }
 
@@ -126,6 +128,13 @@ export async function processTarget(target: Claimed, deps: EngineDeps): Promise<
     }
 
     if (result.category === 'uncertain') return review(result.message)
+    if (result.notApplied) {
+      // Rechazo claro de Meta en la llamada irreversible: no salió nada. Se deshace el compromiso y sigue el manejo normal.
+      const revertTo = result.revertTo ?? null
+      if (!(await store.uncommit(target, revertTo))) return 'lost'
+      committed = false
+      checkpoint = revertTo
+    }
     if (committed && (result.category !== 'transient' || result.restart)) return review(afterCommit(result.message))
 
     if (result.category === 'account') return held(store.pauseAccount(target, result.message), 'paused')
