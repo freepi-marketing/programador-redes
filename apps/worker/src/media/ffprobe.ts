@@ -81,12 +81,30 @@ export function assertMimeMatches(mime: string, codec: string | null): void {
   if (expected && codec !== expected) throw new ContentError(MIME_MISMATCH)
 }
 
-/** Imagen completa recodificada a JPG de alta calidad. */
-export async function toJpeg(url: string): Promise<Buffer> {
+export const JPEG_MAX_BYTES = 8 * 1024 * 1024 // límite de Meta para imágenes
+const JPEG_QUALITIES = [2, 5, 8] // -q:v de mjpeg: menor es mejor calidad
+// La transparencia se aplana sobre blanco (si no, sale negra) y yuvj420p es el rango completo que esperan los visores.
+const FLATTEN_ON_WHITE =
+  '[0:v]format=rgba,split[a][b];[a]drawbox=c=white@1:replace=1:t=fill[bg];[bg][b]overlay=format=auto,format=yuvj420p'
+
+async function encodeJpeg(url: string, quality: number): Promise<Buffer> {
   const { stdout } = await run(
     'ffmpeg',
-    ['-v', 'error', ...netArgs(url), '-i', url, '-frames:v', '1', '-q:v', '2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+    [
+      '-v', 'error', ...netArgs(url), '-i', url, '-frames:v', '1', '-filter_complex', FLATTEN_ON_WHITE,
+      '-q:v', String(quality), '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1',
+    ],
     { encoding: 'buffer', maxBuffer: 50 * 1024 * 1024, ...EXEC_LIMITS },
   )
   return stdout
+}
+
+/** Imagen completa recodificada a JPG de alta calidad; si pasa de maxBytes, baja la calidad en dos escalones. */
+export async function toJpeg(url: string, maxBytes = JPEG_MAX_BYTES): Promise<Buffer> {
+  let jpeg: Buffer = Buffer.alloc(0)
+  for (const quality of JPEG_QUALITIES) {
+    jpeg = await encodeJpeg(url, quality)
+    if (jpeg.length <= maxBytes) break
+  }
+  return jpeg
 }
