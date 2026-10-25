@@ -1,20 +1,157 @@
 @import "tailwindcss";
 
+/* Valores del DESIGN.md de Freeleads. Claro en :root, oscuro con data-theme="dark". */
 :root {
   color-scheme: light;
-  --background: #ffffff;
-  --foreground: #171717;
+  --fl-pink: #F04DA1;
+  --fl-yellow: #FFCA3D;
+  --fl-blue: #0057AD;
+  --fl-navy: #0B1F4B;
+
+  --bg: #F6F6FA;
+  --surface: #FFFFFF;
+  --border: #E8E8F0;
+  --border-strong: #D4D4E4;
+  --text: #0B1F4B;
+  --text-2: #3A4566;
+  --text-muted: #7A829C;
+  --glass: rgba(246, 246, 250, .72);
+  --glass-dense: rgba(255, 255, 255, .88);
+  --scrim: rgba(11, 31, 75, .28);
+
+  --primary-soft: #FFE6F2;
+  --primary-text: #C2287A;
+  /* Más oscuro que el #B8860B del documento para que el texto se lea sobre claro. */
+  --active-soft: #FFF8E0;
+  --active-text: #8A6408;
+  --info-soft: #E3EFFB;
+  --info-text: #0057AD;
+  --success-soft: #E4F4E0;
+  --success-text: #2F7A22;
+  --danger-soft: #FFE8E8;
+  --danger-text: #C44A2A;
+
+  --nav-active-bg: rgba(255, 202, 61, .16);
+  --nav-active-border: rgba(184, 134, 11, .25);
+  --nav-active-text: #8A6408;
+  --modal-shadow: rgba(11, 31, 75, .12);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #1E2230;
+  --surface: #262B3B;
+  --border: #363C50;
+  --border-strong: #464D63;
+  --text: #FFFFFF;
+  --text-2: #DADAE2;
+  --text-muted: #9E9EAC;
+  --glass: rgba(30, 34, 48, .62);
+  --glass-dense: rgba(30, 34, 48, .90);
+  --scrim: rgba(0, 0, 0, .50);
+
+  --primary-soft: rgba(240, 77, 161, .18);
+  --primary-text: #FF8CC6;
+  --active-soft: rgba(255, 202, 61, .10);
+  --active-text: #F5C76A;
+  --info-soft: rgba(0, 87, 173, .28);
+  --info-text: #8DB8EC;
+  --success-soft: rgba(95, 174, 79, .18);
+  --success-text: #8FC881;
+  --danger-soft: rgba(207, 152, 152, .18);
+  --danger-text: #E8B4B4;
+
+  --nav-active-bg: rgba(255, 202, 61, .09);
+  --nav-active-border: rgba(255, 202, 61, .14);
+  --nav-active-text: #F5C76A;
+  --modal-shadow: rgba(0, 0, 0, .50);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-fg-2: var(--text-2);
+  --color-muted: var(--text-muted);
+  --color-glass: var(--glass);
+  --color-glass-dense: var(--glass-dense);
+  --color-scrim: var(--scrim);
+  --color-pink: var(--fl-pink);
+  --color-yellow: var(--fl-yellow);
+  --color-blue: var(--fl-blue);
+  --color-navy: var(--fl-navy);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+  --color-active-soft: var(--active-soft);
+  --color-active-text: var(--active-text);
+  --color-info-soft: var(--info-soft);
+  --color-info-text: var(--info-text);
+  --color-success-soft: var(--success-soft);
+  --color-success-text: var(--success-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-text: var(--danger-text);
+  --color-nav-active: var(--nav-active-bg);
+  --color-nav-active-line: var(--nav-active-border);
+  --color-nav-active-text: var(--nav-active-text);
+
+  --font-sans: var(--font-bricolage), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-badge: 6px;
+  --radius-ctrl: 8px;
+  --radius-chip: 12px;
+  --radius-row: 14px;
+  --radius-float: 16px;
+  --radius-side: 18px;
+
+  --shadow-float: 0 8px 32px rgba(0, 0, 0, .10), 0 2px 8px rgba(0, 0, 0, .06);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, .12);
+  --shadow-modal: 0 20px 60px var(--modal-shadow);
+
+  --text-title: 22px;
+  --text-title--line-height: 1.2;
+  --text-title--font-weight: 700;
+  --text-subtitle: 12.5px;
+  --text-subtitle--line-height: 1.4;
+  --text-stat: 20px;
+  --text-stat--line-height: 1.1;
+  --text-stat--font-weight: 700;
+  --text-section: 15px;
+  --text-section--line-height: 1.3;
+  --text-section--font-weight: 600;
+  --text-group: 13px;
+  --text-group--line-height: 1.4;
+  --text-group--font-weight: 600;
+  --text-body: 13px;
+  --text-body--line-height: 1.5;
+  --text-control: 12px;
+  --text-control--line-height: 1.2;
+  --text-control--font-weight: 600;
+  --text-meta: 11px;
+  --text-meta--line-height: 1.4;
+  --text-badge: 10px;
+  --text-badge--line-height: 1.2;
+  --text-badge--font-weight: 600;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  *, ::before, ::after { border-color: var(--border); }
+  html, body { background: var(--bg); }
+  body {
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible { outline: 2px solid var(--fl-pink); outline-offset: 2px; }
+}
+
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
