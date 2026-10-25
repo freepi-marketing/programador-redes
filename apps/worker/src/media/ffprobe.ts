@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { ContentError, KIND_MISMATCH, NO_VIDEO } from './errors'
+import { ContentError, KIND_MISMATCH, MIME_MISMATCH, NO_VIDEO } from './errors'
 
 const run = promisify(execFile)
 
@@ -13,11 +13,13 @@ export interface MediaProbe {
   width: number
   height: number
   durationSec: number | null
+  codec: string | null
 }
 
 interface FfprobeJson {
   streams?: Array<{
     codec_type?: string
+    codec_name?: string
     width?: number
     height?: number
     tags?: { rotate?: string }
@@ -36,6 +38,7 @@ export function parseFfprobe(json: FfprobeJson): MediaProbe {
     width: rotated ? stream.height! : stream.width!,
     height: rotated ? stream.width! : stream.height!,
     durationSec: Number.isFinite(duration) ? duration : null,
+    codec: stream.codec_name ?? null,
   }
 }
 
@@ -68,4 +71,22 @@ export async function thumbnail(url: string, kind: 'image' | 'video'): Promise<B
 export function assertKindMatches(kind: 'image' | 'video', meta: MediaProbe): void {
   const isVideo = meta.durationSec !== null && meta.durationSec > 0.1
   if ((kind === 'video') !== isVideo) throw new ContentError(KIND_MISMATCH)
+}
+
+const IMAGE_CODECS: Record<string, string> = { 'image/jpeg': 'mjpeg', 'image/png': 'png' }
+
+/** El tipo que declaró el navegador debe ser el real (un PNG renombrado a .jpg fallaría en Instagram). */
+export function assertMimeMatches(mime: string, codec: string | null): void {
+  const expected = IMAGE_CODECS[mime]
+  if (expected && codec !== expected) throw new ContentError(MIME_MISMATCH)
+}
+
+/** Imagen completa recodificada a JPG de alta calidad. */
+export async function toJpeg(url: string): Promise<Buffer> {
+  const { stdout } = await run(
+    'ffmpeg',
+    ['-v', 'error', ...netArgs(url), '-i', url, '-frames:v', '1', '-q:v', '2', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'],
+    { encoding: 'buffer', maxBuffer: 50 * 1024 * 1024, ...EXEC_LIMITS },
+  )
+  return stdout
 }

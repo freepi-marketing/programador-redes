@@ -1,8 +1,8 @@
 import type { Db } from '@programador/db'
 import type { Storage } from '@programador/storage'
 import { describeProbeError, isContentError } from '../media/errors'
-import { assertKindMatches, probe, thumbnail } from '../media/ffprobe'
-import { thumbnailPathFor } from '../media/paths'
+import { assertKindMatches, assertMimeMatches, probe, thumbnail, toJpeg } from '../media/ffprobe'
+import { derivedJpegPathFor, thumbnailPathFor } from '../media/paths'
 import { MAX_PROBE_ATTEMPTS, probeRetryDelaySec } from '../media/retry'
 
 /**
@@ -18,6 +18,14 @@ export async function probePendingMedia({ db, storage }: { db: Db; storage: Stor
       const url = await storage.presignGet(asset.storage_path, 600)
       const meta = await probe(url)
       assertKindMatches(asset.kind, meta)
+      assertMimeMatches(asset.mime, meta.codec)
+      let publish = { path: asset.storage_path, mime: asset.mime, size: asset.size_bytes }
+      if (asset.mime === 'image/png') {
+        const jpeg = await toJpeg(url)
+        const path = derivedJpegPathFor(asset.id)
+        await storage.put(path, jpeg, 'image/jpeg')
+        publish = { path, mime: 'image/jpeg', size: jpeg.length }
+      }
       const thumbPath = thumbnailPathFor(asset.id)
       await storage.put(thumbPath, await thumbnail(url, asset.kind), 'image/jpeg')
       const { error: updateError } = await db
@@ -27,6 +35,10 @@ export async function probePendingMedia({ db, storage }: { db: Db; storage: Stor
           height: meta.height,
           duration_sec: asset.kind === 'video' ? meta.durationSec : null,
           thumbnail_path: thumbPath,
+          video_codec: asset.kind === 'video' ? meta.codec : null,
+          publish_path: publish.path,
+          publish_mime: publish.mime,
+          publish_size_bytes: publish.size,
           probed_at: new Date().toISOString(),
         })
         .eq('id', asset.id)

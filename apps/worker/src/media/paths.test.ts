@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { thumbnailPathFor } from './paths'
+import { derivedJpegPathFor, thumbnailPathFor } from './paths'
 
 describe('thumbnailPathFor', () => {
   it('usa el prefijo thumbs/ con el id del asset', () => {
@@ -12,5 +12,11 @@ describe('thumbnailPathFor', () => {
     expect(thumbnailPathFor('abc-123')).not.toBe(upload)
     expect(thumbnailPathFor('abc-123').split('/')).toHaveLength(2)
     expect(upload.split('/')).toHaveLength(3)
+  })
+})
+
+describe('derivedJpegPathFor', () => {
+  it('guarda la copia JPG en su propio prefijo', () => {
+    expect(derivedJpegPathFor('abc')).toBe('derived/abc.jpg')
   })
 })

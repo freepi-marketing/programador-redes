@@ -1,5 +1,6 @@
 export const NO_VIDEO = 'El archivo no tiene imagen ni video.'
 export const KIND_MISMATCH = 'El archivo no coincide con su tipo (imagen o video).'
+export const MIME_MISMATCH = 'El archivo no coincide con su formato (por ejemplo, un PNG con extensión JPG).'
 const GENERIC = 'No se pudo leer el archivo.'
 const UNREADABLE = [/Invalid data found when processing input/i, /moov atom not found/i, /could not find codec parameters/i]
 

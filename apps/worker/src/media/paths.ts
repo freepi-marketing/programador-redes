@@ -2,3 +2,8 @@
 export function thumbnailPathFor(assetId: string): string {
   return `thumbs/${assetId}.jpg`
 }
+
+/** Copia JPG de una imagen que no lo es (Instagram solo publica JPG). */
+export function derivedJpegPathFor(assetId: string): string {
+  return `derived/${assetId}.jpg`
+}
