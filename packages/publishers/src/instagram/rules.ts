@@ -1,0 +1,82 @@
+import { formatDuration, isNineSixteen, MB } from '../media'
+import type { Format, Issue, MediaMeta, TargetDraft } from '../types'
+
+export const INSTAGRAM_FORMATS = ['post', 'carousel', 'reel', 'story'] as const satisfies readonly Format[]
+
+const VIDEO_MIMES = ['video/mp4', 'video/quicktime']
+const VIDEO_CODECS = ['h264', 'hevc']
+
+const countHashtags = (text: string) => (text.match(/#[\p{L}\p{N}_]+/gu) ?? []).length
+const countMentions = (text: string) => (text.match(/(?:^|[^\w])@[\w.]+/g) ?? []).length
+
+/** Requisitos de la API de publicación de Instagram (developers.facebook.com, revisados 2026-10-24). */
+export function validateInstagram(t: TargetDraft): Issue[] {
+  const issues: Issue[] = []
+  const error = (code: string, message: string) => issues.push({ severity: 'error', code, message })
+  const warning = (code: string, message: string) => issues.push({ severity: 'warning', code, message })
+
+  if (!(INSTAGRAM_FORMATS as readonly string[]).includes(t.format)) {
+    error('format', `Instagram no publica el formato "${t.format}".`)
+    return issues
+  }
+
+  if (t.format === 'story') {
+    if (t.caption.trim()) warning('story_caption', 'Las stories no llevan texto: el caption se ignora.')
+  } else {
+    if ([...t.caption].length > 2200) error('caption_length', 'El texto pasa de 2,200 caracteres.')
+    if (countHashtags(t.caption) > 30) error('hashtags', 'Instagram permite máximo 30 hashtags.')
+    if (countMentions(t.caption) > 20) error('mentions', 'Instagram permite máximo 20 menciones.')
+  }
+
+  const image = (m: MediaMeta, feed: boolean) => {
+    if (m.mime !== 'image/jpeg') error('image_format', 'Instagram solo acepta imágenes JPG.')
+    if (m.sizeBytes > 8 * MB) error('image_size', 'La imagen pesa más de 8 MB.')
+    const ratio = m.width / m.height
+    if (feed && (ratio < 0.8 - 0.005 || ratio > 1.91 + 0.005)) {
+      error('image_ratio', 'En el feed, Instagram acepta imágenes entre 4:5 (vertical) y 1.91:1 (horizontal).')
+    }
+  }
+  const video = (m: MediaMeta, minSec: number, maxSec: number, maxMb: number, label: string) => {
+    if (!VIDEO_MIMES.includes(m.mime)) error('video_format', 'Instagram solo acepta video MP4 o MOV.')
+    if (m.videoCodec && !VIDEO_CODECS.includes(m.videoCodec)) error('video_codec', 'Instagram necesita video en H.264 o HEVC.')
+    const d = m.durationSec ?? 0
+    if (d < minSec || d > maxSec) error('video_duration', `${label} debe durar entre ${formatDuration(minSec)} y ${formatDuration(maxSec)}.`)
+    if (m.sizeBytes > maxMb * MB) error('video_size', `${label} pesa más de ${maxMb} MB.`)
+  }
+
+  switch (t.format) {
+    case 'post':
+      if (t.media.length !== 1) error('media_count', 'Una publicación de Instagram lleva exactamente una imagen.')
+      else if (t.media[0].kind !== 'image') error('media_kind', 'Para publicar un video en Instagram usa el formato reel.')
+      else image(t.media[0], true)
+      break
+    case 'carousel': {
+      if (t.media.length < 2 || t.media.length > 10) error('media_count', 'Un carrusel lleva entre 2 y 10 elementos.')
+      for (const m of t.media) {
+        if (m.kind === 'image') image(m, true)
+        else video(m, 3, 60, 100, 'Cada video del carrusel')
+      }
+      if (new Set(t.media.map((m) => (m.width / m.height).toFixed(2))).size > 1) {
+        warning('carousel_ratio', 'Instagram recorta todo el carrusel a la proporción del primer elemento.')
+      }
+      break
+    }
+    case 'reel':
+      if (t.media.length !== 1 || t.media[0].kind !== 'video') error('media_count', 'Un reel lleva exactamente un video.')
+      else {
+        video(t.media[0], 3, 900, 300, 'El reel')
+        if (!isNineSixteen(t.media[0])) warning('ratio', 'Instagram recomienda reels verticales 9:16.')
+      }
+      break
+    case 'story':
+      if (t.media.length !== 1) error('media_count', 'Una story lleva exactamente una imagen o un video.')
+      else {
+        const m = t.media[0]
+        if (m.kind === 'image') image(m, false)
+        else video(m, 3, 60, 100, 'La story')
+        if (!isNineSixteen(m)) warning('ratio', 'Instagram recomienda stories verticales 9:16.')
+      }
+      break
+  }
+  return issues
+}
