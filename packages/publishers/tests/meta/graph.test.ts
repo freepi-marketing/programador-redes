@@ -21,6 +21,11 @@ describe('createGraphClient', () => {
     expect(res).toEqual({ id: '1', fields: 'id,name', token: 'T' })
   })
 
+  it('un 200 con cuerpo null se trata como {} (sin TypeError)', async () => {
+    server.use(http.get('https://graph.facebook.com/v23.0/me', () => new HttpResponse('null', { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    await expect(client.get('/me', { access_token: 'T' })).resolves.toEqual({})
+  })
+
   it('convierte el error de Graph en GraphError con code y subcode', async () => {
     server.use(
       http.get('https://graph.facebook.com/v23.0/me', () =>

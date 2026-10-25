@@ -31,7 +31,11 @@ function isNoResponse(err: unknown): boolean {
  * Tras una llamada irreversible significa "no se sabe si salió".
  */
 export function isAmbiguousMetaError(err: unknown): boolean {
-  if (err instanceof GraphError) return err.status >= 500 || (err.code !== undefined && AMBIGUOUS_CODES.has(err.code))
+  if (err instanceof GraphError) {
+    // Sin sobre de Meta (code indefinido), un 408/429 viene de un proxy/edge: la petición pudo llegar a Meta.
+    if (err.code === undefined && (err.status === 408 || err.status === 429)) return true
+    return err.status >= 500 || (err.code !== undefined && AMBIGUOUS_CODES.has(err.code))
+  }
   return isNoResponse(err)
 }
 

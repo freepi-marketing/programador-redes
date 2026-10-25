@@ -54,7 +54,9 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
 
   async function send<T>(url: URL | string, init: RequestInit, call: CallOptions = {}): Promise<T> {
     const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(call.timeoutMs ?? timeoutMs) })
-    const body = (await res.json().catch(() => ({}))) as GraphBody
+    const parsed: unknown = await res.json().catch(() => ({}))
+    // Un cuerpo null o que no es objeto se trata como {} (cae en la ruta normal de "200 sin id").
+    const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as GraphBody
     if (!res.ok || body.error) {
       throw new GraphError(
         body.error?.message ?? body.debug_info?.message ?? `HTTP ${res.status}`,

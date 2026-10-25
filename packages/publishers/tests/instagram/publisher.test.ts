@@ -111,6 +111,13 @@ describe('Instagram: punto sin retorno de media_publish', () => {
       .toMatchObject({ kind: 'error', category: 'transient', notApplied: true, revertTo: container })
   })
 
+  it('con fresh, un rechazo con subcódigo de reinicio (2207020) no reinicia: conserva el contenedor', async () => {
+    server.use(http.post(`${G}/1784/media_publish`, () => HttpResponse.json({ error: { message: 'Expired', code: 100, error_subcode: 2207020 } }, { status: 400 })))
+    const r = await ig.publish(t, ctx, { ...committing, fresh: true })
+    expect(r).toMatchObject({ kind: 'error', notApplied: true, revertTo: container })
+    expect(r.kind === 'error' && r.restart).toBe(false)
+  })
+
   it('con fresh, un 4xx de contenido no se publicó', async () => {
     server.use(http.post(`${G}/1784/media_publish`, () => HttpResponse.json({ error: { message: 'Invalid parameter', code: 100 } }, { status: 400 })))
     expect(await ig.publish(t, ctx, { ...committing, fresh: true }))

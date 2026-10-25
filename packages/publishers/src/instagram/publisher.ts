@@ -147,7 +147,8 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
             const classified = classifyMetaError(err)
             if (isAmbiguousMetaError(err)) return { kind: 'error', ...classified, category: 'transient', restart: false, raw }
             const revertTo = { step: 'container', containerId: s.containerId, polls: 0, ...(s.startedAt ? { startedAt: s.startedAt } : {}) }
-            return { kind: 'error', ...classified, raw, notApplied: true, revertTo }
+            // restart:false: el motor conserva revertTo y el estado del contenedor decide en la siguiente corrida.
+            return { kind: 'error', ...classified, restart: false, raw, notApplied: true, revertTo }
           }
           if (!media.id) return { kind: 'error', category: 'transient', message: 'Instagram respondió sin el id de la publicación; se comprobará el estado.' }
           return pending({ step: 'published', mediaId: media.id }, 0)

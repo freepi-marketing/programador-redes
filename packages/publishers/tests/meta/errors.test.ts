@@ -62,6 +62,13 @@ describe('isAmbiguousMetaError', () => {
     for (const code of [1, 2, -1, -2]) expect(isAmbiguousMetaError(graph(400, code))).toBe(true)
   })
 
+  it('un 408 o 429 sin sobre de Meta (proxy/edge) es ambiguo; con código de Meta no', () => {
+    expect(isAmbiguousMetaError(graph(408))).toBe(true)
+    expect(isAmbiguousMetaError(graph(429))).toBe(true)
+    expect(isAmbiguousMetaError(graph(429, 4))).toBe(false)
+    expect(isAmbiguousMetaError(graph(408, 100))).toBe(false)
+  })
+
   it('un rechazo claro de Meta o un bug no es ambiguo', () => {
     expect(isAmbiguousMetaError(graph(400, 100))).toBe(false)
     expect(isAmbiguousMetaError(graph(403, 200))).toBe(false)
