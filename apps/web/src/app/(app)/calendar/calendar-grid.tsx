@@ -33,8 +33,10 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
 
   function drop(dayKey: string) {
     if (!dragging) return
-    const postId = dragging
+    const item = items.find((i) => i.postId === dragging)
     setDragging(null)
+    if (!item || dayKeyInTz(item.scheduledAt, item.brand.timezone) === dayKey) return
+    const postId = item.postId
     startTransition(async () => {
       setError(null)
       const result = await reschedulePost(postId, dayKey)
@@ -54,8 +56,12 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
           return (
             <div
               key={day}
-              onDragOver={(e) => !past && e.preventDefault()}
-              onDrop={() => !past && drop(day)}
+              onDragOver={(e) => dragging && !past && e.preventDefault()}
+              onDrop={(e) => {
+                // Sin preventDefault, Firefox abre el enlace que se soltó.
+                e.preventDefault()
+                if (!past) drop(day)
+              }}
               className={`min-h-28 space-y-1 bg-white p-1 ${outside ? 'bg-gray-50 text-gray-400' : ''} ${currentMonth === null ? 'min-h-72' : ''}`}
             >
               <div className="flex items-center justify-between">
@@ -72,6 +78,7 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
                     href={`/posts/${item.postId}`}
                     draggable={movable}
                     onDragStart={() => setDragging(item.postId)}
+                    onDragEnd={() => setDragging(null)}
                     className="block rounded border-l-4 bg-gray-50 px-1 py-0.5 text-xs hover:bg-gray-100"
                     style={{ borderLeftColor: item.brand.color }}
                     title={item.caption}

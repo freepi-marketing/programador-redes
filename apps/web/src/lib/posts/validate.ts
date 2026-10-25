@@ -12,6 +12,11 @@ export interface EditorTarget {
   captionOverride: string
 }
 
+/** El texto propio de un destino; si está vacío o solo tiene espacios, el destino usa el texto base (''). */
+export function normalizeOverride(override: string): string {
+  return override.trim() ? override : ''
+}
+
 /** Avisos por destino (accountId → issues), con las mismas reglas que aplica el worker al publicar. */
 export function validatePost(input: { caption: string; media: EditorMediaMeta[]; targets: EditorTarget[] }): Record<string, Issue[]> {
   const notReady = input.media.some((m) => !m.ready)
@@ -19,7 +24,7 @@ export function validatePost(input: { caption: string; media: EditorMediaMeta[];
     input.targets.map((t) => {
       const issues = validateDraft(t.network, {
         format: t.format,
-        caption: t.captionOverride.trim() ? t.captionOverride : input.caption,
+        caption: normalizeOverride(t.captionOverride) || input.caption,
         options: {},
         media: input.media.filter((m) => m.ready),
       })

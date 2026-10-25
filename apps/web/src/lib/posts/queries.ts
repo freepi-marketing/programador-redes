@@ -7,7 +7,7 @@ import type { TargetStatus } from './status'
 
 export interface BrandLite { id: string; name: string; color: string; timezone: string }
 export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string }
-export interface LibraryItem extends EditorMediaMeta { name: string; thumbUrl: string | null }
+export interface LibraryItem extends EditorMediaMeta { name: string; thumbUrl: string | null; failed: boolean }
 export interface TargetRow {
   id: string
   post_id: string
@@ -50,23 +50,36 @@ export async function loadAccounts(brandId: string): Promise<AccountLite[]> {
   return (data ?? []) as AccountLite[]
 }
 
-export async function loadLibrary(brandId: string): Promise<LibraryItem[]> {
+const MEDIA_COLUMNS = 'id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path'
+
+/**
+ * Biblioteca de la marca (lo más reciente) más los archivos que ya usa la publicación (includeIds),
+ * aunque sean viejos o hayan fallado al procesarse: así el editor los muestra y se pueden quitar.
+ */
+export async function loadLibrary(brandId: string, includeIds: string[] = []): Promise<LibraryItem[]> {
   const supabase = await createClient()
-  const { data } = await supabase
-    .from('media_assets')
-    .select('id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path')
-    .eq('brand_id', brandId)
-    .not('uploaded_at', 'is', null)
-    .is('probe_error', null)
-    .order('created_at', { ascending: false })
-    .limit(200)
-  const rows = data ?? []
+  const [{ data }, { data: included }] = await Promise.all([
+    supabase
+      .from('media_assets')
+      .select(MEDIA_COLUMNS)
+      .eq('brand_id', brandId)
+      .not('uploaded_at', 'is', null)
+      .is('probe_error', null)
+      .order('created_at', { ascending: false })
+      .limit(200),
+    includeIds.length
+      ? supabase.from('media_assets').select(MEDIA_COLUMNS).eq('brand_id', brandId).in('id', includeIds)
+      : Promise.resolve({ data: [] as never[] }),
+  ])
+  const seen = new Set((data ?? []).map((r) => r.id))
+  const rows = [...(data ?? []), ...(included ?? []).filter((r) => !seen.has(r.id))]
   const thumbs = await signedThumbs(rows.map((r) => r.thumbnail_path))
   return rows.map((r) => ({
     id: r.id,
     name: r.storage_path.split('/').pop() ?? r.id,
     thumbUrl: r.thumbnail_path ? thumbs.get(r.thumbnail_path) ?? null : null,
-    ready: Boolean(r.probed_at && r.publish_mime),
+    ready: Boolean(r.probed_at && r.publish_mime && !r.probe_error),
+    failed: Boolean(r.probe_error),
     kind: r.kind,
     mime: r.publish_mime ?? '',
     width: r.width ?? 0,

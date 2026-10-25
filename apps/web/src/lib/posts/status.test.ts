@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isEditable, needsAttention, STATUS_LABEL } from './status'
+import { isEditable, needsAttention, schedulesOnMove, STATUS_LABEL } from './status'
 
 describe('estados', () => {
   it('etiquetas en español', () => {
@@ -16,5 +16,13 @@ describe('estados', () => {
   it('lo que necesita a una persona', () => {
     expect(['needs_review', 'failed', 'expired', 'paused', 'pending_approval'].every(needsAttention)).toBe(true)
     expect(needsAttention('scheduled')).toBe(false)
+  })
+  it('mover en el calendario reprograma lo programado, vencido o fallido, pero no los borradores ni lo pausado', () => {
+    expect(schedulesOnMove([{ status: 'scheduled' }])).toBe(true)
+    expect(schedulesOnMove([{ status: 'pending_approval' }])).toBe(true)
+    expect(schedulesOnMove([{ status: 'expired' }, { status: 'expired' }])).toBe(true)
+    expect(schedulesOnMove([{ status: 'failed' }])).toBe(true)
+    expect(schedulesOnMove([{ status: 'draft' }])).toBe(false)
+    expect(schedulesOnMove([{ status: 'paused' }])).toBe(false)
   })
 })

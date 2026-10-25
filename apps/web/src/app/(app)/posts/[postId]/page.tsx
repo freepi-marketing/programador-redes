@@ -11,7 +11,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
   const bundle = await loadPost(postId)
   if (!bundle) notFound()
   const { post, brand, targets, accounts } = bundle
-  const library = await loadLibrary(brand.id)
+  const library = await loadLibrary(brand.id, bundle.mediaIds)
   const media = bundle.mediaIds.map((id) => library.find((m) => m.id === id)).filter((m) => m !== undefined)
   const accountById = new Map(accounts.map((a) => [a.id, a]))
   const statuses = targets.map((t) => t.status)

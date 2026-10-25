@@ -58,7 +58,13 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
 
   const enabledTargets = publishable
     .filter((a) => targets[a.id]?.enabled)
-    .map((a) => ({ accountId: a.id, network: a.network as Network, format: effectiveFormat(a), captionOverride: targets[a.id].captionOverride }))
+    .map((a) => ({
+      accountId: a.id,
+      network: a.network as Network,
+      format: effectiveFormat(a),
+      // "Usar el texto base" oculta el texto propio: no se valida ni se guarda.
+      captionOverride: targets[a.id].showOverride ? targets[a.id].captionOverride : '',
+    }))
 
   const issues = { ...validatePost({ caption, media: selectedMedia, targets: enabledTargets }), ...serverIssues }
   const hasErrors = Object.values(issues).some((list) => list.some((i) => i.severity === 'error'))
@@ -115,7 +121,7 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
                 <li key={a.id} className="space-y-2 p-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={t.enabled} disabled={a.status !== 'active'} onChange={(e) => update(a.id, { enabled: e.target.checked })} />
+                      <input type="checkbox" checked={t.enabled} disabled={a.status !== 'active' && !t.enabled} onChange={(e) => update(a.id, { enabled: e.target.checked })} />
                       <span className="font-medium">{a.display_name}</span>
                       <span className="text-sm text-gray-500">{NETWORK_LABEL[a.network]}</span>
                     </label>
@@ -170,7 +176,7 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
               {selectedMedia.map((m, i) => (
                 <li key={m.id} className="w-28 space-y-1 rounded-md border p-1 text-xs">
                   <div className="flex aspect-square items-center justify-center overflow-hidden bg-gray-100">
-                    {m.thumbUrl ? <img src={m.thumbUrl} alt="" className="h-full w-full object-cover" /> : <span>{m.ready ? '' : 'Procesando…'}</span>}
+                    {m.failed ? <span className="p-1 text-center text-red-600">No se pudo procesar; quítalo</span> : m.thumbUrl ? <img src={m.thumbUrl} alt="" className="h-full w-full object-cover" /> : <span>{m.ready ? '' : 'Procesando…'}</span>}
                   </div>
                   <div className="flex items-center justify-between">
                     <span>{i + 1}</span>

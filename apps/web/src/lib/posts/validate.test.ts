@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validatePost, type EditorMediaMeta } from './validate'
+import { normalizeOverride, validatePost, type EditorMediaMeta } from './validate'
 
 const jpg: EditorMediaMeta = { id: 'm1', ready: true, kind: 'image', mime: 'image/jpeg', width: 1080, height: 1350, durationSec: null, sizeBytes: 1000, videoCodec: null }
 
@@ -28,5 +28,11 @@ describe('validatePost', () => {
 
   it('sin destinos no hay nada que validar', () => {
     expect(validatePost({ caption: '', media: [], targets: [] })).toEqual({})
+  })
+
+  it('un texto propio vacío o de puros espacios cuenta como "usar el texto base"', () => {
+    expect(normalizeOverride('   \n ')).toBe('')
+    expect(normalizeOverride('')).toBe('')
+    expect(normalizeOverride(' Hola ')).toBe(' Hola ')
   })
 })

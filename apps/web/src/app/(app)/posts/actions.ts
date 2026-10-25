@@ -3,10 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import type { Format, Issue, Network } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
-import { validatePost } from '@/lib/posts/validate'
+import { normalizeOverride, validatePost } from '@/lib/posts/validate'
 import { loadAccounts, loadBrand, loadLibrary, loadPost } from '@/lib/posts/queries'
-import { isEditable } from '@/lib/posts/status'
-import { brandLocalToUtc, timeInTz } from '@/lib/time'
+import { isEditable, schedulesOnMove } from '@/lib/posts/status'
+import { brandLocalToUtc, dayKeyInTz, timeInTz } from '@/lib/time'
 import { createClient } from '@/lib/supabase/server'
 
 export interface SaveInput {
@@ -29,7 +29,9 @@ function refresh(postId?: string) {
 }
 
 /** Guarda la publicación; con intent 'schedule' además valida con las reglas de cada red y la programa. */
-export async function savePost(input: SaveInput, intent: 'draft' | 'schedule'): Promise<ActionResult> {
+export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'): Promise<ActionResult> {
+  // Lo que se valida es exactamente lo que se guarda: un texto propio en blanco usa el texto base (como en el worker).
+  const input = { ...rawInput, targets: rawInput.targets.map((t) => ({ ...t, captionOverride: normalizeOverride(t.captionOverride) })) }
   const supabase = await createClient()
   const brand = await loadBrand(input.brandId)
   if (!brand) return { ok: false, error: 'Marca no encontrada.' }
@@ -39,12 +41,13 @@ export async function savePost(input: SaveInput, intent: 'draft' | 'schedule'): 
     if (!scheduledAt) return { ok: false, error: 'Elige fecha y hora.' }
     if (new Date(scheduledAt).getTime() <= Date.now()) return { ok: false, error: 'La fecha y hora ya pasaron.' }
     if (input.targets.length === 0) return { ok: false, error: 'Elige al menos una cuenta.' }
-    const [accounts, library] = await Promise.all([loadAccounts(brand.id), loadLibrary(brand.id)])
+    const [accounts, library] = await Promise.all([loadAccounts(brand.id), loadLibrary(brand.id, input.mediaIds)])
     const networkOf = new Map(accounts.map((a) => [a.id, a.network as Network]))
-    const media = input.mediaIds.map((id) => library.find((m) => m.id === id)).filter((m) => m !== undefined)
+    const media = input.mediaIds.map((id) => library.find((m) => m.id === id))
+    if (media.some((m) => m === undefined)) return { ok: false, error: 'Algún archivo ya no existe en la biblioteca de la marca.' }
     const issues = validatePost({
       caption: input.caption,
-      media,
+      media: media.filter((m) => m !== undefined),
       targets: input.targets.map((t) => ({ ...t, network: networkOf.get(t.accountId) ?? 'instagram' })),
     })
     if (Object.values(issues).some((list) => list.some((i) => i.severity === 'error'))) {
@@ -143,12 +146,15 @@ export async function reschedulePost(postId: string, newDayKey: string): Promise
   const bundle = await loadPost(postId)
   if (!bundle?.post.scheduled_at) return { ok: false, error: 'La publicación no tiene fecha.' }
   if (!isEditable(bundle.targets)) return { ok: false, error: 'Ya está saliendo o salió; no se puede mover.', postId }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(newDayKey)) return { ok: false, error: 'Día inválido.', postId }
+  if (dayKeyInTz(bundle.post.scheduled_at, bundle.brand.timezone) === newDayKey) return { ok: true, postId }
   const local = `${newDayKey}T${timeInTz(bundle.post.scheduled_at, bundle.brand.timezone)}`
   const scheduledAt = brandLocalToUtc(local, bundle.brand.timezone)
   if (new Date(scheduledAt).getTime() <= Date.now()) return { ok: false, error: 'No se puede mover a una fecha que ya pasó.', postId }
 
   const supabase = await createClient()
-  const wasScheduled = bundle.targets.some((t) => t.status === 'scheduled' || t.status === 'pending_approval')
+  // Mover es reprogramar: lo vencido o fallido también queda programado en la nueva fecha.
+  const wasScheduled = schedulesOnMove(bundle.targets)
   if (wasScheduled) {
     const { error } = await supabase.rpc('unschedule_post', { p_post_id: postId })
     if (error) return { ok: false, error: dbErrorMessage(error), postId }

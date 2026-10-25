@@ -10,7 +10,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
   const bundle = await loadPost(postId)
   if (!bundle) notFound()
   if (!isEditable(bundle.targets)) redirect(`/posts/${postId}`)
-  const library = await loadLibrary(bundle.brand.id)
+  const library = await loadLibrary(bundle.brand.id, bundle.mediaIds)
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">

@@ -32,6 +32,15 @@ export function isEditable(targets: { status: TargetStatus; committed_at: string
   return targets.every((t) => EDITABLE.includes(t.status) && t.committed_at === null)
 }
 
+/**
+ * Al mover una publicación en el calendario, ¿debe quedar programada en la nueva fecha?
+ * Lo programado o por aprobar sigue igual; lo vencido o fallido se reprograma (mover es "reprogramar").
+ * Los borradores siguen siendo borradores y lo pausado espera a que se reconecte la cuenta.
+ */
+export function schedulesOnMove(targets: { status: TargetStatus }[]): boolean {
+  return targets.some((t) => t.status === 'scheduled' || t.status === 'pending_approval' || t.status === 'expired' || t.status === 'failed')
+}
+
 export function needsAttention(status: string): boolean {
   return ['needs_review', 'failed', 'expired', 'paused', 'pending_approval'].includes(status)
 }
