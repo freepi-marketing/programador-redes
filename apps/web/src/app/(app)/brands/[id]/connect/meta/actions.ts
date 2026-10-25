@@ -24,19 +24,21 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
   try {
     for (const page of session.pages) {
       if (selected.has(`facebook:${page.id}`)) {
-        await upsertSocialAccount(service, {
+        const accountId = await upsertSocialAccount(service, {
           brandId: session.brandId, network: 'facebook', externalId: page.id, displayName: page.name,
           avatarUrl: page.pictureUrl, accessToken: page.pageToken, scopes,
         })
+        await service.rpc('resume_account_targets', { p_account_id: accountId })
         count++
       }
       if (page.instagram && selected.has(`instagram:${page.instagram.id}`)) {
         // IG Business publica con el token de la página a la que está vinculado.
-        await upsertSocialAccount(service, {
+        const accountId = await upsertSocialAccount(service, {
           brandId: session.brandId, network: 'instagram', externalId: page.instagram.id,
           displayName: `@${page.instagram.username}`, avatarUrl: page.instagram.pictureUrl,
           accessToken: page.pageToken, scopes, meta: { page_id: page.id },
         })
+        await service.rpc('resume_account_targets', { p_account_id: accountId })
         count++
       }
     }

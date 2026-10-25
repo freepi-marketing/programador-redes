@@ -3,7 +3,8 @@ import { createGraphClient } from '@programador/publishers'
 import { serverEnv } from '@/lib/env'
 
 export function metaClient() {
-  return createGraphClient({ version: serverEnv().META_GRAPH_VERSION })
+  const env = serverEnv()
+  return createGraphClient({ version: env.META_GRAPH_VERSION, appSecret: env.META_APP_SECRET })
 }
 
 export function metaRedirectUri() {

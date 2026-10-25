@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
   const { state, nonce } = signState({ brandId, userId: user.id }, env.OAUTH_STATE_SECRET)
   const response = NextResponse.redirect(
-    buildMetaAuthorizeUrl({ appId: env.META_APP_ID, redirectUri: metaRedirectUri(), state, version: env.META_GRAPH_VERSION }),
+    buildMetaAuthorizeUrl({ appId: env.META_APP_ID, redirectUri: metaRedirectUri(), state, version: env.META_GRAPH_VERSION, configId: env.META_LOGIN_CONFIG_ID }),
   )
   response.cookies.set('meta_oauth_nonce', nonce, {
     httpOnly: true,
