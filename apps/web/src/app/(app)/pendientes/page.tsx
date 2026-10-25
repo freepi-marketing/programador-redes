@@ -1,7 +1,7 @@
 import Link from 'next/link'
+import { BrandDot, EmptyState, PageHeader, StatusBadge, Tag } from '@/components/ui'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadPending } from '@/lib/posts/queries'
-import { STATUS_CLASS, STATUS_LABEL } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
 
 const HELP: Record<string, string> = {
@@ -16,25 +16,29 @@ export default async function PendingPage() {
   const items = await loadPending()
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Pendientes</h1>
-      {items.length === 0 && <p className="text-sm text-gray-500">Nada pendiente. Todo va en orden.</p>}
-      <ul className="divide-y rounded-lg border">
-        {items.map((i) => (
-          <li key={i.targetId}>
-            <Link href={`/posts/${i.postId}`} className="block space-y-1 p-3 hover:bg-gray-50">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded px-2 py-0.5 text-xs ${STATUS_CLASS[i.status]}`}>{STATUS_LABEL[i.status]}</span>
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: i.brand.color }} />
-                <span className="font-medium">{i.brand.name}</span>
-                <span className="text-sm text-gray-500">{NETWORK_LABEL[i.network]} · {i.accountName} · {FORMAT_LABEL[i.format]}</span>
-                {i.scheduledAt && <span className="ml-auto text-sm text-gray-500">{utcToBrandLocal(i.scheduledAt, i.brand.timezone).replace('T', ' ')}</span>}
-              </div>
-              <p className="truncate text-sm text-gray-600">{i.caption}</p>
-              <p className="text-xs text-gray-500">{i.lastError ?? HELP[i.status]}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <PageHeader title="Pendientes" subtitle={items.length ? `${items.length} por atender` : 'Lo que necesita a una persona'} />
+      {items.length === 0 ? (
+        <EmptyState title="Todo en orden" body="No hay publicaciones que necesiten tu atención." />
+      ) : (
+        <ul className="space-y-2">
+          {items.map((i) => (
+            <li key={i.targetId}>
+              <Link href={`/posts/${i.postId}`} className="block space-y-1.5 rounded-row border border-line bg-surface px-3 py-2.5 hover:border-line-strong">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={i.status} />
+                  <BrandDot color={i.brand.color} />
+                  <span className="text-group text-fg">{i.brand.name}</span>
+                  <span className="text-meta text-muted">{NETWORK_LABEL[i.network]} · {i.accountName}</span>
+                  <Tag>{FORMAT_LABEL[i.format]}</Tag>
+                  {i.scheduledAt && <span className="ml-auto font-mono text-meta text-muted">{utcToBrandLocal(i.scheduledAt, i.brand.timezone).replace('T', ' ')}</span>}
+                </div>
+                {i.caption && <p className="truncate text-body text-fg-2">{i.caption}</p>}
+                <p className={i.lastError ? 'text-meta text-danger-text' : 'text-meta text-muted'}>{i.lastError ?? HELP[i.status]}</p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
