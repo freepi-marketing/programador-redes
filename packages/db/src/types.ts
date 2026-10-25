@@ -147,14 +147,14 @@ isOneToOne: false
                   ]
                 },"post_targets": {
                   Row: {
-                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"claim_count": number,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"lease_token": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"retry_requested_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
+                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"claim_count": number,"committed_at": string | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"lease_token": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"retry_requested_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"committed_at"?: string | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Update: {
-                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"committed_at"?: string | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Relationships: [
                     {
@@ -256,6 +256,7 @@ isOneToOne: false
 "caption_override": string | null,
 "checkpoint": Json | null,
 "claim_count": number,
+"committed_at": string | null,
 "external_id": string | null,
 "format": Database["public"]['Enums']["target_format"],
 "id": string,
@@ -288,6 +289,7 @@ isOneToOne: false
 "caption_override": string | null,
 "checkpoint": Json | null,
 "claim_count": number,
+"committed_at": string | null,
 "external_id": string | null,
 "format": Database["public"]['Enums']["target_format"],
 "id": string,
@@ -329,6 +331,12 @@ isOneToOne: false
 "require_team_user":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"resolve_review":
+{ Args: { "p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
+                           },
+"resolve_review_as":
+{ Args: { "p_actor": string,"p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
+                           },
 "resume_account_targets":
 { Args: { "p_account_id": string }; Returns: number
                            },
@@ -364,7 +372,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disabled","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"
+            "account_status": "active"|"needs_reconnect"|"disabled","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -484,7 +492,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disabled"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused"]
+            "account_status": ["active", "needs_reconnect", "disabled"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review"]
           }
         }
 } as const
