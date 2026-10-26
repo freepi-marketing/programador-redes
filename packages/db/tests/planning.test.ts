@@ -54,6 +54,27 @@ describe('planeación', () => {
     expect(left).toEqual([])
   })
 
+  it('el equipo no puede poner otro autor', async () => {
+    const brandId = await brand()
+    const { data: { user } } = await member.auth.getUser()
+    const spoofed = await member
+      .from('campaigns')
+      .insert({ brand_id: brandId, name: 'x', starts_on: '2026-11-01', ends_on: '2026-11-02', created_by: randomUUID() })
+    expect(spoofed.error).not.toBeNull()
+    const { data: c, error } = await member.from('campaigns').insert({ brand_id: brandId, name: 'x', starts_on: '2026-11-01', ends_on: '2026-11-02' }).select('id, created_by').single()
+    expect(error).toBeNull()
+    expect(c!.created_by).toBe(user!.id)
+    expect((await member.from('campaigns').update({ created_by: null }).eq('id', c!.id)).error).not.toBeNull()
+  })
+
+  it('un correo con parte local larga recibe un nombre recortado', async () => {
+    const email = `${'a'.repeat(70)}-${randomUUID().slice(0, 8)}@example.com`
+    expect((await member.rpc('add_team_member', { p_email: email })).error).toBeNull()
+    const { data } = await admin.from('team_profiles').select('display_name').eq('email', email).single()
+    expect(data!.display_name).toHaveLength(60)
+    expect((await member.rpc('remove_team_member', { p_email: email })).error).toBeNull()
+  })
+
   it('alguien fuera del equipo no ve ni crea nada', async () => {
     const brandId = await brand()
     await campaign(brandId)
