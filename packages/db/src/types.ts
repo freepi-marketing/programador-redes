@@ -23,7 +23,59 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "allowed_emails": {
+            "activities": {
+                  Row: {
+                    "all_day": boolean,"assignees": (string)[],"brand_id": string | null,"campaign_id": string | null,"color": string | null,"created_at": string,"created_by": string | null,"ends_at": string | null,"id": string,"kind": Database["public"]['Enums']["activity_kind"],"location": string,"notes": string,"recurrence": Database["public"]['Enums']["recurrence"],"recurrence_until": string | null,"starts_at": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "all_day"?: boolean,"assignees"?: (string)[],"brand_id"?: string | null,"campaign_id"?: string | null,"color"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["activity_kind"],"location"?: string,"notes"?: string,"recurrence"?: Database["public"]['Enums']["recurrence"],"recurrence_until"?: string | null,"starts_at": string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "all_day"?: boolean,"assignees"?: (string)[],"brand_id"?: string | null,"campaign_id"?: string | null,"color"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["activity_kind"],"location"?: string,"notes"?: string,"recurrence"?: Database["public"]['Enums']["recurrence"],"recurrence_until"?: string | null,"starts_at"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activities_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activities_campaign_id_brand_id_fkey"
+      columns: ["campaign_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "campaigns"
+      referencedColumns: ["id","brand_id"]
+    }
+                  ]
+                },"ad_plans": {
+                  Row: {
+                    "ads_manager_url": string,"brand_id": string,"budget_mxn": number,"budget_type": Database["public"]['Enums']["ad_budget_type"],"campaign_id": string | null,"created_at": string,"created_by": string | null,"ends_on": string | null,"id": string,"meta_campaign_id": string | null,"name": string,"notes": string,"objective": Database["public"]['Enums']["ad_objective"],"starts_on": string,"status": Database["public"]['Enums']["ad_status"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ads_manager_url"?: string,"brand_id": string,"budget_mxn": number,"budget_type"?: Database["public"]['Enums']["ad_budget_type"],"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"meta_campaign_id"?: string | null,"name": string,"notes"?: string,"objective": Database["public"]['Enums']["ad_objective"],"starts_on": string,"status"?: Database["public"]['Enums']["ad_status"],"updated_at"?: string
+                  }
+                  Update: {
+                    "ads_manager_url"?: string,"brand_id"?: string,"budget_mxn"?: number,"budget_type"?: Database["public"]['Enums']["ad_budget_type"],"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"meta_campaign_id"?: string | null,"name"?: string,"notes"?: string,"objective"?: Database["public"]['Enums']["ad_objective"],"starts_on"?: string,"status"?: Database["public"]['Enums']["ad_status"],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_plans_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_plans_campaign_id_brand_id_fkey"
+      columns: ["campaign_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "campaigns"
+      referencedColumns: ["id","brand_id"]
+    }
+                  ]
+                },"allowed_emails": {
                   Row: {
                     "created_at": string,"email": string
                   }
@@ -64,6 +116,64 @@ export type Database = {
                   }
                   Relationships: [
                     
+                  ]
+                },"campaigns": {
+                  Row: {
+                    "brand_id": string,"budget_mxn": number | null,"color": string | null,"created_at": string,"created_by": string | null,"ends_on": string,"id": string,"name": string,"notes": string,"objective": string,"starts_on": string,"status": Database["public"]['Enums']["campaign_status"],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"budget_mxn"?: number | null,"color"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on": string,"id"?: string,"name": string,"notes"?: string,"objective"?: string,"starts_on": string,"status"?: Database["public"]['Enums']["campaign_status"],"updated_at"?: string
+                  }
+                  Update: {
+                    "brand_id"?: string,"budget_mxn"?: number | null,"color"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string,"id"?: string,"name"?: string,"notes"?: string,"objective"?: string,"starts_on"?: string,"status"?: Database["public"]['Enums']["campaign_status"],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "campaigns_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"checklist_items": {
+                  Row: {
+                    "activity_id": string | null,"ad_plan_id": string | null,"assignee": string | null,"campaign_id": string | null,"created_at": string,"done": boolean,"id": string,"position": number,"text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "activity_id"?: string | null,"ad_plan_id"?: string | null,"assignee"?: string | null,"campaign_id"?: string | null,"created_at"?: string,"done"?: boolean,"id"?: string,"position"?: number,"text": string
+                  }
+                  Update: {
+                    "activity_id"?: string | null,"ad_plan_id"?: string | null,"assignee"?: string | null,"campaign_id"?: string | null,"created_at"?: string,"done"?: boolean,"id"?: string,"position"?: number,"text"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_items_activity_id_fkey"
+      columns: ["activity_id"]
+isOneToOne: false
+      referencedRelation: "activities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_ad_plan_id_fkey"
+      columns: ["ad_plan_id"]
+isOneToOne: false
+      referencedRelation: "ad_plans"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_assignee_fkey"
+      columns: ["assignee"]
+isOneToOne: false
+      referencedRelation: "allowed_emails"
+      referencedColumns: ["email"]
+    },{
+      foreignKeyName: "checklist_items_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "campaigns"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"media_assets": {
                   Row: {
@@ -173,14 +283,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"created_at": string,"created_by": string | null,"id": string,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"updated_at": string
+                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"campaign_id": string | null,"created_at": string,"created_by": string | null,"id": string,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -189,6 +299,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "brands"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "posts_campaign_fk"
+      columns: ["campaign_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "campaigns"
+      referencedColumns: ["id","brand_id"]
     }
                   ]
                 },"publish_events": {
@@ -231,13 +347,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"team_profiles": {
+                  Row: {
+                    "display_name": string,"email": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_name": string,"email": string
+                  }
+                  Update: {
+                    "display_name"?: string,"email"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "team_profiles_email_fkey"
+      columns: ["email"]
+isOneToOne: true
+      referencedRelation: "allowed_emails"
+      referencedColumns: ["email"]
+    }
+                  ]
                 }
           }
           Views: {
             [_ in never]: never
           }
           Functions: {
-            "approve_post":
+            "add_team_member":
+{ Args: { "p_email": string,"p_name"?: string }; Returns: undefined
+                           },
+"approve_post":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
 "approve_post_as":
@@ -319,11 +458,19 @@ isOneToOne: false
 "is_team_user":
 { Args: { "p_user": string }; Returns: boolean
                            },
+"list_team":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"email": string,"joined": boolean
+            }[]
+                           },
 "pause_account":
 { Args: { "p_account_id": string,"p_lease_token": string,"p_message": string,"p_target_id": string }; Returns: boolean
                            },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"remove_team_member":
+{ Args: { "p_email": string }; Returns: undefined
                            },
 "require_team_member":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -355,6 +502,9 @@ isOneToOne: false
 "schedule_post_as":
 { Args: { "p_actor": string,"p_post_id": string }; Returns: undefined
                            },
+"set_post_campaign":
+{ Args: { "p_campaign_id"?: string,"p_post_id": string }; Returns: undefined
+                           },
 "target_overdue":
 { Args: { "p_attempts": number,"p_checkpoint": Json,"p_due": string,"p_grace": string,"p_retry_window": string,"p_status": Database["public"]['Enums']["target_status"] }; Returns: boolean
                            },
@@ -375,7 +525,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disabled","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"
+            "account_status": "active"|"needs_reconnect"|"disabled","activity_kind": "junta"|"grabacion"|"tarea","ad_budget_type": "daily"|"total","ad_objective": "awareness"|"traffic"|"engagement"|"leads"|"sales","ad_status": "planned"|"in_review"|"active"|"paused"|"finished","campaign_status": "planned"|"active"|"finished","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","recurrence": "none"|"daily"|"weekly"|"biweekly"|"monthly","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -495,7 +645,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disabled"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review"]
+            "account_status": ["active", "needs_reconnect", "disabled"],"activity_kind": ["junta", "grabacion", "tarea"],"ad_budget_type": ["daily", "total"],"ad_objective": ["awareness", "traffic", "engagement", "leads", "sales"],"ad_status": ["planned", "in_review", "active", "paused", "finished"],"campaign_status": ["planned", "active", "finished"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"recurrence": ["none", "daily", "weekly", "biweekly", "monthly"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review"]
           }
         }
 } as const
