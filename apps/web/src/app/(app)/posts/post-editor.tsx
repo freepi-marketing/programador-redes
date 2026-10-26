@@ -1,15 +1,24 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronLeft, ChevronRight, CircleAlert, Save, Send, TriangleAlert, X } from 'lucide-react'
+import { CalendarClock, CircleAlert, Images, Save, Send, TriangleAlert, Upload } from 'lucide-react'
 import type { Format, Issue, Network } from '@programador/publishers/rules'
-import { Badge, Button, Card, Field, Input, Notice, Select, Textarea } from '@/components/ui'
-import { FORMAT_LABEL, formatsFor, NETWORK_LABEL, suggestFormat } from '@/lib/posts/formats'
-import { validatePost } from '@/lib/posts/validate'
+import { Button, Input, Notice, Textarea } from '@/components/ui'
+import { NetworkIcon } from '@/components/ui/network-icon'
+import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
+import { NETWORK_LABEL } from '@/lib/posts/formats'
+import { groupIssues } from '@/lib/posts/issues'
+import type { PreviewMedia } from '@/lib/posts/preview'
 import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
+import { validatePost } from '@/lib/posts/validate'
 import { cn } from '@/lib/ui/cn'
+import { AccountPicker } from './account-picker'
 import { savePost, type SaveInput } from './actions'
+import { MediaStrip } from './media-strip'
+import { refreshMedia } from './media-actions'
+import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
+import { UPLOAD_ACCEPT, useDirectUpload } from './use-direct-upload'
 
 export interface EditorInitial {
   postId: string | null
@@ -19,65 +28,105 @@ export interface EditorInitial {
   targets: { accountId: string; format: Format; captionOverride: string }[]
 }
 
-interface TargetState {
-  enabled: boolean
-  format: Format
-  formatTouched: boolean
-  captionOverride: string
-  showOverride: boolean
-}
+const CAPTION_LIMIT: Record<Network, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000 }
+const SOON: Network[] = ['tiktok', 'youtube']
+const POLL_MS = 3000
 
-export function PostEditor({ brand, accounts, library, initial }: { brand: BrandLite; accounts: AccountLite[]; library: LibraryItem[]; initial: EditorInitial }) {
+/** 'YYYY-MM-DDTHH:mm' → 'DD/MM HH:mm' */
+const shortLocal = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`
+
+export function PostEditor({ brand, accounts, library, initial, onSaved, onCreatedDraft, onCancel }: {
+  brand: BrandLite
+  accounts: AccountLite[]
+  library: LibraryItem[]
+  initial: EditorInitial
+  /** Al guardar con éxito; por defecto abre el detalle. */
+  onSaved?: (postId: string) => void
+  /** Una publicación nueva quedó guardada pero algo falló (p. ej. no se programó); por defecto abre su edición. */
+  onCreatedDraft?: (postId: string) => void
+  onCancel?: () => void
+}) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
+  const [items, setItems] = useState<LibraryItem[]>(library)
+  const [localUrls, setLocalUrls] = useState<Record<string, string>>({})
   const [caption, setCaption] = useState(initial.caption)
   const [scheduledLocal, setScheduledLocal] = useState(initial.scheduledLocal)
   const [mediaIds, setMediaIds] = useState<string[]>(initial.mediaIds)
-  const [targets, setTargets] = useState<Record<string, TargetState>>(() =>
-    Object.fromEntries(
-      accounts.map((a) => {
-        const existing = initial.targets.find((t) => t.accountId === a.id)
-        return [a.id, {
-          enabled: Boolean(existing),
-          format: existing?.format ?? formatsFor(a.network)[0] ?? 'post',
-          formatTouched: Boolean(existing),
-          captionOverride: existing?.captionOverride ?? '',
-          showOverride: Boolean(existing?.captionOverride),
-        }]
-      }),
-    ),
-  )
+  const [enabled, setEnabled] = useState<string[]>(initial.targets.map((t) => t.accountId))
+  const [overrides, setOverrides] = useState<Record<string, string>>(() => Object.fromEntries(initial.targets.map((t) => [t.accountId, t.captionOverride])))
+  const [type, setType] = useState<ContentType | null>(() => typeFromFormats(initial.targets.map((t) => t.format), initial.mediaIds.length))
+  const [tab, setTab] = useState('general')
+  const [showLibrary, setShowLibrary] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [serverIssues, setServerIssues] = useState<Record<string, Issue[]>>({})
 
-  const selectedMedia = useMemo(() => mediaIds.map((id) => library.find((m) => m.id === id)).filter((m) => m !== undefined), [mediaIds, library])
-  const publishable = accounts.filter((a) => formatsFor(a.network).length > 0)
+  const { uploads, busy, upload, dismiss } = useDirectUpload(brand.id, (item, localUrl) => {
+    setItems((prev) => [item, ...prev.filter((m) => m.id !== item.id)])
+    setLocalUrls((prev) => ({ ...prev, [item.id]: localUrl }))
+    setMediaIds((prev) => [...prev, item.id])
+  })
 
-  // El formato sugerido se ajusta solo mientras el usuario no lo haya cambiado a mano.
-  const effectiveFormat = (a: AccountLite) => {
-    const t = targets[a.id]
-    return t.formatTouched ? t.format : suggestFormat(a.network, selectedMedia)
+  const byId = useMemo(() => new Map(items.map((m) => [m.id, m])), [items])
+  const selectedMedia = mediaIds.map((id) => byId.get(id)).filter((m): m is LibraryItem => m !== undefined)
+  const publishable = accounts.filter((a) => canPublish(a.network))
+  const comingSoon = SOON.filter((n) => !accounts.some((a) => a.network === n))
+  const active = publishable.filter((a) => enabled.includes(a.id))
+  const networks = [...new Set(active.map((a) => a.network))]
+  const available = typesFor(networks.length ? networks : ['instagram', 'facebook'])
+  const wanted = type ?? suggestType(selectedMedia)
+  const effectiveType = available.includes(wanted) ? wanted : available[0]
+
+  const resolved = active.map((a) => ({ account: a, format: formatFor(a.network, effectiveType) }))
+  const enabledTargets = resolved.flatMap(({ account, format }) =>
+    format ? [{ accountId: account.id, network: account.network, format, captionOverride: overrides[account.id] ?? '' }] : [],
+  )
+  const issues: Record<string, Issue[]> = { ...validatePost({ caption, media: selectedMedia, targets: enabledTargets }), ...serverIssues }
+  for (const { account, format } of resolved) {
+    if (!format) issues[account.id] = [{ severity: 'error', code: 'type_unsupported', message: `${NETWORK_LABEL[account.network]} no publica "${CONTENT_TYPE_LABEL[effectiveType]}".` }]
   }
+  const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
 
-  const enabledTargets = publishable
-    .filter((a) => targets[a.id]?.enabled)
-    .map((a) => ({
-      accountId: a.id,
-      network: a.network as Network,
-      format: effectiveFormat(a),
-      // "Usar el texto base" oculta el texto propio: no se valida ni se guarda.
-      captionOverride: targets[a.id].showOverride ? targets[a.id].captionOverride : '',
-    }))
+  // Mientras el worker procesa los archivos nuevos, se consulta su estado.
+  const waiting = selectedMedia.filter((m) => !m.ready && !m.failed).map((m) => m.id).join(',')
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(async () => {
+      const fresh = await refreshMedia(brand.id, waiting.split(','))
+      if (fresh.length) setItems((prev) => prev.map((m) => fresh.find((f) => f.id === m.id) ?? m))
+    }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [waiting, brand.id])
 
-  const issues = { ...validatePost({ caption, media: selectedMedia, targets: enabledTargets }), ...serverIssues }
-  const hasErrors = Object.values(issues).some((list) => list.some((i) => i.severity === 'error'))
+  const currentTab = tab === 'general' || active.some((a) => a.id === tab) ? tab : 'general'
+  const tabAccount = active.find((a) => a.id === currentTab)
+  const text = tabAccount ? overrides[tabAccount.id] ?? '' : caption
+  const limit = tabAccount ? CAPTION_LIMIT[tabAccount.network] : Math.min(...(networks.length ? networks : ['instagram' as Network]).map((n) => CAPTION_LIMIT[n]))
+  const count = [...text].length
 
-  const update = (accountId: string, patch: Partial<TargetState>) =>
-    setTargets((prev) => ({ ...prev, [accountId]: { ...prev[accountId], ...patch } }))
+  const previewUrl = (m: LibraryItem) => localUrls[m.id] ?? m.thumbUrl
+  const previewMedia: PreviewMedia[] = selectedMedia.map((m) => ({
+    id: m.id,
+    kind: m.kind,
+    url: previewUrl(m),
+    playable: Boolean(localUrls[m.id]) && m.kind === 'video',
+    width: m.width,
+    height: m.height,
+  }))
+  const previewTargets: PreviewTarget[] = enabledTargets.map((t) => {
+    const account = active.find((a) => a.id === t.accountId)!
+    return {
+      accountId: t.accountId,
+      network: t.network,
+      name: account.display_name,
+      avatarUrl: account.avatar_url,
+      format: t.format,
+      caption: t.captionOverride.trim() ? t.captionOverride : caption,
+    }
+  })
 
-  const toggleMedia = (id: string) =>
-    setMediaIds((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]))
-
+  const toggleAccount = (id: string) => setEnabled((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]))
+  const toggleMedia = (id: string) => setMediaIds((prev) => (prev.includes(id) ? prev.filter((m) => m !== id) : [...prev, id]))
   const moveMedia = (id: string, delta: number) =>
     setMediaIds((prev) => {
       const i = prev.indexOf(id)
@@ -86,6 +135,12 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
       const next = [...prev]
       ;[next[i], next[j]] = [next[j], next[i]]
       return next
+    })
+  const reorderMedia = (dragged: string, target: string) =>
+    setMediaIds((prev) => {
+      const without = prev.filter((m) => m !== dragged)
+      without.splice(without.indexOf(target) + (prev.indexOf(dragged) < prev.indexOf(target) ? 1 : 0), 0, dragged)
+      return without
     })
 
   function submit(intent: 'draft' | 'schedule') {
@@ -102,147 +157,193 @@ export function PostEditor({ brand, accounts, library, initial }: { brand: Brand
     startTransition(async () => {
       const result = await savePost(input, intent)
       if (result.ok) {
-        router.push(`/posts/${result.postId}`)
+        if (onSaved) onSaved(result.postId)
+        else router.push(`/posts/${result.postId}`)
         return
       }
       setMessage(result.error)
       if (result.issues) setServerIssues(result.issues)
-      if (result.postId && !initial.postId) router.replace(`/posts/${result.postId}/edit`)
+      if (result.postId && !initial.postId) {
+        if (onCreatedDraft) onCreatedDraft(result.postId)
+        else router.replace(`/posts/${result.postId}/edit`)
+      }
     })
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div className="space-y-6">
-        <section className="space-y-2">
-          <h2 className="text-section text-fg">Cuentas</h2>
-          {publishable.length === 0 && <Notice tone="active">Esta marca no tiene cuentas de Instagram o Facebook conectadas.</Notice>}
-          <ul className="space-y-2">
-            {publishable.map((a) => {
-              const t = targets[a.id]
-              return (
-                <li key={a.id}>
-                  <Card className={cn('space-y-2 px-3 py-2.5', t.enabled && 'ring-1 ring-line-strong')}>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <label className="flex cursor-pointer items-center gap-2">
-                        <input type="checkbox" className="size-4 accent-pink" checked={t.enabled} disabled={a.status !== 'active' && !t.enabled} onChange={(e) => update(a.id, { enabled: e.target.checked })} />
-                        <span className="text-group text-fg">{a.display_name}</span>
-                        <span className="text-meta text-muted">{NETWORK_LABEL[a.network]}</span>
-                      </label>
-                      {a.status !== 'active' && <Badge tone="danger">Reconectar la cuenta</Badge>}
-                      {t.enabled && (
-                        <div className="ml-auto flex items-center gap-2">
-                          <Select
-                            inline
-                            value={effectiveFormat(a)}
-                            onChange={(e) => update(a.id, { format: e.target.value as Format, formatTouched: true })}
-                            aria-label="Formato"
-                          >
-                            {formatsFor(a.network).map((f) => <option key={f} value={f}>{FORMAT_LABEL[f]}</option>)}
-                          </Select>
-                          <Button size="sm" variant="ghost" onClick={() => update(a.id, { showOverride: !t.showOverride })}>
-                            {t.showOverride ? 'Usar el texto base' : 'Texto propio'}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                    {t.enabled && t.showOverride && (
-                      <Textarea
-                        value={t.captionOverride}
-                        onChange={(e) => update(a.id, { captionOverride: e.target.value })}
-                        placeholder={`Texto solo para ${NETWORK_LABEL[a.network]}`}
-                        rows={3}
-                      />
-                    )}
-                    {t.enabled && (issues[a.id] ?? []).map((i) => (
-                      <p key={i.code} className={cn('flex items-start gap-1.5 text-body', i.severity === 'error' ? 'text-danger-text' : 'text-active-text')}>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_380px] lg:overflow-hidden">
+        <div className="space-y-5 p-4 lg:overflow-y-auto">
+          <section className="space-y-2">
+            <h3 className="eyebrow">Cuentas</h3>
+            {publishable.length === 0 && <Notice tone="active">Esta marca no tiene cuentas de Instagram o Facebook conectadas.</Notice>}
+            <AccountPicker accounts={publishable} enabled={enabled} comingSoon={comingSoon} onToggle={toggleAccount} />
+          </section>
+
+          <section className="space-y-2">
+            <h3 className="eyebrow">Archivos</h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label
+                onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+                onDrop={(e) => {
+                  if (!e.dataTransfer.files.length) return
+                  e.preventDefault()
+                  upload(e.dataTransfer.files)
+                }}
+                className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-row border-2 border-dashed border-line-strong bg-bg p-4 text-center text-body text-fg-2 hover:border-pink focus-within:border-pink"
+              >
+                <input
+                  type="file"
+                  multiple
+                  accept={UPLOAD_ACCEPT}
+                  className="sr-only"
+                  onChange={(e) => {
+                    if (e.target.files?.length) upload(e.target.files)
+                    e.target.value = ''
+                  }}
+                />
+                <Upload className="size-5 text-pink" aria-hidden />
+                Arrastra o elige archivos
+                <span className="text-meta text-muted">JPG, PNG, MP4 o MOV · hasta 1 GB</span>
+              </label>
+              <button
+                type="button"
+                aria-expanded={showLibrary}
+                onClick={() => setShowLibrary(!showLibrary)}
+                className="flex flex-col items-center justify-center gap-1 rounded-row border-2 border-dashed border-line-strong bg-bg p-4 text-center text-body text-fg-2 hover:border-pink"
+              >
+                <Images className="size-5" aria-hidden />
+                Elegir de la biblioteca
+                <span className="text-meta text-muted">{items.length} archivos de {brand.name}</span>
+              </button>
+            </div>
+            {showLibrary && (
+              <ul className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto rounded-row border border-line bg-bg p-2 sm:grid-cols-6">
+                {items.filter((m) => !m.failed).map((m) => {
+                  const position = mediaIds.indexOf(m.id)
+                  const url = previewUrl(m)
+                  return (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        onClick={() => toggleMedia(m.id)}
+                        aria-pressed={position >= 0}
+                        title={m.name}
+                        className={cn('relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip bg-line', position >= 0 && 'ring-2 ring-pink')}
+                      >
+                        {url ? <img src={url} alt="" className="absolute inset-0 size-full object-cover" /> : <span className="p-1 text-meta text-muted">{m.ready ? m.name : 'Procesando…'}</span>}
+                        {position >= 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-pink text-badge text-white">{position + 1}</span>}
+                        {m.kind === 'video' && <span className="absolute bottom-1 left-1 rounded-badge bg-scrim px-1.5 text-badge text-white">Video</span>}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            <MediaStrip
+              media={selectedMedia}
+              previewUrl={previewUrl}
+              uploads={uploads}
+              onRemove={toggleMedia}
+              onMove={moveMedia}
+              onReorder={reorderMedia}
+              onDismissUpload={dismiss}
+            />
+          </section>
+
+          <section className="space-y-2">
+            <h3 className="eyebrow">Tipo</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex flex-wrap rounded-ctrl border border-line bg-bg p-0.5" role="radiogroup" aria-label="Tipo de contenido">
+                {available.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={effectiveType === t}
+                    onClick={() => setType(t)}
+                    className={cn('rounded-[6px] px-3 py-1 text-control', effectiveType === t ? 'bg-line text-fg' : 'text-fg-2 hover:text-fg')}
+                  >
+                    {CONTENT_TYPE_LABEL[t]}
+                  </button>
+                ))}
+              </div>
+              {type === null && <span className="text-meta text-muted">Sugerido según tus archivos</span>}
+            </div>
+          </section>
+
+          <section className="space-y-2">
+            <h3 className="eyebrow">Texto</h3>
+            <div className="flex flex-wrap gap-1 border-b border-line" role="tablist" aria-label="Texto por cuenta">
+              {[{ id: 'general', label: 'General', network: null as Network | null }, ...active.map((a) => ({ id: a.id, label: a.display_name, network: a.network as Network | null }))].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={currentTab === t.id}
+                  onClick={() => setTab(t.id)}
+                  className={cn('-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-control', currentTab === t.id ? 'border-pink text-fg' : 'border-transparent text-fg-2 hover:text-fg')}
+                >
+                  {t.network && <NetworkIcon network={t.network} className="size-3.5" />}
+                  <span className="max-w-32 truncate">{t.label}</span>
+                  {t.network && overrides[t.id]?.trim() && <span className="size-1.5 rounded-full bg-pink" aria-label="Con texto propio" />}
+                </button>
+              ))}
+            </div>
+            <Textarea
+              rows={7}
+              value={text}
+              onChange={(e) => (tabAccount ? setOverrides((prev) => ({ ...prev, [tabAccount.id]: e.target.value })) : setCaption(e.target.value))}
+              placeholder={tabAccount ? 'Vacío = usa el texto general' : 'Escribe el texto de la publicación'}
+            />
+            <div className="flex justify-between gap-2 text-meta text-muted">
+              <span>{tabAccount ? `Texto solo para ${tabAccount.display_name}.` : ''}</span>
+              <span className={cn('font-mono', count > limit && 'text-danger-text')}>{count.toLocaleString('es-MX')} / {limit.toLocaleString('es-MX')}</span>
+            </div>
+          </section>
+
+          {active.some((a) => (issues[a.id] ?? []).length > 0) && (
+            <section className="space-y-2" aria-label="Avisos">
+              {active.map((a) => {
+                const list = groupIssues(issues[a.id] ?? [])
+                if (!list.length) return null
+                return (
+                  <div key={a.id} className="space-y-1 rounded-ctrl border border-line bg-bg px-3 py-2">
+                    <p className="flex items-center gap-1.5 text-control text-fg"><NetworkIcon network={a.network} className="size-3.5" />{a.display_name}</p>
+                    {list.map((i) => (
+                      <p key={`${i.code}-${i.message}`} className={cn('flex items-start gap-1.5 text-body', i.severity === 'error' ? 'text-danger-text' : 'text-active-text')}>
                         {i.severity === 'error' ? <CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> : <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
-                        {i.message}
+                        <span>{i.message}{i.count > 1 && ` (${i.count} archivos)`}</span>
                       </p>
                     ))}
-                  </Card>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-section text-fg">Texto</h2>
-            <span className="font-mono text-meta text-muted">{[...caption].length} caracteres</span>
-          </div>
-          <Textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={7} placeholder="Escribe el texto de la publicación" />
-        </section>
-
-        <section className="space-y-2">
-          <h2 className="text-section text-fg">Archivos</h2>
-          {selectedMedia.length > 0 && (
-            <ol className="flex flex-wrap gap-2">
-              {selectedMedia.map((m, i) => (
-                <li key={m.id} className="w-28 space-y-1 rounded-chip border border-line bg-surface p-1">
-                  <div className="flex aspect-square items-center justify-center overflow-hidden rounded-ctrl bg-line">
-                    {m.failed ? <span className="p-1 text-center text-meta text-danger-text">No se pudo procesar; quítalo</span> : m.thumbUrl ? <img src={m.thumbUrl} alt="" className="size-full object-cover" /> : <span className="text-meta text-muted">{m.ready ? '' : 'Procesando…'}</span>}
                   </div>
-                  <div className="flex items-center justify-between px-0.5">
-                    <span className="font-mono text-meta text-muted">{i + 1}</span>
-                    <span className="flex">
-                      <button type="button" onClick={() => moveMedia(m.id, -1)} aria-label="Antes" className="grid size-6 place-items-center rounded-badge text-fg-2 hover:bg-line"><ChevronLeft className="size-3.5" aria-hidden /></button>
-                      <button type="button" onClick={() => moveMedia(m.id, 1)} aria-label="Después" className="grid size-6 place-items-center rounded-badge text-fg-2 hover:bg-line"><ChevronRight className="size-3.5" aria-hidden /></button>
-                      <button type="button" onClick={() => toggleMedia(m.id)} aria-label="Quitar" className="grid size-6 place-items-center rounded-badge text-danger-text hover:bg-danger-soft"><X className="size-3.5" aria-hidden /></button>
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          )}
-          <details className="rounded-row border border-line bg-surface p-3" open={selectedMedia.length === 0}>
-            <summary className="cursor-pointer text-control text-fg-2">Elegir de la biblioteca ({library.length})</summary>
-            <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {library.map((m) => {
-                const position = mediaIds.indexOf(m.id)
-                return (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggleMedia(m.id)}
-                      className={cn('relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip border border-line bg-line', position >= 0 && 'ring-2 ring-pink')}
-                      title={m.name}
-                    >
-                      {m.thumbUrl ? <img src={m.thumbUrl} alt="" className="size-full object-cover" /> : <span className="p-1 text-meta text-muted">{m.ready ? m.name : 'Procesando…'}</span>}
-                      {position >= 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-pink text-badge text-white">{position + 1}</span>}
-                      {m.kind === 'video' && <span className="absolute bottom-1 left-1 rounded-badge bg-scrim px-1.5 text-badge text-white">Video</span>}
-                    </button>
-                  </li>
                 )
               })}
-            </ul>
-          </details>
-        </section>
+            </section>
+          )}
+        </div>
+
+        <aside className="border-t border-line bg-bg p-4 lg:overflow-y-auto lg:border-l lg:border-t-0" aria-label="Vista previa">
+          <PreviewPanel targets={previewTargets} media={previewMedia} />
+        </aside>
       </div>
 
-      <aside className="lg:sticky lg:top-3 lg:self-start">
-        <Card className="space-y-4 p-4">
-          <Field label="Fecha y hora" hint={`Hora de ${brand.name} (${brand.timezone})`}>
-            <Input type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} />
-          </Field>
-          <div className="space-y-2">
-            <Button
-              variant="primary"
-              size="lg" className="w-full"
-              disabled={pending || hasErrors || enabledTargets.length === 0 || !scheduledLocal}
-              onClick={() => submit('schedule')}
-            >
-              <Send aria-hidden />{pending ? 'Guardando…' : 'Programar'}
-            </Button>
-            <Button size="lg" className="w-full" disabled={pending} onClick={() => submit('draft')}>
-              <Save aria-hidden />Guardar borrador
-            </Button>
-          </div>
-          {message && <Notice>{message}</Notice>}
-          {hasErrors && <p className="text-meta text-muted">Corrige los avisos en rojo para poder programar.</p>}
-        </Card>
-      </aside>
+      <footer className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
+        <CalendarClock className="size-4 text-muted" aria-hidden />
+        <Input inline type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} aria-label="Fecha y hora" />
+        <span className="text-meta text-muted">Hora de {brand.name} ({brand.timezone})</span>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {onCancel && <Button variant="ghost" onClick={onCancel}>Cancelar</Button>}
+          <Button disabled={pending || busy} onClick={() => submit('draft')}>
+            <Save aria-hidden />Guardar borrador
+          </Button>
+          <Button variant="primary" disabled={pending || busy || hasErrors || enabledTargets.length === 0 || !scheduledLocal} onClick={() => submit('schedule')}>
+            <Send aria-hidden />{pending ? 'Guardando…' : scheduledLocal ? `Programar ${shortLocal(scheduledLocal)}` : 'Programar'}
+          </Button>
+        </div>
+        {message && <Notice className="w-full">{message}</Notice>}
+        {!message && hasErrors && enabledTargets.length > 0 && <p className="w-full text-right text-meta text-muted">Corrige los avisos en rojo para poder programar.</p>}
+      </footer>
     </div>
   )
 }

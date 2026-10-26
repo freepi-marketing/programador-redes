@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { PageHeader } from '@/components/ui'
+import { Card, PageHeader } from '@/components/ui'
 import { loadAccounts, loadBrand, loadLibrary } from '@/lib/posts/queries'
 import { PostEditor } from '../../../../posts/post-editor'
 
@@ -12,12 +12,14 @@ export default async function NewPostPage({ params, searchParams }: { params: Pr
   return (
     <div className="space-y-4">
       <PageHeader back={{ href: `/brands/${id}`, label: brand.name }} title="Nueva publicación" subtitle={brand.name} />
+      <Card className="flex flex-col overflow-hidden">
       <PostEditor
         brand={brand}
         accounts={accounts}
         library={library}
         initial={{ postId: null, caption: '', scheduledLocal: dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? `${dia}T10:00` : '', mediaIds: [], targets: [] }}
       />
+      </Card>
     </div>
   )
 }
