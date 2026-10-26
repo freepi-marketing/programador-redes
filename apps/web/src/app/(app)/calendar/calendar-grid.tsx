@@ -15,12 +15,15 @@ import { reschedulePost } from '../posts/actions'
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MOVABLE = ['draft', 'scheduled', 'pending_approval', 'failed', 'expired', 'paused']
 
-export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId }: {
+export function CalendarGrid({ days, items, currentMonth, today, baseHref, newPostBrand }: {
   days: string[]
   items: CalendarItem[]
   currentMonth: string | null // 'YYYY-MM' en vista mensual; null en semanal
   today: string
-  newPostBrandId: string | null
+  /** URL actual del calendario (con '?'); se le agregan los parámetros de la ventana. */
+  baseHref: string
+  /** Marca para "+" en un día: la filtrada o 'elegir'. */
+  newPostBrand: string
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -84,9 +87,10 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
                         {Number(day.slice(8))}
                       </span>
                     )}
-                    {newPostBrandId && !past && (
+                    {!past && (
                       <Link
-                        href={`/brands/${newPostBrandId}/posts/new?dia=${day}`}
+                        href={`${baseHref}&nueva=${newPostBrand}&fecha=${day}`}
+                        scroll={false}
                         className="ml-auto grid size-5 place-items-center rounded-badge text-muted opacity-0 hover:bg-line hover:text-fg group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                         title="Nueva publicación"
                         aria-label="Nueva publicación"
@@ -100,7 +104,8 @@ export function CalendarGrid({ days, items, currentMonth, today, newPostBrandId 
                     return (
                       <Link
                         key={item.postId}
-                        href={`/posts/${item.postId}`}
+                        href={movable ? `${baseHref}&editar=${item.postId}` : `/posts/${item.postId}`}
+                        scroll={false}
                         draggable={movable}
                         onDragStart={() => setDragging(item.postId)}
                         onDragEnd={() => setDragging(null)}

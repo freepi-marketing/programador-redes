@@ -1,13 +1,17 @@
+import { redirect } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
-import { loadBrands, loadCalendar } from '@/lib/posts/queries'
-import { dayKeyInTz, monthGrid, shiftDay, weekDays } from '@/lib/time'
+import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost } from '@/lib/posts/queries'
+import { isEditable } from '@/lib/posts/status'
+import { dayKeyInTz, monthGrid, shiftDay, utcToBrandLocal, weekDays } from '@/lib/time'
+import { BrandPickerModal } from './brand-picker-modal'
 import { CalendarGrid } from './calendar-grid'
+import { PostModal } from './post-modal'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ vista?: string; dia?: string; marca?: string }> }) {
-  const { vista, dia, marca } = await searchParams
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ vista?: string; dia?: string; marca?: string; nueva?: string; editar?: string; fecha?: string }> }) {
+  const { vista, dia, marca, nueva, editar, fecha } = await searchParams
   const view = vista === 'semana' ? 'semana' : 'mes'
   const brands = await loadBrands()
   const brand = brands.find((b) => b.id === marca)
@@ -29,6 +33,58 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const q = new URLSearchParams(Object.entries({ vista: view, dia: anchor, marca: brandId, ...params }).filter(([, v]) => v) as [string, string][])
     return `/calendar?${q.toString()}`
   }
+  // La URL del calendario sin ventana abierta; siempre lleva '?' porque href pone vista y dia.
+  const closeHref = href({})
+  const withModal = (params: Record<string, string>) => `${closeHref}&${new URLSearchParams(params).toString()}`
+  const newDay = fecha && /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : null
+
+  let modal: React.ReactNode = null
+  if (editar) {
+    const bundle = await loadPost(editar)
+    if (bundle) {
+      if (!isEditable(bundle.targets)) redirect(`/posts/${editar}`)
+      const library = await loadLibrary(bundle.brand.id, bundle.mediaIds)
+      modal = (
+        <PostModal
+          closeHref={closeHref}
+          brand={bundle.brand}
+          accounts={bundle.accounts}
+          library={library}
+          statuses={bundle.targets.map((t) => t.status)}
+          initial={{
+            postId: editar,
+            caption: bundle.post.base_caption,
+            scheduledLocal: bundle.post.scheduled_at ? utcToBrandLocal(bundle.post.scheduled_at, bundle.brand.timezone) : '',
+            mediaIds: bundle.mediaIds,
+            targets: bundle.targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '' })),
+          }}
+        />
+      )
+    }
+  } else if (nueva === 'elegir') {
+    modal = (
+      <BrandPickerModal
+        closeHref={closeHref}
+        options={brands.map((b) => ({ id: b.id, name: b.name, color: b.color, href: withModal(newDay ? { nueva: b.id, fecha: newDay } : { nueva: b.id }) }))}
+      />
+    )
+  } else if (nueva) {
+    const newBrand = brands.find((b) => b.id === nueva)
+    if (newBrand) {
+      const [accounts, library] = await Promise.all([loadAccounts(newBrand.id), loadLibrary(newBrand.id)])
+      modal = (
+        <PostModal
+          closeHref={closeHref}
+          brand={newBrand}
+          accounts={accounts}
+          library={library}
+          statuses={[]}
+          initial={{ postId: null, caption: '', scheduledLocal: newDay ? `${newDay}T10:00` : '', mediaIds: [], targets: [] }}
+        />
+      )
+    }
+  }
+
   const title = view === 'mes' ? `${MONTHS[month - 1]} ${year}` : `Semana del ${Number(days[0].slice(8))} de ${MONTHS[Number(days[0].slice(5, 7)) - 1]}`
   const count = items.length
 
@@ -55,9 +111,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 { label: 'Semana', href: href({ vista: 'semana' }), active: view === 'semana' },
               ]}
             />
-            {brandId && (
-              <ButtonLink href={`/brands/${brandId}/posts/new`} variant="primary"><Plus aria-hidden />Nueva</ButtonLink>
-            )}
+            <ButtonLink href={withModal({ nueva: brandId ?? 'elegir' })} scroll={false} variant="primary"><Plus aria-hidden />Nuevo post</ButtonLink>
           </>
         }
       />
@@ -70,7 +124,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </ButtonLink>
         ))}
       </nav>
-      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} newPostBrandId={brandId ?? null} />
+      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} newPostBrand={brandId ?? 'elegir'} />
+      {modal}
     </div>
   )
 }
