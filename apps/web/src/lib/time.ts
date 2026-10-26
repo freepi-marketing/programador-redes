@@ -1,6 +1,9 @@
 import { format } from 'date-fns'
 import { TZDate } from '@date-fns/tz'
 
+/** Zona del equipo: la usan el calendario sin marca y las actividades sin marca. */
+export const TEAM_TZ = 'America/Mexico_City'
+
 /** 'YYYY-MM-DDTHH:mm' en la zona de la marca → ISO en UTC. */
 export function brandLocalToUtc(local: string, tz: string): string {
   const [date, time] = local.split('T')
