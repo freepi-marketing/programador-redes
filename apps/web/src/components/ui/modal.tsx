@@ -29,11 +29,19 @@ export function Modal({ title, header, size = 'lg', onClose, children }: {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeRef.current()
     }
+    // Un archivo soltado fuera de la zona de subida no debe abrirse en el navegador (se perdería lo escrito).
+    const blockFileDrop = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+    }
     document.addEventListener('keydown', onKey)
+    document.addEventListener('dragover', blockFileDrop)
+    document.addEventListener('drop', blockFileDrop)
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('dragover', blockFileDrop)
+      document.removeEventListener('drop', blockFileDrop)
       document.body.style.overflow = overflow
       previous?.focus()
     }
