@@ -14,6 +14,8 @@ const MESSAGES: Record<string, string> = {
   target_not_in_review: 'Este destino ya no está en revisión.',
   invalid_timezone: 'La zona horaria no es válida.',
   not_team_member: 'Tu usuario no pertenece al equipo.',
+  invalid_email: 'Ese correo no es válido.',
+  cannot_remove_self: 'No puedes quitarte acceso a ti.',
 }
 
 export function dbErrorMessage(error: { message?: string } | null | undefined): string {
