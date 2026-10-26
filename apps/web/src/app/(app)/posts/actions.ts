@@ -86,18 +86,22 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
     return { ok: false, error: prefix + dbErrorMessage(error), postId: input.postId ?? undefined }
   }
 
-  // La campaña no forma parte del contenido: se liga aparte y no afecta lo programado.
+  // La campaña no forma parte del contenido: se liga aparte y, si falla, no impide programar
+  // (si no, una publicación desprogramada arriba se quedaría así sin avisar).
   const { error: campaignError } = await supabase.rpc('set_post_campaign', { p_post_id: postId, p_campaign_id: input.campaignId ?? undefined })
-  if (campaignError) return { ok: false, error: 'Se guardó, pero no se pudo ligar a la campaña.', postId }
+  const campaignNote = campaignError ? ' Además, no se pudo ligar a la campaña.' : ''
 
   if (intent === 'schedule') {
     const { error: scheduleError } = await supabase.rpc('schedule_post', { p_post_id: postId })
     if (scheduleError) {
       refresh(postId)
-      return { ok: false, error: `Se guardó como borrador, pero no se programó: ${dbErrorMessage(scheduleError)}`, postId }
+      return { ok: false, error: `Se guardó como borrador, pero no se programó: ${dbErrorMessage(scheduleError)}${campaignNote}`, postId }
     }
   }
   refresh(postId)
+  if (campaignError) {
+    return { ok: false, error: `${intent === 'schedule' ? 'Se programó' : 'Se guardó'}, pero no se pudo ligar a la campaña.`, postId }
+  }
   return { ok: true, postId }
 }
 
