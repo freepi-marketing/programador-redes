@@ -8,22 +8,23 @@ import { Badge, BrandDot, DateChip, Notice } from '@/components/ui'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/posts/status'
 import type { CalendarItem } from '@/lib/posts/queries'
+import type { PlanningCalendar } from '@/lib/planning/queries'
 import { dayKeyInTz, timeInTz } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import { reschedulePost } from '../posts/actions'
+import { DayPlanning } from './day-planning'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MOVABLE = ['draft', 'scheduled', 'pending_approval', 'failed', 'expired', 'paused']
 
-export function CalendarGrid({ days, items, currentMonth, today, baseHref, newPostBrand }: {
+export function CalendarGrid({ days, items, currentMonth, today, baseHref, planning }: {
   days: string[]
   items: CalendarItem[]
   currentMonth: string | null // 'YYYY-MM' en vista mensual; null en semanal
   today: string
   /** URL actual del calendario (con '?'); se le agregan los parámetros de la ventana. */
   baseHref: string
-  /** Marca para "+" en un día: la filtrada o 'elegir'. */
-  newPostBrand: string
+  planning: PlanningCalendar
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -67,7 +68,7 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, newPo
             </div>
           )}
           <div className={cn('grid grid-cols-7 gap-px overflow-hidden rounded-row border border-line bg-line transition-opacity', pending && 'opacity-60')}>
-            {days.map((day) => {
+            {days.map((day, index) => {
               const outside = currentMonth !== null && !day.startsWith(currentMonth)
               const past = day < today
               return (
@@ -89,16 +90,17 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, newPo
                     )}
                     {!past && (
                       <Link
-                        href={`${baseHref}&nueva=${newPostBrand}&fecha=${day}`}
+                        href={`${baseHref}&crear=1&fecha=${day}`}
                         scroll={false}
                         className="ml-auto grid size-5 place-items-center rounded-badge text-muted opacity-0 hover:bg-line hover:text-fg group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-                        title="Nueva publicación"
-                        aria-label="Nueva publicación"
+                        title="Crear en este día"
+                        aria-label="Crear en este día"
                       >
                         <Plus className="size-3.5" aria-hidden />
                       </Link>
                     )}
                   </div>
+                  <DayPlanning day={day} rowStart={index % 7 === 0} planning={planning} baseHref={baseHref} />
                   {(byDay.get(day) ?? []).map((item) => {
                     const movable = item.targets.every((t) => MOVABLE.includes(t.status))
                     return (

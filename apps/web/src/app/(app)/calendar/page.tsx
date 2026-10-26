@@ -1,23 +1,30 @@
 import { redirect } from 'next/navigation'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, Flag, Megaphone, Plus, Send } from 'lucide-react'
 import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
 import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost } from '@/lib/posts/queries'
+import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
+import { activityToForm, adToForm, campaignToForm, newActivityForm, newAdForm, newCampaignForm } from '@/lib/planning/form-values'
+import { loadActivity, loadAd, loadCampaign, loadCampaignOptions, loadPlanning, loadTeam } from '@/lib/planning/queries'
 import { isEditable } from '@/lib/posts/status'
-import { dayKeyInTz, monthGrid, shiftDay, utcToBrandLocal, weekDays } from '@/lib/time'
+import { dayKeyInTz, monthGrid, shiftDay, TEAM_TZ, utcToBrandLocal, weekDays } from '@/lib/time'
+import { ActivityModal } from '../planning/activity-modal'
+import { AdModal } from '../planning/ad-modal'
+import { CampaignModal } from '../planning/campaign-modal'
 import { BrandPickerModal } from './brand-picker-modal'
 import { CalendarGrid } from './calendar-grid'
+import { CreateChooserModal } from './create-chooser-modal'
 import { PostModal } from './post-modal'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ vista?: string; dia?: string; marca?: string; nueva?: string; editar?: string; fecha?: string }> }) {
-  const { vista, dia, marca, nueva, editar, fecha } = await searchParams
+export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ vista?: string; dia?: string; marca?: string; nueva?: string; editar?: string; fecha?: string; capas?: string; crear?: string; actividad?: string; campana?: string; anuncio?: string }> }) {
+  const { vista, dia, marca, nueva, editar, fecha, capas, crear, actividad, campana, anuncio } = await searchParams
   const view = vista === 'semana' ? 'semana' : 'mes'
   const brands = await loadBrands()
   const brand = brands.find((b) => b.id === marca)
   const brandId = brand?.id
   // "Hoy" en la zona de la marca filtrada; sin filtro, la del equipo.
-  const tz = brand?.timezone ?? 'America/Mexico_City'
+  const tz = brand?.timezone ?? TEAM_TZ
   const today = dayKeyInTz(new Date().toISOString(), tz)
   const anchor = dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : today
   const [year, month] = anchor.split('-').map(Number)
@@ -26,11 +33,18 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const fromIso = `${shiftDay(days[0], -1)}T00:00:00Z`
   const toIso = `${shiftDay(days[days.length - 1], 2)}T00:00:00Z`
 
-  const items = await loadCalendar(fromIso, toIso, brandId)
+  const layers = parseLayers(capas)
+  const [items, planning] = await Promise.all([
+    layers.includes('pub') ? loadCalendar(fromIso, toIso, brandId) : Promise.resolve([]),
+    loadPlanning({
+      fromIso, toIso, fromDay: days[0], toDay: days[days.length - 1], brandId,
+      include: { activities: layers.includes('act'), campaigns: layers.includes('camp'), ads: layers.includes('ads') },
+    }),
+  ])
 
   const step = (delta: number) => (view === 'mes' ? `${new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 10)}` : shiftDay(anchor, 7 * delta))
   const href = (params: Record<string, string | undefined>) => {
-    const q = new URLSearchParams(Object.entries({ vista: view, dia: anchor, marca: brandId, ...params }).filter(([, v]) => v) as [string, string][])
+    const q = new URLSearchParams(Object.entries({ vista: view, dia: anchor, marca: brandId, capas, ...params }).filter(([, v]) => v) as [string, string][])
     return `/calendar?${q.toString()}`
   }
   // La URL del calendario sin ventana abierta; siempre lleva '?' porque href pone vista y dia.
@@ -85,6 +99,64 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     }
   }
 
+  const brandOptions = brands.map((b) => ({ id: b.id, name: b.name }))
+  const defaultDay = newDay ?? today
+  if (!modal && crear) {
+    modal = (
+      <CreateChooserModal
+        closeHref={closeHref}
+        hrefs={{
+          post: withModal(newDay ? { nueva: brandId ?? 'elegir', fecha: newDay } : { nueva: brandId ?? 'elegir' }),
+          activity: withModal(newDay ? { actividad: 'nueva', fecha: newDay } : { actividad: 'nueva' }),
+          campaign: withModal(newDay ? { campana: 'nueva', fecha: newDay } : { campana: 'nueva' }),
+          ad: withModal(newDay ? { anuncio: 'nueva', fecha: newDay } : { anuncio: 'nueva' }),
+        }}
+      />
+    )
+  } else if (!modal && (actividad || campana || anuncio)) {
+    const [team, campaignOptions] = await Promise.all([loadTeam(), loadCampaignOptions()])
+    if (actividad) {
+      const found = actividad === 'nueva' ? null : await loadActivity(actividad)
+      if (actividad === 'nueva' || found) {
+        modal = (
+          <ActivityModal
+            closeHref={closeHref}
+            brands={brandOptions}
+            campaigns={campaignOptions}
+            team={team}
+            initial={found ? activityToForm(found.activity, found.checklist, found.tz) : newActivityForm(defaultDay, brandId ?? '')}
+          />
+        )
+      }
+    } else if (campana) {
+      const found = campana === 'nueva' ? null : await loadCampaign(campana)
+      if (campana === 'nueva' || found) {
+        modal = (
+          <CampaignModal
+            closeHref={closeHref}
+            brands={brandOptions}
+            team={team}
+            contents={found?.contents ?? null}
+            initial={found ? campaignToForm(found.campaign, found.checklist) : newCampaignForm(defaultDay, brandId ?? '')}
+          />
+        )
+      }
+    } else if (anuncio) {
+      const found = anuncio === 'nueva' ? null : await loadAd(anuncio)
+      if (anuncio === 'nueva' || found) {
+        modal = (
+          <AdModal
+            closeHref={closeHref}
+            brands={brandOptions}
+            campaigns={campaignOptions}
+            team={team}
+            initial={found ? adToForm(found.ad, found.checklist) : newAdForm(defaultDay, brandId ?? '')}
+          />
+        )
+      }
+    }
+  }
+
   const title = view === 'mes' ? `${MONTHS[month - 1]} ${year}` : `Semana del ${Number(days[0].slice(8))} de ${MONTHS[Number(days[0].slice(5, 7)) - 1]}`
   const count = items.length
 
@@ -111,7 +183,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 { label: 'Semana', href: href({ vista: 'semana' }), active: view === 'semana' },
               ]}
             />
-            <ButtonLink href={withModal({ nueva: brandId ?? 'elegir' })} scroll={false} variant="primary"><Plus aria-hidden />Nuevo post</ButtonLink>
+            <ButtonLink href={withModal({ crear: '1' })} scroll={false} variant="primary"><Plus aria-hidden />Nuevo</ButtonLink>
           </>
         }
       />
@@ -124,7 +196,18 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </ButtonLink>
         ))}
       </nav>
-      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} newPostBrand={brandId ?? 'elegir'} />
+      <nav aria-label="Capas" className="flex flex-wrap gap-1.5">
+        {LAYERS.map((layer: Layer) => {
+          const Icon = { pub: Send, act: CalendarClock, camp: Flag, ads: Megaphone }[layer]
+          const on = layers.includes(layer)
+          return (
+            <ButtonLink key={layer} href={href({ capas: toggleLayer(layers, layer) })} size="sm" variant={on ? 'primary' : 'secondary'} aria-pressed={on}>
+              <Icon aria-hidden />{LAYER_LABEL[layer]}
+            </ButtonLink>
+          )
+        })}
+      </nav>
+      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} />
       {modal}
     </div>
   )
