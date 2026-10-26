@@ -66,7 +66,7 @@ describe('planeación', () => {
   it('un pendiente tiene exactamente un padre', async () => {
     const brandId = await brand()
     const campaignId = await campaign(brandId)
-    const { data: a } = await admin.from('activities').insert({ kind: 'tarea', title: 't', starts_at: '2026-11-02T16:00:00Z' }).select('id').single()
+    const { data: a } = await admin.from('activities').insert({ brand_id: brandId, kind: 'tarea', title: 't', starts_at: '2026-11-02T16:00:00Z' }).select('id').single()
     const both = await admin.from('checklist_items').insert({ activity_id: a!.id, campaign_id: campaignId, text: 'x' })
     expect(both.error).not.toBeNull()
     const none = await admin.from('checklist_items').insert({ text: 'x' })
