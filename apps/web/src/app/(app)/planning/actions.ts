@@ -12,12 +12,22 @@ export type PlanningResult = { ok: true; id: string } | { ok: false; error: stri
 const firstError = (error: z.ZodError) => error.issues[0]?.message ?? 'Revisa los datos.'
 type Parent = 'activity_id' | 'campaign_id' | 'ad_plan_id'
 
-/** Los pendientes se guardan reemplazando la lista completa del elemento. */
+/**
+ * Los pendientes se guardan reemplazando la lista completa del elemento: primero se insertan los nuevos
+ * y solo después se borran los anteriores, así un fallo nunca deja al elemento sin sus pendientes.
+ */
 async function replaceChecklist(parent: Parent, id: string, items: z.output<typeof checklistSchema>): Promise<boolean> {
   const supabase = await createClient()
-  const { error: deleteError } = await supabase.from('checklist_items').delete().eq(parent, id)
-  if (deleteError) return false
-  if (!items.length) return true
+  const { data: old, error: readError } = await supabase.from('checklist_items').select('id').eq(parent, id)
+  if (readError) return false
+  if (items.length && !(await insertChecklist(parent, id, items))) return false
+  if (!old?.length) return true
+  const { error } = await supabase.from('checklist_items').delete().in('id', old.map((o) => o.id))
+  return !error
+}
+
+async function insertChecklist(parent: Parent, id: string, items: z.output<typeof checklistSchema>): Promise<boolean> {
+  const supabase = await createClient()
   const { error } = await supabase.from('checklist_items').insert(
     items.map((item, position) => ({
       activity_id: parent === 'activity_id' ? id : null,
