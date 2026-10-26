@@ -12,7 +12,7 @@ beforeAll(async () => {
 })
 
 async function brand() {
-  const { data } = await admin.from('brands').insert({ name: `Plan ${randomUUID().slice(0, 8)}` }).select('id').single()
+  const { data } = await admin.from('brands').insert({ name: `Prueba plan ${randomUUID().slice(0, 8)}` }).select('id').single()
   return data!.id
 }
 async function campaign(brandId: string) {
