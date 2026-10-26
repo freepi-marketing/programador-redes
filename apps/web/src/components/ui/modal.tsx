@@ -25,7 +25,8 @@ export function Modal({ title, header, size = 'lg', onClose, children }: {
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
-    panel.current?.focus()
+    // Si un campo de adentro ya tomó el foco (autoFocus), se respeta.
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeRef.current()
     }
