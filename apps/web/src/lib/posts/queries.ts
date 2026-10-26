@@ -6,7 +6,7 @@ import type { EditorMediaMeta } from './validate'
 import type { TargetStatus } from './status'
 
 export interface BrandLite { id: string; name: string; color: string; timezone: string }
-export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string }
+export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string; avatar_url: string | null }
 export interface LibraryItem extends EditorMediaMeta { name: string; thumbUrl: string | null; failed: boolean }
 export interface TargetRow {
   id: string
@@ -44,13 +44,46 @@ export async function loadAccounts(brandId: string): Promise<AccountLite[]> {
   const supabase = await createClient()
   const { data } = await supabase
     .from('social_accounts')
-    .select('id, brand_id, network, display_name, status')
+    .select('id, brand_id, network, display_name, status, avatar_url')
     .eq('brand_id', brandId)
     .order('network')
   return (data ?? []) as AccountLite[]
 }
 
 const MEDIA_COLUMNS = 'id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path'
+
+interface MediaRow {
+  id: string
+  kind: 'image' | 'video'
+  width: number | null
+  height: number | null
+  duration_sec: number | string | null
+  publish_mime: string | null
+  publish_size_bytes: number | null
+  video_codec: string | null
+  probed_at: string | null
+  probe_error: string | null
+  thumbnail_path: string | null
+  storage_path: string
+}
+
+async function toLibraryItems(rows: MediaRow[]): Promise<LibraryItem[]> {
+  const thumbs = await signedThumbs(rows.map((r) => r.thumbnail_path))
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.storage_path.split('/').pop() ?? r.id,
+    thumbUrl: r.thumbnail_path ? thumbs.get(r.thumbnail_path) ?? null : null,
+    ready: Boolean(r.probed_at && r.publish_mime && !r.probe_error),
+    failed: Boolean(r.probe_error),
+    kind: r.kind,
+    mime: r.publish_mime ?? '',
+    width: r.width ?? 0,
+    height: r.height ?? 0,
+    durationSec: r.duration_sec === null ? null : Number(r.duration_sec),
+    sizeBytes: r.publish_size_bytes ?? 0,
+    videoCodec: r.video_codec,
+  }))
+}
 
 /**
  * Biblioteca de la marca (lo más reciente) más los archivos que ya usa la publicación (includeIds),
@@ -73,21 +106,15 @@ export async function loadLibrary(brandId: string, includeIds: string[] = []): P
   ])
   const seen = new Set((data ?? []).map((r) => r.id))
   const rows = [...(data ?? []), ...(included ?? []).filter((r) => !seen.has(r.id))]
-  const thumbs = await signedThumbs(rows.map((r) => r.thumbnail_path))
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.storage_path.split('/').pop() ?? r.id,
-    thumbUrl: r.thumbnail_path ? thumbs.get(r.thumbnail_path) ?? null : null,
-    ready: Boolean(r.probed_at && r.publish_mime && !r.probe_error),
-    failed: Boolean(r.probe_error),
-    kind: r.kind,
-    mime: r.publish_mime ?? '',
-    width: r.width ?? 0,
-    height: r.height ?? 0,
-    durationSec: r.duration_sec === null ? null : Number(r.duration_sec),
-    sizeBytes: r.publish_size_bytes ?? 0,
-    videoCodec: r.video_codec,
-  }))
+  return toLibraryItems(rows as MediaRow[])
+}
+
+/** Solo esos archivos de la marca (el editor los consulta mientras se procesan). */
+export async function loadMediaByIds(brandId: string, ids: string[]): Promise<LibraryItem[]> {
+  if (!ids.length) return []
+  const supabase = await createClient()
+  const { data } = await supabase.from('media_assets').select(MEDIA_COLUMNS).eq('brand_id', brandId).in('id', ids)
+  return toLibraryItems((data ?? []) as MediaRow[])
 }
 
 export interface PostBundle {

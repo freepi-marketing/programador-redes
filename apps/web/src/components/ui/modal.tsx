@@ -1,0 +1,62 @@
+'use client'
+
+import { useEffect, useRef } from 'react'
+import { X } from 'lucide-react'
+import { cn } from '@/lib/ui/cn'
+
+const SIZE = { lg: 'md:max-w-6xl', sm: 'md:max-w-md' } as const
+
+/**
+ * Ventana sobre la página: Esc o la X la cierran; no se cierra al hacer clic fuera
+ * para no perder lo que se está escribiendo. Bloquea el scroll del fondo y devuelve el foco al cerrar.
+ */
+export function Modal({ title, header, size = 'lg', onClose, children }: {
+  title: string
+  header?: React.ReactNode
+  size?: keyof typeof SIZE
+  onClose: () => void
+  children: React.ReactNode
+}) {
+  const panel = useRef<HTMLDivElement>(null)
+  const closeRef = useRef(onClose)
+  useEffect(() => {
+    closeRef.current = onClose
+  })
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null
+    panel.current?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeRef.current()
+    }
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+      previous?.focus()
+    }
+  }, [])
+
+  return (
+    <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-scrim backdrop-blur-sm md:items-center md:p-6">
+      <div
+        ref={panel}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={cn('flex max-h-full w-full flex-col overflow-hidden bg-surface shadow-modal outline-none md:max-h-[92vh] md:rounded-float md:border md:border-line', SIZE[size])}
+      >
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{header ?? <h2 className="text-section text-fg">{title}</h2>}</div>
+          <button type="button" onClick={onClose} aria-label="Cerrar" className="grid size-8 shrink-0 place-items-center rounded-ctrl text-fg-2 hover:bg-line/50 hover:text-fg">
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  )
+}
