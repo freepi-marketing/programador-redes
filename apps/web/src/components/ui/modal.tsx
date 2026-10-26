@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/ui/cn'
 
-const SIZE = { lg: 'md:max-w-6xl', sm: 'md:max-w-md' } as const
+const SIZE = { lg: 'md:max-w-6xl', md: 'md:max-w-3xl', sm: 'md:max-w-md' } as const
 
 /**
  * Ventana sobre la página: Esc o la X la cierran; no se cierra al hacer clic fuera
