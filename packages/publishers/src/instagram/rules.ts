@@ -32,8 +32,9 @@ export function validateInstagram(t: TargetDraft): Issue[] {
     if (m.mime !== 'image/jpeg') error('image_format', 'Instagram solo acepta imágenes JPG.')
     if (m.sizeBytes > 8 * MB) error('image_size', 'La imagen pesa más de 8 MB.')
     const ratio = m.width / m.height
-    if (feed && (ratio < 0.8 - 0.005 || ratio > 1.91 + 0.005)) {
-      error('image_ratio', 'En el feed, Instagram acepta imágenes entre 4:5 (vertical) y 1.91:1 (horizontal).')
+    // 3:4 comprobado contra la API real el 2026-10-26 (la documentación aún dice 4:5).
+    if (feed && (ratio < 0.75 - 0.005 || ratio > 1.91 + 0.005)) {
+      error('image_ratio', 'En el feed, Instagram acepta imágenes entre 3:4 (vertical) y 1.91:1 (horizontal).')
     }
   }
   const video = (m: MediaMeta, minSec: number, maxSec: number, maxMb: number, label: string) => {

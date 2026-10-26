@@ -11,7 +11,9 @@ const codes = (t: TargetDraft) => validateInstagram(t).map((i) => `${i.severity}
 describe('validateInstagram', () => {
   it('acepta un post JPG 4:5', () => expect(codes(draft('post', [jpg()]))).toEqual([]))
   it('rechaza imágenes que no son JPG', () => expect(codes(draft('post', [{ ...jpg(), mime: 'image/png' }]))).toContain('error:image_format'))
-  it('rechaza imágenes de feed fuera de 4:5 a 1.91:1', () => expect(codes(draft('post', [jpg(1080, 1920)]))).toContain('error:image_ratio'))
+  it('rechaza imágenes de feed más altas que 3:4', () => expect(codes(draft('post', [jpg(1080, 1920)]))).toContain('error:image_ratio'))
+  it('acepta un post JPG 3:4 (comprobado contra la API el 2026-10-26)', () => expect(codes(draft('post', [jpg(2160, 2880)]))).toEqual([]))
+  it('rechaza un post 2:3, más alto que 3:4', () => expect(codes(draft('post', [jpg(1080, 1620)]))).toContain('error:image_ratio'))
   it('rechaza imágenes de más de 8 MB', () => expect(codes(draft('post', [jpg(1080, 1350, 9 * MB)]))).toContain('error:image_size'))
   it('un post lleva una imagen', () => {
     expect(codes(draft('post', [mp4()]))).toContain('error:media_kind')
