@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Building2, CalendarDays, ChevronsLeft, ChevronsRight, Inbox, LogOut } from 'lucide-react'
+import { Building2, CalendarDays, ChevronsLeft, ChevronsRight, Inbox, LogOut, UsersRound } from 'lucide-react'
 import { BrandDot, Wordmark } from '@/components/ui'
 import type { Theme } from '@/lib/theme'
 import { cn } from '@/lib/ui/cn'
@@ -22,6 +22,7 @@ export const NAV = [
   { href: '/calendar', label: 'Calendario', icon: CalendarDays },
   { href: '/pendientes', label: 'Pendientes', icon: Inbox },
   { href: '/brands', label: 'Marcas', icon: Building2 },
+  { href: '/equipo', label: 'Equipo', icon: UsersRound },
 ] as const
 
 const ITEM = 'relative flex h-[35px] items-center gap-2.5 rounded-ctrl border border-transparent text-body font-medium'
