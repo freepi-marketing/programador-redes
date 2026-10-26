@@ -30,12 +30,19 @@ export function useDirectUpload(brandId: string, onUploaded: (item: LibraryItem,
     const localUrl = URL.createObjectURL(file)
     const kind = file.type.startsWith('video/') ? 'video' : 'image'
     setUploads((prev) => [...prev, { key, name: file.name, kind, localUrl, progress: 0 }])
-    const started = await startMediaUpload({ brandId, filename: file.name, mime: file.type, size: file.size })
+    // Un fallo de red en cualquier paso debe terminar en error visible: si no, `busy` queda en true y bloquea guardar.
+    let started: Awaited<ReturnType<typeof startMediaUpload>>
+    try {
+      started = await startMediaUpload({ brandId, filename: file.name, mime: file.type, size: file.size })
+    } catch {
+      return patch(key, { error: 'Falló la subida. Intenta de nuevo.' })
+    }
     if ('error' in started) return patch(key, { error: started.error })
+    const assetId = started.assetId
     try {
       const parts = await uploadParts(file, started.parts, started.partSize, {
         put: putPart,
-        onProgress: (bytes) => patch(key, { progress: Math.round((bytes / file.size) * 100) }),
+        onProgress: (bytes) => patch(key, { progress: file.size ? Math.round((bytes / file.size) * 100) : 100 }),
       })
       const done = await completeMediaUpload(started.assetId, parts)
       if ('error' in done) return patch(key, { error: done.error })
@@ -45,8 +52,8 @@ export function useDirectUpload(brandId: string, onUploaded: (item: LibraryItem,
         localUrl,
       )
     } catch {
-      await abortMediaUpload(started.assetId)
       patch(key, { error: 'Falló la subida. Intenta de nuevo.' })
+      await abortMediaUpload(assetId).catch(() => {})
     }
   }
 

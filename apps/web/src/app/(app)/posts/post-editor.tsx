@@ -92,7 +92,8 @@ export function PostEditor({ brand, accounts, library, initial, onSaved, onCreat
   useEffect(() => {
     if (!waiting) return
     const timer = setInterval(async () => {
-      const fresh = await refreshMedia(brand.id, waiting.split(','))
+      // Un fallo de red se ignora: se reintenta en la siguiente vuelta.
+      const fresh = await refreshMedia(brand.id, waiting.split(',')).catch(() => [])
       if (fresh.length) setItems((prev) => prev.map((m) => fresh.find((f) => f.id === m.id) ?? m))
     }, POLL_MS)
     return () => clearInterval(timer)
