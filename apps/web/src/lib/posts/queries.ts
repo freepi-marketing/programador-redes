@@ -20,7 +20,7 @@ export interface TargetRow {
   permalink: string | null
   published_at: string | null
 }
-export interface PostRow { id: string; brand_id: string; base_caption: string; scheduled_at: string | null; source: 'panel' | 'claude' }
+export interface PostRow { id: string; brand_id: string; base_caption: string; scheduled_at: string | null; source: 'panel' | 'claude'; campaign_id: string | null }
 
 async function signedThumbs(paths: (string | null)[]) {
   const storage = mediaStorage()
@@ -127,7 +127,7 @@ export interface PostBundle {
 
 export async function loadPost(postId: string): Promise<PostBundle | null> {
   const supabase = await createClient()
-  const { data: post } = await supabase.from('posts').select('id, brand_id, base_caption, scheduled_at, source').eq('id', postId).maybeSingle()
+  const { data: post } = await supabase.from('posts').select('id, brand_id, base_caption, scheduled_at, source, campaign_id').eq('id', postId).maybeSingle()
   if (!post) return null
   const [brand, targets, accounts] = await Promise.all([
     loadBrand(post.brand_id),

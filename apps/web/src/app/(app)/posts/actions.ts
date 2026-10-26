@@ -14,6 +14,7 @@ export interface SaveInput {
   postId: string | null
   caption: string
   scheduledLocal: string | null
+  campaignId: string | null
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string }[]
 }
@@ -84,6 +85,10 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
     const prefix = unscheduled ? 'No se guardaron los cambios y la publicación quedó desprogramada: ' : ''
     return { ok: false, error: prefix + dbErrorMessage(error), postId: input.postId ?? undefined }
   }
+
+  // La campaña no forma parte del contenido: se liga aparte y no afecta lo programado.
+  const { error: campaignError } = await supabase.rpc('set_post_campaign', { p_post_id: postId, p_campaign_id: input.campaignId ?? undefined })
+  if (campaignError) return { ok: false, error: 'Se guardó, pero no se pudo ligar a la campaña.', postId }
 
   if (intent === 'schedule') {
     const { error: scheduleError } = await supabase.rpc('schedule_post', { p_post_id: postId })

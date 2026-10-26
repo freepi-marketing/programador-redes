@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CircleAlert, Images, Save, Send, TriangleAlert, Upload } from 'lucide-react'
 import type { Format, Issue, Network } from '@programador/publishers/rules'
-import { Button, Input, Notice, Textarea } from '@/components/ui'
+import { Button, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
@@ -24,6 +24,7 @@ export interface EditorInitial {
   postId: string | null
   caption: string
   scheduledLocal: string
+  campaignId: string | null
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string }[]
 }
@@ -35,10 +36,12 @@ const POLL_MS = 3000
 /** 'YYYY-MM-DDTHH:mm' → 'DD/MM HH:mm' */
 const shortLocal = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`
 
-export function PostEditor({ brand, accounts, library, initial, onSaved, onCreatedDraft, onCancel }: {
+export function PostEditor({ brand, accounts, library, campaigns, initial, onSaved, onCreatedDraft, onCancel }: {
   brand: BrandLite
   accounts: AccountLite[]
   library: LibraryItem[]
+  /** Campañas de esta marca. */
+  campaigns?: { id: string; name: string }[]
   initial: EditorInitial
   /** Al guardar con éxito; por defecto abre el detalle. */
   onSaved?: (postId: string) => void
@@ -57,6 +60,7 @@ export function PostEditor({ brand, accounts, library, initial, onSaved, onCreat
   const [overrides, setOverrides] = useState<Record<string, string>>(() => Object.fromEntries(initial.targets.map((t) => [t.accountId, t.captionOverride])))
   const [type, setType] = useState<ContentType | null>(() => typeFromFormats(initial.targets.map((t) => t.format), initial.mediaIds.length))
   const [tab, setTab] = useState('general')
+  const [campaignId, setCampaignId] = useState(initial.campaignId ?? '')
   const [showLibrary, setShowLibrary] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [serverIssues, setServerIssues] = useState<Record<string, Issue[]>>({})
@@ -152,6 +156,7 @@ export function PostEditor({ brand, accounts, library, initial, onSaved, onCreat
       postId: initial.postId,
       caption,
       scheduledLocal: scheduledLocal || null,
+      campaignId: campaignId || null,
       mediaIds,
       targets: enabledTargets.map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
     }
@@ -272,6 +277,16 @@ export function PostEditor({ brand, accounts, library, initial, onSaved, onCreat
               {type === null && <span className="text-meta text-muted">Sugerido según tus archivos</span>}
             </div>
           </section>
+
+          {(campaigns?.length ?? 0) > 0 && (
+            <section className="space-y-2">
+              <h3 className="eyebrow">Campaña (opcional)</h3>
+              <Select value={campaignId} onChange={(e) => setCampaignId(e.target.value)} aria-label="Campaña">
+                <option value="">Sin campaña</option>
+                {campaigns!.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </section>
+          )}
 
           <section className="space-y-2">
             <h3 className="eyebrow">Texto</h3>

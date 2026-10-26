@@ -10,11 +10,12 @@ import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
 import type { TargetStatus } from '@/lib/posts/status'
 import { PostEditor, type EditorInitial } from '../posts/post-editor'
 
-export function PostModal({ closeHref, brand, accounts, library, initial, statuses }: {
+export function PostModal({ closeHref, brand, accounts, library, campaigns, initial, statuses }: {
   closeHref: string
   brand: BrandLite
   accounts: AccountLite[]
   library: LibraryItem[]
+  campaigns: { id: string; name: string }[]
   initial: EditorInitial
   statuses: TargetStatus[]
 }) {
@@ -45,6 +46,7 @@ export function PostModal({ closeHref, brand, accounts, library, initial, status
         brand={brand}
         accounts={accounts}
         library={library}
+        campaigns={campaigns}
         initial={initial}
         onCancel={close}
         onSaved={() => {

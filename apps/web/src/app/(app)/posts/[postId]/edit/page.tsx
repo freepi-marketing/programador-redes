@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { Card, PageHeader } from '@/components/ui'
+import { loadCampaignOptions } from '@/lib/planning/queries'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
 import { isEditable } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
@@ -10,7 +11,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
   const bundle = await loadPost(postId)
   if (!bundle) notFound()
   if (!isEditable(bundle.targets)) redirect(`/posts/${postId}`)
-  const library = await loadLibrary(bundle.brand.id, bundle.mediaIds)
+  const [library, campaigns] = await Promise.all([loadLibrary(bundle.brand.id, bundle.mediaIds), loadCampaignOptions(bundle.brand.id)])
   return (
     <div className="space-y-4">
       <PageHeader back={{ href: `/posts/${postId}`, label: 'Volver' }} title="Editar publicación" subtitle={bundle.brand.name} />
@@ -19,10 +20,12 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
         brand={bundle.brand}
         accounts={bundle.accounts}
         library={library}
+        campaigns={campaigns}
         initial={{
           postId,
           caption: bundle.post.base_caption,
           scheduledLocal: bundle.post.scheduled_at ? utcToBrandLocal(bundle.post.scheduled_at, bundle.brand.timezone) : '',
+          campaignId: bundle.post.campaign_id,
           mediaIds: bundle.mediaIds,
           targets: bundle.targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '' })),
         }}

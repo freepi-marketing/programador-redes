@@ -57,18 +57,20 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const bundle = await loadPost(editar)
     if (bundle) {
       if (!isEditable(bundle.targets)) redirect(`/posts/${editar}`)
-      const library = await loadLibrary(bundle.brand.id, bundle.mediaIds)
+      const [library, campaigns] = await Promise.all([loadLibrary(bundle.brand.id, bundle.mediaIds), loadCampaignOptions(bundle.brand.id)])
       modal = (
         <PostModal
           closeHref={closeHref}
           brand={bundle.brand}
           accounts={bundle.accounts}
           library={library}
+          campaigns={campaigns}
           statuses={bundle.targets.map((t) => t.status)}
           initial={{
             postId: editar,
             caption: bundle.post.base_caption,
             scheduledLocal: bundle.post.scheduled_at ? utcToBrandLocal(bundle.post.scheduled_at, bundle.brand.timezone) : '',
+            campaignId: bundle.post.campaign_id,
             mediaIds: bundle.mediaIds,
             targets: bundle.targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '' })),
           }}
@@ -85,15 +87,16 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   } else if (nueva) {
     const newBrand = brands.find((b) => b.id === nueva)
     if (newBrand) {
-      const [accounts, library] = await Promise.all([loadAccounts(newBrand.id), loadLibrary(newBrand.id)])
+      const [accounts, library, campaigns] = await Promise.all([loadAccounts(newBrand.id), loadLibrary(newBrand.id), loadCampaignOptions(newBrand.id)])
       modal = (
         <PostModal
           closeHref={closeHref}
           brand={newBrand}
           accounts={accounts}
           library={library}
+          campaigns={campaigns}
           statuses={[]}
-          initial={{ postId: null, caption: '', scheduledLocal: newDay ? `${newDay}T10:00` : '', mediaIds: [], targets: [] }}
+          initial={{ postId: null, caption: '', scheduledLocal: newDay ? `${newDay}T10:00` : '', campaignId: null, mediaIds: [], targets: [] }}
         />
       )
     }
