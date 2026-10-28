@@ -75,3 +75,8 @@ export function classifyMetaError(err: unknown): ClassifiedError {
   }
   return { category: 'transient', message: 'Error inesperado al publicar.' }
 }
+
+/** El token ya no sirve (190: vencido o revocado; 102: sesión inválida): la cuenta debe reconectarse. */
+export function isMetaTokenError(err: unknown): boolean {
+  return err instanceof GraphError && (err.code === 190 || err.code === 102)
+}

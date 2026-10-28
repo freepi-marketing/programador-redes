@@ -1,12 +1,14 @@
 import { createServiceClient } from '@programador/db'
-import { createFacebookPublisher, createGraphClient, createInstagramPublisher } from '@programador/publishers'
+import { createFacebookPublisher, createGraphClient, createInstagramPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
+import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
 import { every, runForever } from './loop'
 import { publishDueTargets } from './publish/job'
 import { createLoader } from './publish/load'
+import { routeInstagram } from './publish/route-instagram'
 import { createStore } from './publish/store'
 
 const env = workerEnv()
@@ -18,7 +20,12 @@ const storage = createStorage({
   bucket: env.R2_BUCKET,
 })
 const graph = createGraphClient({ version: env.META_GRAPH_VERSION, appSecret: env.META_APP_SECRET })
-const publishers = { instagram: createInstagramPublisher(graph), facebook: createFacebookPublisher(graph) }
+// Las cuentas conectadas con login de Instagram hablan con graph.instagram.com (sin appsecret_proof de la app de Facebook).
+const instagramGraph = createGraphClient({ version: env.META_GRAPH_VERSION, host: INSTAGRAM_GRAPH_HOST })
+const publishers = {
+  instagram: routeInstagram(createInstagramPublisher(graph), createInstagramPublisher(instagramGraph)),
+  facebook: createFacebookPublisher(graph),
+}
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
@@ -29,6 +36,7 @@ await runForever(
     { name: 'probe-media', run: () => probePendingMedia({ db, storage }) },
     { name: 'publish', run: () => publishDueTargets(publishDeps, 4, controller.signal) },
     { name: 'purge-oauth-sessions', run: every(60 * 60_000, () => purgeExpiredOauthSessions(db)) },
+    { name: 'refresh-instagram-tokens', run: every(6 * 60 * 60_000, () => refreshInstagramTokens({ db })) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },
   ],
   env.LOOP_INTERVAL_MS,
