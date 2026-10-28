@@ -1,7 +1,9 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = ['/login', '/auth']
+// El regreso de Instagram puede llegar por el túnel (sin sesión en ese dominio): la ruta rebota al panel y ahí
+// valida sesión, state firmado y nonce por su cuenta.
+const PUBLIC_PATHS = ['/login', '/auth', '/api/oauth/instagram/callback']
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
