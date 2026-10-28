@@ -12,6 +12,8 @@ const schema = z.object({
   META_LOGIN_CONFIG_ID: z.string().optional(),
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
+  /** Dirección https (por ejemplo un túnel) por la que regresa Instagram cuando el panel corre en http://localhost. */
+  INSTAGRAM_REDIRECT_BASE: z.string().url().optional(),
   OAUTH_STATE_SECRET: z.string().min(32),
   R2_ACCOUNT_ID: z.string().min(1),
   R2_ACCESS_KEY_ID: z.string().min(1),

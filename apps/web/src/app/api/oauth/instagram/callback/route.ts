@@ -10,6 +10,12 @@ import { createService } from '@/lib/supabase/service'
 export async function GET(request: NextRequest) {
   const env = serverEnv()
   if (!instagramLoginEnabled()) return new NextResponse('Falta configurar la app de Instagram.', { status: 503 })
+  // Si Instagram regresó por el túnel https, se rebota a la dirección del panel: ahí están la sesión y el nonce.
+  const site = new URL(env.SITE_URL)
+  const arrivedHost = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
+  if (arrivedHost && arrivedHost !== site.host) {
+    return NextResponse.redirect(new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, site))
+  }
   const params = request.nextUrl.searchParams
   const code = params.get('code')
   const rawState = params.get('state')

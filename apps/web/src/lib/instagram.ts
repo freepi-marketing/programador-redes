@@ -8,7 +8,8 @@ export function instagramLoginEnabled(): boolean {
 }
 
 export function instagramRedirectUri(): string {
-  return `${serverEnv().SITE_URL}/api/oauth/instagram/callback`
+  const env = serverEnv()
+  return `${(env.INSTAGRAM_REDIRECT_BASE ?? env.SITE_URL).replace(/\/$/, '')}/api/oauth/instagram/callback`
 }
 
 export function instagramClient() {
