@@ -21,6 +21,12 @@ describe('createGraphClient', () => {
     expect(res).toEqual({ id: '1', fields: 'id,name', token: 'T' })
   })
 
+  it('puede hablar con otro host de Graph (Instagram)', async () => {
+    server.use(http.get('https://graph.instagram.com/v26.0/me', () => HttpResponse.json({ ok: true })))
+    const igClient = createGraphClient({ version: 'v26.0', host: 'graph.instagram.com' })
+    expect(await igClient.get('me', { access_token: 'T' })).toEqual({ ok: true })
+  })
+
   it('un 200 con cuerpo null se trata como {} (sin TypeError)', async () => {
     server.use(http.get('https://graph.facebook.com/v23.0/me', () => new HttpResponse('null', { status: 200, headers: { 'Content-Type': 'application/json' } })))
     await expect(client.get('/me', { access_token: 'T' })).resolves.toEqual({})

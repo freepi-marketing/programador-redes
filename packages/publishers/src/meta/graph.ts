@@ -24,6 +24,8 @@ export interface GraphClientOptions {
   /** Con el secreto de la app, cada llamada con access_token lleva appsecret_proof. */
   appSecret?: string
   timeoutMs?: number
+  /** Host de Graph; por defecto graph.facebook.com. Las cuentas con login de Instagram usan graph.instagram.com. */
+  host?: string
 }
 
 /** Opciones de una llamada: timeoutMs reemplaza al del cliente (p. ej. subidas largas). */
@@ -42,6 +44,7 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
   // interceptores como MSW, instalados después, también apliquen.
   const doFetch: typeof fetch = opts.fetch ?? ((input, init) => fetch(input, init))
   const timeoutMs = opts.timeoutMs ?? 60_000
+  const host = opts.host ?? 'graph.facebook.com'
 
   const entries = (params: GraphParams): [string, string][] => {
     const withProof =
@@ -50,11 +53,19 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
         : params
     return Object.entries(withProof).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)] as [string, string]]))
   }
-  const endpoint = (path: string) => new URL(`https://graph.facebook.com/${version}/${path.replace(/^\//, '')}`)
+  const endpoint = (path: string) => new URL(`https://${host}/${version}/${path.replace(/^\//, '')}`)
 
   async function send<T>(url: URL | string, init: RequestInit, call: CallOptions = {}): Promise<T> {
     const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(call.timeoutMs ?? timeoutMs) })
-    const parsed: unknown = await res.json().catch(() => ({}))
+    const text = await res.text().catch(() => '')
+    // Los ids de Instagram (17 dígitos) no caben en un número de JS: se citan antes de leer el JSON.
+    const parsed: unknown = (() => {
+      try {
+        return text ? JSON.parse(text.replace(/"(user_id|id)":\s*(\d{16,})/g, '"$1":"$2"')) : {}
+      } catch {
+        return {}
+      }
+    })()
     // Un cuerpo null o que no es objeto se trata como {} (cae en la ruta normal de "200 sin id").
     const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as GraphBody
     if (!res.ok || body.error) {
