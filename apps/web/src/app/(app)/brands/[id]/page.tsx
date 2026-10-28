@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation'
-import { Images, Link2, Plus } from 'lucide-react'
+import { AtSign, Images, Link2, Plus } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, Notice, PageHeader } from '@/components/ui'
+import { connectedVia } from '@/lib/accounts'
+import { instagramLoginEnabled } from '@/lib/instagram'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { BrandForm } from '../brand-form'
@@ -25,7 +27,7 @@ export default async function BrandPage({
   const logoUrl = brand.logo_path ? await mediaStorage().presignGet(brand.logo_path) : null
   const { data: accounts } = await supabase
     .from('social_accounts')
-    .select('id, network, display_name, avatar_url, status')
+    .select('id, network, display_name, avatar_url, status, meta')
     .eq('brand_id', id)
     .order('network')
 
@@ -35,6 +37,14 @@ export default async function BrandPage({
       <Link2 aria-hidden />Conectar Facebook / Instagram
     </a>
   )
+
+  const connectInstagram = instagramLoginEnabled() ? (
+    // Enlace normal (no Link): inicia el OAuth y no debe precargarse.
+    <a href={`/api/oauth/instagram/start?brandId=${id}`} className={buttonClass('secondary')}>
+      <AtSign aria-hidden />Conectar solo Instagram
+    </a>
+  ) : null
+  const connectButtons = <div className="flex flex-wrap gap-2">{connectMeta}{connectInstagram}</div>
 
   return (
     <div className="space-y-8">
@@ -52,11 +62,12 @@ export default async function BrandPage({
 
       {connected && <Notice tone="success">Se conectaron {connected} cuenta(s).</Notice>}
       {error === 'meta' && <Notice>No se pudo conectar con Meta. Intenta de nuevo.</Notice>}
+      {error === 'instagram' && <Notice>No se pudo conectar con Instagram. Revisa que la cuenta sea profesional (Empresa o Creador) y vuelve a intentarlo.</Notice>}
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-section text-fg">Cuentas conectadas</h2>
-          {accounts?.length ? connectMeta : null}
+          {accounts?.length ? connectButtons : null}
         </div>
         {accounts?.length ? (
           <ul className="space-y-2">
@@ -65,14 +76,14 @@ export default async function BrandPage({
                 <ListRow
                   thumb={a.avatar_url ? <img src={a.avatar_url} alt="" className="size-full object-cover" /> : <span className="text-group text-muted">{a.display_name.slice(0, 1)}</span>}
                   title={a.display_name}
-                  meta={NETWORK_LABEL[a.network]}
+                  meta={[NETWORK_LABEL[a.network], connectedVia(a.network, a.meta)].filter(Boolean).join(' · ')}
                   aside={<Badge tone={a.status === 'active' ? 'success' : 'danger'}>{STATUS_LABEL[a.status]}</Badge>}
                 />
               </li>
             ))}
           </ul>
         ) : (
-          <EmptyState title="Conecta las redes de esta marca" body="Con una sola conexión eliges las páginas de Facebook y cuentas de Instagram." action={connectMeta} />
+          <EmptyState title="Conecta las redes de esta marca" body="Con una sola conexión eliges las páginas de Facebook y cuentas de Instagram." action={connectButtons} />
         )}
       </section>
 

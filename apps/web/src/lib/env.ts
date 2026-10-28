@@ -10,6 +10,8 @@ const schema = z.object({
   META_APP_SECRET: z.string().min(1),
   META_GRAPH_VERSION: z.string().default('v26.0'),
   META_LOGIN_CONFIG_ID: z.string().optional(),
+  INSTAGRAM_APP_ID: z.string().min(1).optional(),
+  INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
   OAUTH_STATE_SECRET: z.string().min(32),
   R2_ACCOUNT_ID: z.string().min(1),
   R2_ACCESS_KEY_ID: z.string().min(1),
