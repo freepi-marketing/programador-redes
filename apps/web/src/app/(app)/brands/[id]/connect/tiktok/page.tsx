@@ -67,25 +67,26 @@ export default async function ConnectTikTokPage({
           const here = link?.brandId === id
           const elsewhere = link && !here
           return (
-            <label key={a._id} className={`flex items-center gap-3 p-3 ${link ? 'cursor-default' : 'cursor-pointer'}`}>
+            <label key={a._id} className={`flex items-center gap-3 p-3 ${elsewhere ? 'cursor-default' : 'cursor-pointer'}`}>
               <input
                 type="checkbox"
                 name="selected"
                 value={a._id}
                 defaultChecked={here}
-                disabled={Boolean(link)}
+                // Las de esta marca se pueden volver a mandar: así se reconectan y toman la llave actual.
+                disabled={Boolean(elsewhere)}
                 className="size-4 accent-pink"
               />
               {a.profilePicture && <img src={a.profilePicture} alt="" className="size-8 rounded-full" />}
               <span className="text-group text-fg">@{a.username}</span>
               {a.displayName && <span className="text-meta text-muted">{a.displayName}</span>}
-              {here && <span className="ml-auto text-meta text-muted">Ya conectada</span>}
+              {here && <span className="ml-auto text-meta text-muted">Ya conectada · se actualiza al guardar</span>}
               {elsewhere && <span className="ml-auto text-meta text-muted">Ligada a {link.name}</span>}
             </label>
           )
         })}
       </Card>
-      <Button type="submit" variant="primary">Conectar</Button>
+      <Button type="submit" variant="primary">Conectar o actualizar</Button>
     </form>
   )
 }
