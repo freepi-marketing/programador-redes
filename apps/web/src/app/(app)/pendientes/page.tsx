@@ -1,8 +1,12 @@
 import Link from 'next/link'
-import { BrandDot, EmptyState, PageHeader, StatusBadge, Tag } from '@/components/ui'
+import { Badge, BrandDot, PageHeader, Tag } from '@/components/ui'
+import { NetworkIcon } from '@/components/ui/network-icon'
+import { BOARD_COLUMNS } from '@/lib/posts/board'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
-import { loadPending } from '@/lib/posts/queries'
+import { loadBoard, type BoardItem } from '@/lib/posts/queries'
 import { utcToBrandLocal } from '@/lib/time'
+import { cn } from '@/lib/ui/cn'
+import type { Tone } from '@/lib/ui/tone'
 
 const HELP: Record<string, string> = {
   needs_review: 'Meta no confirmó si salió: revisa la cuenta y márcalo.',
@@ -12,33 +16,68 @@ const HELP: Record<string, string> = {
   pending_approval: 'La creó Claude: revísala y apruébala.',
 }
 
+const TONE_DOT: Record<Tone, string> = {
+  primary: 'bg-primary-text',
+  active: 'bg-active-text',
+  info: 'bg-info-text',
+  success: 'bg-success-text',
+  danger: 'bg-danger-text',
+  neutral: 'bg-muted',
+}
+
 export default async function PendingPage() {
-  const items = await loadPending()
+  const board = await loadBoard()
+  const attention = board.approval.total + board.problems.total
   return (
     <div className="space-y-4">
-      <PageHeader title="Pendientes" subtitle={items.length ? `${items.length} por atender` : 'Lo que necesita a una persona'} />
-      {items.length === 0 ? (
-        <EmptyState title="Todo en orden" body="No hay publicaciones que necesiten tu atención." />
-      ) : (
-        <ul className="space-y-2">
-          {items.map((i) => (
-            <li key={i.targetId}>
-              <Link href={`/posts/${i.postId}`} className="block space-y-1.5 rounded-row border border-line bg-surface px-3 py-2.5 hover:border-line-strong">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={i.status} />
-                  <BrandDot color={i.brand.color} />
-                  <span className="text-group text-fg">{i.brand.name}</span>
-                  <span className="text-meta text-muted">{NETWORK_LABEL[i.network]} · {i.accountName}</span>
-                  <Tag>{FORMAT_LABEL[i.format]}</Tag>
-                  {i.scheduledAt && <span className="ml-auto font-mono text-meta text-muted">{utcToBrandLocal(i.scheduledAt, i.brand.timezone).replace('T', ' ')}</span>}
-                </div>
-                {i.caption && <p className="truncate text-body text-fg-2">{i.caption}</p>}
-                <p className={i.lastError ? 'text-meta text-danger-text' : 'text-meta text-muted'}>{i.lastError ?? HELP[i.status]}</p>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <PageHeader title="Pendientes" subtitle={attention ? `${attention} por atender` : 'Lo que necesita a una persona'} />
+      <div className="flex gap-3 overflow-x-auto pb-2">
+        {BOARD_COLUMNS.map((col) => {
+          const { items, total } = board[col.id]
+          return (
+            <section key={col.id} className="w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0">
+              <h2 className="flex items-center gap-2 px-1">
+                <span aria-hidden className={cn('size-2 shrink-0 rounded-full', TONE_DOT[col.tone])} />
+                <span className="text-group text-fg">{col.label}</span>
+                <Badge tone={col.tone} size="xs" className="ml-auto">{total}</Badge>
+              </h2>
+              {items.length === 0 ? (
+                <p className="rounded-row border border-dashed border-line px-3 py-6 text-center text-meta text-muted">Nada aquí</p>
+              ) : (
+                <ul className="space-y-2">
+                  {items.map((i) => <li key={i.targetId}><BoardCard item={i} problems={col.id === 'problems'} /></li>)}
+                  {total > items.length && <li className="px-1 text-meta text-muted">y {total - items.length} más</li>}
+                </ul>
+              )}
+            </section>
+          )
+        })}
+      </div>
     </div>
+  )
+}
+
+function BoardCard({ item: i, problems }: { item: BoardItem; problems: boolean }) {
+  const when = i.publishedAt ?? i.scheduledAt
+  return (
+    <Link href={`/posts/${i.postId}`} className="flex gap-2.5 rounded-row border border-line bg-surface p-2.5 hover:border-line-strong">
+      <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-ctrl bg-line text-muted">
+        {i.thumbUrl ? <img src={i.thumbUrl} alt="" className="size-full object-cover" /> : <NetworkIcon network={i.network} className="size-5" />}
+      </div>
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex items-center gap-1.5">
+          <BrandDot color={i.brand.color} />
+          <span className="truncate text-meta font-medium text-fg">{i.brand.name}</span>
+          {when && <span className="ml-auto shrink-0 font-mono text-meta text-muted">{utcToBrandLocal(when, i.brand.timezone).slice(5).replace('T', ' ')}</span>}
+        </div>
+        <div className="flex items-center gap-1.5 text-meta text-muted">
+          <NetworkIcon network={i.network} className="size-3.5 shrink-0" />
+          <span className="truncate" title={NETWORK_LABEL[i.network]}>{i.accountName || NETWORK_LABEL[i.network]}</span>
+          <span className="ml-auto shrink-0"><Tag>{FORMAT_LABEL[i.format]}</Tag></span>
+        </div>
+        {i.caption && <p className="truncate text-meta text-fg-2">{i.caption}</p>}
+        {problems && <p className={i.lastError ? 'line-clamp-2 text-meta text-danger-text' : 'text-meta text-muted'}>{i.lastError ?? HELP[i.status]}</p>}
+      </div>
+    </Link>
   )
 }

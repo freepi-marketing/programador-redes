@@ -2,6 +2,7 @@ import 'server-only'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { columnOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
 import type { TargetStatus } from './status'
 
@@ -27,6 +28,23 @@ async function signedThumbs(paths: (string | null)[]) {
   const storage = mediaStorage()
   const unique = [...new Set(paths.filter((p): p is string => Boolean(p)))]
   return new Map(await Promise.all(unique.map(async (p) => [p, await storage.presignGet(p)] as const)))
+}
+
+/** Miniatura firmada del primer archivo (posición 0) de cada destino. */
+async function firstMediaThumbs(targetIds: string[]): Promise<Map<string, string>> {
+  if (!targetIds.length) return new Map()
+  const supabase = await createClient()
+  const { data: links } = await supabase.from('post_target_media').select('post_target_id, media_asset_id').eq('position', 0).in('post_target_id', targetIds)
+  if (!links?.length) return new Map()
+  const { data: assets } = await supabase.from('media_assets').select('id, thumbnail_path').in('id', [...new Set(links.map((l) => l.media_asset_id))])
+  const pathById = new Map((assets ?? []).map((a) => [a.id, a.thumbnail_path as string | null]))
+  const thumbs = await signedThumbs([...pathById.values()])
+  const result = new Map<string, string>()
+  for (const l of links) {
+    const url = thumbs.get(pathById.get(l.media_asset_id) ?? '')
+    if (url) result.set(l.post_target_id, url)
+  }
+  return result
 }
 
 export async function loadBrand(brandId: string): Promise<BrandLite | null> {
@@ -259,6 +277,82 @@ export async function loadPending(): Promise<PendingItem[]> {
       }
     })
     .sort((a, b) => order(a.status) - order(b.status) || (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''))
+}
+
+export interface BoardItem extends PendingItem {
+  thumbUrl: string | null
+  publishedAt: string | null
+}
+
+export interface BoardColumnData {
+  items: BoardItem[]
+  /** Total real, aunque se muestren solo BOARD_LIMIT. */
+  total: number
+}
+
+const BOARD_LIMIT = 50
+const BOARD_STATUS_ORDER: TargetStatus[] = [...PENDING, 'draft', 'scheduled', 'publishing', 'published']
+const TARGET_COLUMNS = 'id, post_id, social_account_id, format, status, last_error, published_at'
+
+/** Todos los destinos por columna del tablero; lo publicado solo de los últimos 7 días. */
+export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData>> {
+  const supabase = await createClient()
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+  const [{ data: open }, { data: published }] = await Promise.all([
+    supabase.from('post_targets').select(TARGET_COLUMNS).neq('status', 'published'),
+    supabase.from('post_targets').select(TARGET_COLUMNS).eq('status', 'published').gte('published_at', since),
+  ])
+  const targets = [...(open ?? []), ...(published ?? [])]
+  const board: Record<BoardColumnId, BoardColumnData> = {
+    draft: { items: [], total: 0 },
+    approval: { items: [], total: 0 },
+    scheduled: { items: [], total: 0 },
+    problems: { items: [], total: 0 },
+    published: { items: [], total: 0 },
+  }
+  if (!targets.length) return board
+  const [{ data: posts }, brands, { data: accounts }] = await Promise.all([
+    supabase.from('posts').select('id, brand_id, base_caption, scheduled_at').in('id', [...new Set(targets.map((t) => t.post_id))]),
+    loadBrands(),
+    supabase.from('social_accounts').select('id, network, display_name'),
+  ])
+  const postById = new Map((posts ?? []).map((p) => [p.id, p]))
+  const brandById = new Map(brands.map((b) => [b.id, b]))
+  const accountById = new Map((accounts ?? []).map((a) => [a.id, a]))
+  const order = (s: TargetStatus) => BOARD_STATUS_ORDER.indexOf(s)
+  const items = targets
+    .map((t) => {
+      const post = postById.get(t.post_id)!
+      const account = accountById.get(t.social_account_id)
+      return {
+        targetId: t.id,
+        postId: t.post_id,
+        brand: brandById.get(post.brand_id)!,
+        network: (account?.network ?? 'instagram') as Network,
+        accountName: account?.display_name ?? '',
+        format: t.format as Format,
+        status: t.status as TargetStatus,
+        scheduledAt: post.scheduled_at,
+        lastError: t.last_error,
+        caption: post.base_caption,
+        publishedAt: t.published_at,
+        thumbUrl: null as string | null,
+      }
+    })
+    .sort((a, b) =>
+      a.status === 'published' && b.status === 'published'
+        ? (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')
+        : order(a.status) - order(b.status) || (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''),
+    )
+  for (const item of items) {
+    const column = board[columnOf(item.status)]
+    column.total++
+    if (column.items.length < BOARD_LIMIT) column.items.push(item)
+  }
+  const shown = Object.values(board).flatMap((c) => c.items)
+  const thumbs = await firstMediaThumbs(shown.map((i) => i.targetId))
+  for (const item of shown) item.thumbUrl = thumbs.get(item.targetId) ?? null
+  return board
 }
 
 export async function countPending(): Promise<number> {
