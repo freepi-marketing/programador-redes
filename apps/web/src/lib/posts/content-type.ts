@@ -17,7 +17,7 @@ const MAP: Record<Network, Partial<Record<ContentType, Format>>> = {
   instagram: { imagen: 'post', carrusel: 'carousel', story: 'story', reel: 'reel' },
   // En Facebook un "post" con varias fotos es el carrusel.
   facebook: { imagen: 'post', carrusel: 'post', story: 'story', reel: 'reel', video: 'video' },
-  tiktok: {},
+  tiktok: { imagen: 'photo_carousel', carrusel: 'photo_carousel', reel: 'video', video: 'video' },
   youtube: {},
 }
 
@@ -47,7 +47,8 @@ export function typeFromFormats(formats: Format[], mediaCount: number): ContentT
     case 'story': return 'story'
     case 'reel': return 'reel'
     case 'video': return 'video'
-    case 'post': return mediaCount > 1 ? 'carrusel' : 'imagen'
+    case 'post':
+    case 'photo_carousel': return mediaCount > 1 ? 'carrusel' : 'imagen'
     default: return null
   }
 }

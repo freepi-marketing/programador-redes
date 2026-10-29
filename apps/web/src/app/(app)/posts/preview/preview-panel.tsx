@@ -51,6 +51,8 @@ export function PreviewPanel({ targets, media }: { targets: PreviewTarget[]; med
       )}
       {current.network === 'instagram' && <InstagramPreview key={current.accountId} {...props} />}
       {current.network === 'facebook' && <FacebookPreview {...props} />}
+      {/* TikTok aún no tiene vista propia: se aproxima con la vertical de Instagram. */}
+      {current.network === 'tiktok' && <InstagramPreview key={current.accountId} {...props} format={current.format === 'video' ? 'reel' : 'carousel'} />}
       <p className="text-center text-meta text-muted">Vista aproximada: la red puede ajustar el recorte.</p>
     </div>
   )

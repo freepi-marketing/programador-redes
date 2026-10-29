@@ -25,9 +25,19 @@ describe('tipo de contenido', () => {
     expect(typeFromFormats(['reel'], 1)).toBe('reel')
     expect(typeFromFormats([], 0)).toBeNull()
   })
-  it('por ahora solo se publica en Instagram y Facebook', () => {
+  it('por ahora se publica en Instagram, Facebook y TikTok', () => {
     expect(canPublish('instagram')).toBe(true)
     expect(canPublish('facebook')).toBe(true)
-    expect(canPublish('tiktok')).toBe(false)
+    expect(canPublish('youtube')).toBe(false)
+  })
+  it('TikTok: video y reel son video; imagen y carrusel son fotos', () => {
+    expect(formatFor('tiktok', 'video')).toBe('video')
+    expect(formatFor('tiktok', 'reel')).toBe('video')
+    expect(formatFor('tiktok', 'imagen')).toBe('photo_carousel')
+    expect(formatFor('tiktok', 'carrusel')).toBe('photo_carousel')
+    expect(formatFor('tiktok', 'story')).toBeNull()
+    expect(canPublish('tiktok')).toBe(true)
+    expect(typeFromFormats(['photo_carousel'], 1)).toBe('imagen')
+    expect(typeFromFormats(['photo_carousel'], 3)).toBe('carrusel')
   })
 })

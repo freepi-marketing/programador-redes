@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CircleAlert, Images, Save, Send, TriangleAlert, Upload } from 'lucide-react'
-import type { Format, Issue, Network } from '@programador/publishers/rules'
-import { Button, Input, Notice, Select, Textarea } from '@/components/ui'
+import { DEFAULT_TIKTOK_OPTIONS, type Format, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
+import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
@@ -27,11 +27,19 @@ export interface EditorInitial {
   campaignId: string | null
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string }[]
+  tiktok?: TikTokOptions
 }
 
 const CAPTION_LIMIT: Record<Network, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000 }
-const SOON: Network[] = ['tiktok', 'youtube']
+const SOON: Network[] = ['youtube']
 const POLL_MS = 3000
+
+const TIKTOK_PRIVACY_LABEL: Record<TikTokPrivacy, string> = {
+  PUBLIC_TO_EVERYONE: 'Todos',
+  MUTUAL_FOLLOW_FRIENDS: 'Amigos',
+  FOLLOWER_OF_CREATOR: 'Seguidores',
+  SELF_ONLY: 'Solo yo',
+}
 
 /** 'YYYY-MM-DDTHH:mm' → 'DD/MM HH:mm' */
 const shortLocal = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`
@@ -61,6 +69,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [type, setType] = useState<ContentType | null>(() => typeFromFormats(initial.targets.map((t) => t.format), initial.mediaIds.length))
   const [tab, setTab] = useState('general')
   const [campaignId, setCampaignId] = useState(initial.campaignId ?? '')
+  const [tiktok, setTiktok] = useState<TikTokOptions>(initial.tiktok ?? DEFAULT_TIKTOK_OPTIONS)
   const [showLibrary, setShowLibrary] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [serverIssues, setServerIssues] = useState<Record<string, Issue[]>>({})
@@ -89,6 +98,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   for (const { account, format } of resolved) {
     if (!format) issues[account.id] = [{ severity: 'error', code: 'type_unsupported', message: `${NETWORK_LABEL[account.network]} no publica "${CONTENT_TYPE_LABEL[effectiveType]}".` }]
   }
+  const tiktokFormat = enabledTargets.find((t) => t.network === 'tiktok')?.format
   const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
 
   // Mientras el worker procesa los archivos nuevos, se consulta su estado.
@@ -159,6 +169,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       campaignId: campaignId || null,
       mediaIds,
       targets: enabledTargets.map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
+      tiktok,
     }
     startTransition(async () => {
       const result = await savePost(input, intent)
@@ -182,7 +193,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         <div className="space-y-5 p-4 lg:overflow-y-auto">
           <section className="space-y-2">
             <h3 className="eyebrow">Cuentas</h3>
-            {publishable.length === 0 && <Notice tone="active">Esta marca no tiene cuentas de Instagram o Facebook conectadas.</Notice>}
+            {publishable.length === 0 && <Notice tone="active">Esta marca no tiene cuentas de Instagram, Facebook o TikTok conectadas.</Notice>}
             <AccountPicker accounts={publishable} enabled={enabled} comingSoon={comingSoon} onToggle={toggleAccount} />
           </section>
 
@@ -277,6 +288,28 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
               {type === null && <span className="text-meta text-muted">Sugerido según tus archivos</span>}
             </div>
           </section>
+
+          {tiktokFormat && (
+            <section className="space-y-3 rounded-row border border-line bg-bg p-3" aria-label="Opciones de TikTok">
+              <h3 className="eyebrow flex items-center gap-1.5"><NetworkIcon network="tiktok" className="size-3.5" />Opciones de TikTok</h3>
+              <Field label="Quién lo ve" hint="Las cuentas de empresa de TikTok solo publican videos públicos.">
+                <Select value={tiktok.privacy} onChange={(e) => setTiktok((prev) => ({ ...prev, privacy: e.target.value as TikTokPrivacy }))}>
+                  {(Object.keys(TIKTOK_PRIVACY_LABEL) as TikTokPrivacy[]).map((p) => <option key={p} value={p}>{TIKTOK_PRIVACY_LABEL[p]}</option>)}
+                </Select>
+              </Field>
+              <div className="flex flex-wrap gap-x-5 gap-y-2">
+                {([
+                  ['allowComment', 'Permitir comentarios'],
+                  ...(tiktokFormat === 'video' ? [['allowDuet', 'Permitir dúo'], ['allowStitch', 'Permitir stitch']] as const : []),
+                ] as const).map(([key, label]) => (
+                  <label key={key} className="inline-flex items-center gap-2 text-body text-fg">
+                    <input type="checkbox" className="size-4 accent-pink" checked={tiktok[key]} onChange={(e) => setTiktok((prev) => ({ ...prev, [key]: e.target.checked }))} />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
 
           {(campaigns?.length ?? 0) > 0 && (
             <section className="space-y-2">

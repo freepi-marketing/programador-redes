@@ -1,7 +1,7 @@
 import 'server-only'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
-import type { Format, Network } from '@programador/publishers/rules'
+import { readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import type { EditorMediaMeta } from './validate'
 import type { TargetStatus } from './status'
 
@@ -14,6 +14,7 @@ export interface TargetRow {
   social_account_id: string
   format: Format
   caption_override: string | null
+  options: Record<string, unknown>
   status: TargetStatus
   committed_at: string | null
   last_error: string | null
@@ -136,7 +137,7 @@ export async function loadPost(postId: string): Promise<PostBundle | null> {
     loadBrand(post.brand_id),
     supabase
       .from('post_targets')
-      .select('id, post_id, social_account_id, format, caption_override, status, committed_at, last_error, permalink, published_at')
+      .select('id, post_id, social_account_id, format, caption_override, options, status, committed_at, last_error, permalink, published_at')
       .eq('post_id', postId),
     loadAccounts(post.brand_id),
   ])
@@ -152,6 +153,13 @@ export async function loadPost(postId: string): Promise<PostBundle | null> {
     accounts,
     mediaIds: (links ?? []).map((l) => l.media_asset_id),
   }
+}
+
+/** Opciones guardadas del destino de TikTok, si la publicación tiene uno. */
+export function tiktokOptionsOf(bundle: PostBundle): TikTokOptions | undefined {
+  const networkOf = new Map(bundle.accounts.map((a) => [a.id, a.network]))
+  const target = bundle.targets.find((t) => networkOf.get(t.social_account_id) === 'tiktok')
+  return target ? readTikTokOptions(target.options ?? {}) : undefined
 }
 
 export interface CalendarItem {

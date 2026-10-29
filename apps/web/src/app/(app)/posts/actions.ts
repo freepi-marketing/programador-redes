@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import type { Format, Issue, Network } from '@programador/publishers/rules'
+import { readTikTokOptions, type Format, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride, validatePost } from '@/lib/posts/validate'
 import { loadAccounts, loadBrand, loadLibrary, loadPost } from '@/lib/posts/queries'
@@ -17,6 +17,8 @@ export interface SaveInput {
   campaignId: string | null
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string }[]
+  /** Opciones de los destinos de TikTok. */
+  tiktok?: TikTokOptions
 }
 
 export type ActionResult =
@@ -37,13 +39,16 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
   const brand = await loadBrand(input.brandId)
   if (!brand) return { ok: false, error: 'Marca no encontrada.' }
   const scheduledAt = input.scheduledLocal ? brandLocalToUtc(input.scheduledLocal, brand.timezone) : null
+  const accounts = await loadAccounts(brand.id)
+  const networkOf = new Map(accounts.map((a) => [a.id, a.network as Network]))
+  // Lo que llega del navegador se normaliza: un valor desconocido vuelve al de fábrica.
+  const tiktok = { ...readTikTokOptions({ tiktok: rawInput.tiktok }) }
 
   if (intent === 'schedule') {
     if (!scheduledAt) return { ok: false, error: 'Elige fecha y hora.' }
     if (new Date(scheduledAt).getTime() <= Date.now()) return { ok: false, error: 'La fecha y hora ya pasaron.' }
     if (input.targets.length === 0) return { ok: false, error: 'Elige al menos una cuenta.' }
-    const [accounts, library] = await Promise.all([loadAccounts(brand.id), loadLibrary(brand.id, input.mediaIds)])
-    const networkOf = new Map(accounts.map((a) => [a.id, a.network as Network]))
+    const library = await loadLibrary(brand.id, input.mediaIds)
     const media = input.mediaIds.map((id) => library.find((m) => m.id === id))
     if (media.some((m) => m === undefined)) return { ok: false, error: 'Algún archivo ya no existe en la biblioteca de la marca.' }
     const issues = validatePost({
@@ -74,7 +79,7 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
       social_account_id: t.accountId,
       format: t.format,
       caption_override: t.captionOverride,
-      options: {},
+      options: networkOf.get(t.accountId) === 'tiktok' ? { tiktok } : {},
       media_ids: input.mediaIds,
     })),
     p_scheduled_at: scheduledAt ?? undefined,
