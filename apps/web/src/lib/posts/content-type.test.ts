@@ -25,6 +25,12 @@ describe('tipo de contenido', () => {
     expect(typeFromFormats(['reel'], 1)).toBe('reel')
     expect(typeFromFormats([], 0)).toBeNull()
   })
+  it('un video de TikTok no oculta el formato de las otras redes', () => {
+    expect(typeFromFormats(['video', 'reel'], 1)).toBe('reel')
+    expect(typeFromFormats(['reel', 'video'], 1)).toBe('reel')
+    expect(typeFromFormats(['video'], 1)).toBe('video')
+    expect(typeFromFormats(['photo_carousel', 'carousel'], 3)).toBe('carrusel')
+  })
   it('por ahora se publica en Instagram, Facebook y TikTok', () => {
     expect(canPublish('instagram')).toBe(true)
     expect(canPublish('facebook')).toBe(true)

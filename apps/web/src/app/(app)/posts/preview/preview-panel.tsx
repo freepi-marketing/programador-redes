@@ -49,10 +49,16 @@ export function PreviewPanel({ targets, media }: { targets: PreviewTarget[]; med
           ))}
         </div>
       )}
+      {targets.length === 1 && current.network === 'tiktok' && (
+        <p className="flex items-center justify-center gap-1.5 text-control text-fg-2">
+          <NetworkIcon network="tiktok" className="size-3.5" />
+          <span className="max-w-40 truncate">{current.name}</span>
+        </p>
+      )}
       {current.network === 'instagram' && <InstagramPreview key={current.accountId} {...props} />}
       {current.network === 'facebook' && <FacebookPreview {...props} />}
-      {/* TikTok aún no tiene vista propia: se aproxima con la vertical de Instagram. */}
-      {current.network === 'tiktok' && <InstagramPreview key={current.accountId} {...props} format={current.format === 'video' ? 'reel' : 'carousel'} />}
+      {/* TikTok aún no tiene vista propia: video y fotos se aproximan con el marco vertical del Reel de Instagram. */}
+      {current.network === 'tiktok' && <InstagramPreview key={current.accountId} {...props} format="reel" />}
       <p className="text-center text-meta text-muted">Vista aproximada: la red puede ajustar el recorte.</p>
     </div>
   )

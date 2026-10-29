@@ -40,9 +40,10 @@ export function suggestType(media: { kind: 'image' | 'video' }[]): ContentType {
   return 'imagen'
 }
 
-/** Tipo de una publicación guardada, a partir del formato de su primer destino. */
+/** Tipo de una publicación guardada, a partir de los formatos de sus destinos. */
 export function typeFromFormats(formats: Format[], mediaCount: number): ContentType | null {
-  switch (formats[0]) {
+  // TikTok usa 'video' tanto para Reel como para Video: manda cualquier otro formato que lo aclare.
+  switch (formats.find((f) => f !== 'video') ?? formats[0]) {
     case 'carousel': return 'carrusel'
     case 'story': return 'story'
     case 'reel': return 'reel'

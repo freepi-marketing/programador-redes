@@ -138,7 +138,8 @@ export async function loadPost(postId: string): Promise<PostBundle | null> {
     supabase
       .from('post_targets')
       .select('id, post_id, social_account_id, format, caption_override, options, status, committed_at, last_error, permalink, published_at')
-      .eq('post_id', postId),
+      .eq('post_id', postId)
+      .order('id'),
     loadAccounts(post.brand_id),
   ])
   const targetRows = (targets.data ?? []) as TargetRow[]
