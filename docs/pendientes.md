@@ -8,6 +8,7 @@ Ideas y detalles que van saliendo al usarlo. No están en ningún plan todavía.
 - **Varias imágenes: una sola publicación o cada una por separado** (2026-10-28). Al elegir 2 o más archivos, preguntar "¿Cómo publicarlas?":
   - "En una sola publicación (carrusel)".
   - "Cada una por separado": una publicación por imagen, con el mismo texto o uno propio, y horas repartidas (por ejemplo, cada 2 h) que se pueden cambiar.
+- TikTok: pedir la app oficial de TikTok para dejar de depender de Zernio.
 
 ## Detalles menores de las revisiones
 
