@@ -4,8 +4,8 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
-import { Badge, BrandDot, DateChip, Notice } from '@/components/ui'
-import { NETWORK_LABEL } from '@/lib/posts/formats'
+import { Badge, DateChip, Notice } from '@/components/ui'
+import { NetworkIcon } from '@/components/ui/network-icon'
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/posts/status'
 import type { CalendarItem } from '@/lib/posts/queries'
 import type { PlanningCalendar } from '@/lib/planning/queries'
@@ -111,18 +111,19 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
                         draggable={movable}
                         onDragStart={() => setDragging(item.postId)}
                         onDragEnd={() => setDragging(null)}
-                        className={cn('block rounded-ctrl border border-line bg-bg px-1.5 py-1 hover:border-line-strong', movable && 'cursor-grab active:cursor-grabbing')}
+                        className={cn('relative block overflow-hidden rounded-ctrl border border-line bg-surface-2 px-1.5 pb-1 pt-1.5 hover:border-line-strong', movable && 'cursor-grab active:cursor-grabbing')}
                         title={item.caption}
                       >
+                        <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.brand.color }} />
                         <div className="flex items-center gap-1.5">
-                          <BrandDot color={item.brand.color} />
+                          {item.thumbUrl && <img src={item.thumbUrl} alt="" draggable={false} className="size-6 shrink-0 rounded-badge object-cover" />}
                           <span className="font-mono text-meta text-fg">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
                           <span className="truncate text-meta text-fg-2">{item.caption || item.brand.name}</span>
                         </div>
                         <div className="mt-1 flex flex-wrap gap-0.5">
                           {item.targets.map((t, i) => (
                             <Badge key={i} size="xs" tone={STATUS_TONE[t.status]} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
-                              {NETWORK_LABEL[t.network].slice(0, 2)}
+                              <NetworkIcon network={t.network} className="size-3.5" />
                             </Badge>
                           ))}
                         </div>

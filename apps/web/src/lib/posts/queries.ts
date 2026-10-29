@@ -186,6 +186,7 @@ export interface CalendarItem {
   brand: BrandLite
   scheduledAt: string
   caption: string
+  thumbUrl: string | null
   targets: { network: Network; format: Format; status: TargetStatus; accountName: string }[]
 }
 
@@ -203,17 +204,22 @@ export async function loadCalendar(fromIso: string, toIso: string, brandId?: str
   if (!posts?.length) return []
   const postIds = posts.map((p) => p.id)
   const [{ data: targets }, brands, { data: accounts }] = await Promise.all([
-    supabase.from('post_targets').select('post_id, social_account_id, format, status').in('post_id', postIds),
+    supabase.from('post_targets').select('id, post_id, social_account_id, format, status').in('post_id', postIds).order('id'),
     loadBrands(),
     supabase.from('social_accounts').select('id, network, display_name'),
   ])
   const brandById = new Map(brands.map((b) => [b.id, b]))
   const accountById = new Map((accounts ?? []).map((a) => [a.id, a]))
+  // Igual que el editor: el primer destino (por id) manda en los archivos.
+  const firstTargetOf = new Map<string, string>()
+  for (const t of targets ?? []) if (!firstTargetOf.has(t.post_id)) firstTargetOf.set(t.post_id, t.id)
+  const thumbs = await firstMediaThumbs([...firstTargetOf.values()])
   return posts.map((p) => ({
     postId: p.id,
     brand: brandById.get(p.brand_id)!,
     scheduledAt: p.scheduled_at!,
     caption: p.base_caption,
+    thumbUrl: thumbs.get(firstTargetOf.get(p.id) ?? '') ?? null,
     targets: (targets ?? [])
       .filter((t) => t.post_id === p.id)
       .map((t) => {
