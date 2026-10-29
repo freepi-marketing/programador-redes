@@ -92,7 +92,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
 
   // Mientras el worker procesa los archivos nuevos, se consulta su estado.
-  const waiting = selectedMedia.filter((m) => !m.ready && !m.failed).map((m) => m.id).join(',')
+  const waiting = selectedMedia.filter((m) => !m.ready && !m.failed && !m.purged).map((m) => m.id).join(',')
   useEffect(() => {
     if (!waiting) return
     const timer = setInterval(async () => {

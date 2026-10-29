@@ -4,6 +4,7 @@ import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
+import { purgePublishedMedia } from './jobs/purge-media'
 import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
 import { every, runForever } from './loop'
 import { publishDueTargets } from './publish/job'
@@ -38,6 +39,7 @@ await runForever(
     { name: 'purge-oauth-sessions', run: every(60 * 60_000, () => purgeExpiredOauthSessions(db)) },
     { name: 'refresh-instagram-tokens', run: every(6 * 60 * 60_000, () => refreshInstagramTokens({ db })) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },
+    { name: 'purge-media', run: every(24 * 60 * 60_000, () => purgePublishedMedia(db, storage, 30)) },
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,

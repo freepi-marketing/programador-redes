@@ -14,7 +14,7 @@ export default async function MediaPage({ params }: { params: Promise<{ id: stri
 
   const { data: assets } = await supabase
     .from('media_assets')
-    .select('id, kind, width, height, duration_sec, size_bytes, thumbnail_path, probed_at, probe_error, storage_path')
+    .select('id, kind, width, height, duration_sec, size_bytes, thumbnail_path, probed_at, probe_error, storage_path, purged_at')
     .eq('brand_id', id)
     .not('uploaded_at', 'is', null)
     .order('created_at', { ascending: false })
@@ -45,6 +45,7 @@ export default async function MediaPage({ params }: { params: Promise<{ id: stri
                 ) : (
                   <Badge tone={a.probe_error ? 'danger' : 'neutral'}>{a.probe_error ? 'No se pudo leer' : 'Procesando…'}</Badge>
                 )}
+                {a.purged_at && <span className="absolute inset-x-0 bottom-0 bg-scrim px-1 py-0.5 text-center text-badge text-white">Archivado · ya publicado</span>}
                 <span className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-badge bg-scrim text-white">
                   {a.kind === 'video' ? <Film className="size-3.5" aria-label="Video" /> : <ImageIcon className="size-3.5" aria-label="Imagen" />}
                 </span>

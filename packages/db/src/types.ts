@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"media_assets": {
                   Row: {
-                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"publish_mime": string | null,"publish_path": string | null,"publish_size_bytes": number | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"upload_id": string | null,"uploaded_at": string | null,"video_codec": string | null,"width": number | null
+                    "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"publish_mime": string | null,"publish_path": string | null,"publish_size_bytes": number | null,"purged_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"upload_id": string | null,"uploaded_at": string | null,"video_codec": string | null,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"publish_mime"?: string | null,"publish_path"?: string | null,"publish_size_bytes"?: number | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"upload_id"?: string | null,"uploaded_at"?: string | null,"video_codec"?: string | null,"width"?: number | null
+                    "brand_id": string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"publish_mime"?: string | null,"publish_path"?: string | null,"publish_size_bytes"?: number | null,"purged_at"?: string | null,"size_bytes": number,"storage_path": string,"thumbnail_path"?: string | null,"upload_id"?: string | null,"uploaded_at"?: string | null,"video_codec"?: string | null,"width"?: number | null
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"publish_mime"?: string | null,"publish_path"?: string | null,"publish_size_bytes"?: number | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"upload_id"?: string | null,"uploaded_at"?: string | null,"video_codec"?: string | null,"width"?: number | null
+                    "brand_id"?: string,"created_at"?: string,"duration_sec"?: number | null,"height"?: number | null,"id"?: string,"kind"?: Database["public"]['Enums']["media_kind"],"mime"?: string,"next_probe_at"?: string,"probe_attempts"?: number,"probe_error"?: string | null,"probed_at"?: string | null,"publish_mime"?: string | null,"publish_path"?: string | null,"publish_size_bytes"?: number | null,"purged_at"?: string | null,"size_bytes"?: number,"storage_path"?: string,"thumbnail_path"?: string | null,"upload_id"?: string | null,"uploaded_at"?: string | null,"video_codec"?: string | null,"width"?: number | null
                   }
                   Relationships: [
                     {
@@ -463,11 +463,21 @@ isOneToOne: true
               "display_name": string,"email": string,"joined": boolean
             }[]
                            },
+"media_storage_usage":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "brand_id": string,"bytes": number,"files": number
+            }[]
+                           },
 "pause_account":
 { Args: { "p_account_id": string,"p_lease_token": string,"p_message": string,"p_target_id": string }; Returns: boolean
                            },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"purgeable_media":
+{ Args: { "p_days": number,"p_limit"?: number }; Returns: {
+              "id": string,"publish_path": string,"storage_path": string
+            }[]
                            },
 "remove_team_member":
 { Args: { "p_email": string }; Returns: undefined

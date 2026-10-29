@@ -3,13 +3,15 @@ import { Plus } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, EmptyState, PageHeader } from '@/components/ui'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
+import { StorageUsage } from './storage-usage'
 
 export default async function BrandsPage() {
   const supabase = await createClient()
-  const { data: brands } = await supabase
-    .from('brands')
-    .select('id, name, color, timezone, logo_path, social_accounts(count)')
-    .order('name')
+  const [{ data: brands }, { data: usage }] = await Promise.all([
+    supabase.from('brands').select('id, name, color, timezone, logo_path, social_accounts(count)').order('name'),
+    supabase.rpc('media_storage_usage'),
+  ])
+  const usageByBrand = new Map((usage ?? []).map((u) => [u.brand_id, u]))
   const storage = mediaStorage()
   const logos = new Map<string, string>()
   for (const b of brands ?? []) {
@@ -23,6 +25,11 @@ export default async function BrandsPage() {
         subtitle={`${brands?.length ?? 0} marcas`}
         actions={<ButtonLink href="/brands/new" variant="primary"><Plus aria-hidden />Nueva marca</ButtonLink>}
       />
+      {Boolean(brands?.length) && (
+        <StorageUsage
+          rows={brands!.map((b) => ({ name: b.name, color: b.color, bytes: Number(usageByBrand.get(b.id)?.bytes ?? 0), files: Number(usageByBrand.get(b.id)?.files ?? 0) }))}
+        />
+      )}
       {!brands?.length ? (
         <EmptyState title="Crea tu primera marca" body="Cada marca agrupa sus cuentas, archivos y publicaciones." action={<ButtonLink href="/brands/new" variant="primary">Nueva marca</ButtonLink>} />
       ) : (

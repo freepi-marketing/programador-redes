@@ -44,7 +44,8 @@ export function MediaStrip({ media, previewUrl, uploads, onRemove, onMove, onReo
               ) : url ? (
                 <img src={url} alt="" className="absolute inset-0 size-full object-cover" />
               ) : null}
-              {!m.ready && !m.failed && <span className="absolute inset-x-0 bottom-0 bg-scrim px-1 py-0.5 text-center text-badge text-white">Procesando…</span>}
+              {m.purged && <span className="absolute inset-x-0 bottom-0 bg-scrim px-1 py-0.5 text-center text-badge text-white">Archivado · súbelo de nuevo</span>}
+              {!m.ready && !m.failed && !m.purged && <span className="absolute inset-x-0 bottom-0 bg-scrim px-1 py-0.5 text-center text-badge text-white">Procesando…</span>}
               {m.kind === 'video' && <Film className="absolute left-1 top-1 size-4 text-white drop-shadow" aria-label="Video" />}
               <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-scrim font-mono text-badge text-white">{i + 1}</span>
             </div>

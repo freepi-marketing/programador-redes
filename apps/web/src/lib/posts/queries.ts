@@ -50,7 +50,7 @@ export async function loadAccounts(brandId: string): Promise<AccountLite[]> {
   return (data ?? []) as AccountLite[]
 }
 
-const MEDIA_COLUMNS = 'id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path'
+const MEDIA_COLUMNS = 'id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path, purged_at'
 
 interface MediaRow {
   id: string
@@ -65,6 +65,7 @@ interface MediaRow {
   probe_error: string | null
   thumbnail_path: string | null
   storage_path: string
+  purged_at: string | null
 }
 
 async function toLibraryItems(rows: MediaRow[]): Promise<LibraryItem[]> {
@@ -73,7 +74,8 @@ async function toLibraryItems(rows: MediaRow[]): Promise<LibraryItem[]> {
     id: r.id,
     name: r.storage_path.split('/').pop() ?? r.id,
     thumbUrl: r.thumbnail_path ? thumbs.get(r.thumbnail_path) ?? null : null,
-    ready: Boolean(r.probed_at && r.publish_mime && !r.probe_error),
+    ready: Boolean(r.probed_at && r.publish_mime && !r.probe_error && !r.purged_at),
+    purged: Boolean(r.purged_at),
     failed: Boolean(r.probe_error),
     kind: r.kind,
     mime: r.publish_mime ?? '',
@@ -98,6 +100,7 @@ export async function loadLibrary(brandId: string, includeIds: string[] = []): P
       .eq('brand_id', brandId)
       .not('uploaded_at', 'is', null)
       .is('probe_error', null)
+      .is('purged_at', null)
       .order('created_at', { ascending: false })
       .limit(200),
     includeIds.length
