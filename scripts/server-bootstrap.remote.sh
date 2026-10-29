@@ -17,7 +17,8 @@ install -d -m 700 -o deploy -g deploy /opt/programador/env
 
 sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
 sed -i 's/^#\?PermitRootLogin .*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config
-systemctl reload ssh
+# En Ubuntu 24.04 ssh arranca por socket: la nueva configuración aplica en la siguiente conexión.
+systemctl try-reload-or-restart ssh.service || true
 
 ufw allow 22/tcp
 ufw allow 80/tcp
