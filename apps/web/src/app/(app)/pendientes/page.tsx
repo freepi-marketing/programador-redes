@@ -35,7 +35,7 @@ export default async function PendingPage() {
         {BOARD_COLUMNS.map((col) => {
           const { items, total } = board[col.id]
           return (
-            <section key={col.id} className="w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0">
+            <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0">
               <h2 className="flex items-center gap-2 px-1">
                 <span aria-hidden className={cn('size-2 shrink-0 rounded-full', TONE_DOT[col.tone])} />
                 <span className="text-group text-fg">{col.label}</span>

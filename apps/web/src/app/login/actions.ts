@@ -41,5 +41,5 @@ export async function signInWithPassword(_prev: LoginState, formData: FormData):
   const { error } = await supabase.auth.signInWithPassword({ email, password })
   // Mismo mensaje para correo inexistente o contraseña mala. Quien no está en el equipo entra y el layout lo saca.
   if (error) return { status: 'error', message: 'Correo o contraseña incorrectos. Si es tu primera vez, crea tu contraseña con el link.', email }
-  redirect('/brands')
+  redirect('/hoy')
 }

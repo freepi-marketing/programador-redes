@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Building2, CalendarDays, ChevronsLeft, ChevronsRight, Inbox, LogOut, UsersRound } from 'lucide-react'
+import { Building2, CalendarDays, ChevronsLeft, ChevronsRight, Inbox, LogOut, Sun, UsersRound } from 'lucide-react'
 import { BrandDot, Wordmark } from '@/components/ui'
 import type { Theme } from '@/lib/theme'
 import { cn } from '@/lib/ui/cn'
@@ -22,6 +22,7 @@ export interface NavBrand {
 }
 
 export const NAV = [
+  { href: '/hoy', label: 'Hoy', icon: Sun },
   { href: '/calendar', label: 'Calendario', icon: CalendarDays },
   { href: '/pendientes', label: 'Pendientes', icon: Inbox },
   { href: '/brands', label: 'Marcas', icon: Building2 },
@@ -60,7 +61,7 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed, calen
       )}
     >
       <div className={cn('mb-1 flex items-center px-1 pt-1', collapsed ? 'justify-center' : 'justify-between')}>
-        <Link href="/calendar" aria-label="Planner · Calendario"><Wordmark compact={collapsed} /></Link>
+        <Link href="/hoy" aria-label="Planner · Hoy"><Wordmark compact={collapsed} /></Link>
       </div>
 
       <SidebarToday compact={collapsed} />

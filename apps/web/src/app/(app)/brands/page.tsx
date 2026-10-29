@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Plus } from 'lucide-react'
+import { Plus, UsersRound } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, EmptyState, PageHeader } from '@/components/ui'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
@@ -23,7 +23,13 @@ export default async function BrandsPage() {
       <PageHeader
         title="Marcas"
         subtitle={`${brands?.length ?? 0} marcas`}
-        actions={<ButtonLink href="/brands/new" variant="primary"><Plus aria-hidden />Nueva marca</ButtonLink>}
+        actions={
+          <>
+            {/* En celular Equipo no está en la barra inferior. */}
+            <ButtonLink href="/equipo" className="md:hidden"><UsersRound aria-hidden />Equipo</ButtonLink>
+            <ButtonLink href="/brands/new" variant="primary"><Plus aria-hidden />Nueva marca</ButtonLink>
+          </>
+        }
       />
       {Boolean(brands?.length) && (
         <StorageUsage

@@ -9,9 +9,9 @@ describe('contraseñas', () => {
   })
   it('después del link solo se va a rutas del propio panel', () => {
     expect(safeNextPath('/cuenta/contrasena')).toBe('/cuenta/contrasena')
-    expect(safeNextPath(null)).toBe('/brands')
-    expect(safeNextPath('https://evil.com')).toBe('/brands')
-    expect(safeNextPath('//evil.com')).toBe('/brands')
-    expect(safeNextPath('/\\evil.com')).toBe('/brands')
+    expect(safeNextPath(null)).toBe('/hoy')
+    expect(safeNextPath('https://evil.com')).toBe('/hoy')
+    expect(safeNextPath('//evil.com')).toBe('/hoy')
+    expect(safeNextPath('/\\evil.com')).toBe('/hoy')
   })
 })

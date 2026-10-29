@@ -10,12 +10,15 @@ import { signOut } from './actions'
 import { NAV } from './sidebar'
 import { ThemeToggle } from './theme-toggle'
 
+// En celular no caben cinco pestañas más tema y salir: Equipo se abre desde Marcas.
+const MOBILE_NAV = NAV.filter((n) => n.href !== '/equipo')
+
 /** Barra inferior en celular (el sidebar se oculta bajo 768px). */
 export function MobileTabBar({ pending, theme }: { pending: number; theme: Theme }) {
   const pathname = usePathname()
   return (
     <nav className="fixed inset-x-2 bottom-2 z-20 flex h-[60px] items-center justify-around rounded-float border border-line bg-glass shadow-pop backdrop-blur-md md:hidden">
-      {NAV.map(({ href, label, icon: Icon }) => {
+      {MOBILE_NAV.map(({ href, label, icon: Icon }) => {
         const active = isNavActive(pathname, href)
         return (
           <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn('relative flex flex-col items-center gap-0.5 px-3 text-meta', active ? 'text-primary-text' : 'text-fg-2')}>
