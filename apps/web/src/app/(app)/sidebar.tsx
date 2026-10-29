@@ -10,6 +10,9 @@ import { cn } from '@/lib/ui/cn'
 import { brandHref, isNavActive } from '@/lib/ui/nav'
 import { setSidebarCollapsed } from '../theme-actions'
 import { signOut } from './actions'
+import { MiniCalendar } from './mini-calendar'
+import { SidebarToday } from './sidebar-today'
+import { StorageMeter } from './storage-meter'
 import { ThemeToggle } from './theme-toggle'
 
 export interface NavBrand {
@@ -29,12 +32,14 @@ const ITEM = 'relative flex h-[35px] items-center gap-2.5 rounded-ctrl border bo
 const ACTIVE = 'bg-nav-active text-nav-active-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-pink'
 const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
 
-export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
+export function Sidebar({ email, pending, brands, theme, initialCollapsed, calendar, storageBytes }: {
   email: string
   pending: number
   brands: NavBrand[]
   theme: Theme
   initialCollapsed: boolean
+  calendar: { year: number; month: number; days: string[] }
+  storageBytes: number
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -54,9 +59,14 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
         collapsed ? 'w-16 items-center' : 'w-64',
       )}
     >
-      <div className={cn('mb-3 flex items-center px-1 pt-1', collapsed ? 'justify-center' : 'justify-between')}>
+      <div className={cn('mb-1 flex items-center px-1 pt-1', collapsed ? 'justify-center' : 'justify-between')}>
         <Link href="/calendar" aria-label="Planner · Calendario"><Wordmark compact={collapsed} /></Link>
       </div>
+
+      <SidebarToday compact={collapsed} />
+      {!collapsed && (
+        <MiniCalendar initialMonth={{ year: calendar.year, month: calendar.month }} initialDays={calendar.days} brandId={currentBrand ?? null} />
+      )}
 
       {!collapsed && <p className="eyebrow px-3 pb-1">Publicar</p>}
       {NAV.map(({ href, label, icon: Icon }) => {
@@ -94,6 +104,7 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
       </div>
 
       <div className={cn('space-y-1 border-t border-line pt-2', collapsed && 'flex flex-col items-center')}>
+        <StorageMeter bytes={storageBytes} compact={collapsed} />
         <ThemeToggle initial={theme} compact={collapsed} className={cn('h-[35px]', collapsed ? 'w-10 justify-center' : 'w-full px-3')} />
         <form action={signOut} className={cn('flex items-center gap-2', collapsed ? 'justify-center' : 'px-3')}>
           {!collapsed && (
