@@ -29,17 +29,8 @@ export async function connectTikTok(brandId: string, formData: FormData) {
   }
 
   const service = createService()
-  // Una cuenta de TikTok vive en una sola marca: se saltan las que ya están en otra.
-  const { data: linked, error: linkedError } = await service
-    .from('social_accounts')
-    .select('external_id')
-    .eq('network', 'tiktok')
-    .neq('brand_id', brandId)
-  if (linkedError) throw linkedError
-  const elsewhere = new Set((linked ?? []).map((a) => a.external_id))
-
   // Solo se ligan cuentas que Zernio confirma; no se confía en lo que manda el formulario.
-  const accounts = zernio.filter((a) => selected.has(a._id) && !elsewhere.has(a._id))
+  const accounts = zernio.filter((a) => selected.has(a._id))
   for (const a of accounts) {
     const accountId = await upsertSocialAccount(service, {
       brandId, network: 'tiktok', externalId: a._id, displayName: `@${a.username}`,

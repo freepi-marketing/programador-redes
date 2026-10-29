@@ -42,7 +42,11 @@ export default async function ConnectTikTokPage({
     .from('social_accounts')
     .select('external_id, brand_id, brands(name)')
     .eq('network', 'tiktok')
-  const linkedTo = new Map((linked ?? []).map((a) => [a.external_id, { brandId: a.brand_id, name: a.brands?.name ?? 'otra marca' }]))
+  // Una misma cuenta de TikTok puede estar en varias marcas (por ejemplo Freepi y Freeleads).
+  const brandsOf = new Map<string, { brandId: string; name: string }[]>()
+  for (const a of linked ?? []) {
+    brandsOf.set(a.external_id, [...(brandsOf.get(a.external_id) ?? []), { brandId: a.brand_id, name: a.brands?.name ?? 'otra marca' }])
+  }
 
   if (accounts.length === 0) {
     return (
@@ -63,25 +67,24 @@ export default async function ConnectTikTokPage({
       {error === 'vacio' && <Notice>Selecciona al menos una cuenta.</Notice>}
       <Card className="divide-y divide-line">
         {accounts.map((a) => {
-          const link = linkedTo.get(a._id)
-          const here = link?.brandId === id
-          const elsewhere = link && !here
+          const links = brandsOf.get(a._id) ?? []
+          const here = links.some((l) => l.brandId === id)
+          const others = links.filter((l) => l.brandId !== id).map((l) => l.name)
           return (
-            <label key={a._id} className={`flex items-center gap-3 p-3 ${elsewhere ? 'cursor-default' : 'cursor-pointer'}`}>
+            <label key={a._id} className="flex cursor-pointer items-center gap-3 p-3">
               <input
                 type="checkbox"
                 name="selected"
                 value={a._id}
                 defaultChecked={here}
-                // Las de esta marca se pueden volver a mandar: así se reconectan y toman la llave actual.
-                disabled={Boolean(elsewhere)}
                 className="size-4 accent-pink"
               />
               {a.profilePicture && <img src={a.profilePicture} alt="" className="size-8 rounded-full" />}
               <span className="text-group text-fg">@{a.username}</span>
               {a.displayName && <span className="text-meta text-muted">{a.displayName}</span>}
-              {here && <span className="ml-auto text-meta text-muted">Ya conectada · se actualiza al guardar</span>}
-              {elsewhere && <span className="ml-auto text-meta text-muted">Ligada a {link.name}</span>}
+              <span className="ml-auto text-right text-meta text-muted">
+                {[here && 'Ya conectada · se actualiza al guardar', others.length > 0 && `También en ${others.join(', ')}`].filter(Boolean).join(' · ')}
+              </span>
             </label>
           )
         })}
