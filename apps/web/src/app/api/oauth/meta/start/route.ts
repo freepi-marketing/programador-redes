@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.redirect(new URL('/login', request.url))
+  if (!user) return NextResponse.redirect(new URL('/login', serverEnv().SITE_URL))
   const { data: brand } = await supabase.from('brands').select('id').eq('id', brandId).maybeSingle()
   if (!brand) return new NextResponse('Marca no encontrada', { status: 404 })
 

@@ -27,10 +27,8 @@ export async function updateSession(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser()
   const isPublic = PUBLIC_PATHS.some((p) => request.nextUrl.pathname.startsWith(p))
   if (!user && !isPublic) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/login'
-    url.search = ''
-    return NextResponse.redirect(url)
+    // En el servidor, la URL interna es http://0.0.0.0:3000: se redirige con la dirección pública.
+    return NextResponse.redirect(new URL('/login', process.env.SITE_URL ?? request.url))
   }
   return response
 }
