@@ -5,7 +5,7 @@ describe('reglas sin dependencias de Node', () => {
   it('expone los formatos por red', () => {
     expect(FORMATS_BY_NETWORK.instagram).toEqual(['post', 'carousel', 'reel', 'story'])
     expect(FORMATS_BY_NETWORK.facebook).toEqual(['post', 'video', 'reel', 'story'])
-    expect(FORMATS_BY_NETWORK.tiktok).toEqual([])
+    expect(FORMATS_BY_NETWORK.tiktok).toEqual(['video', 'photo_carousel'])
   })
 
   it('valida según la red', () => {
