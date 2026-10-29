@@ -10,6 +10,7 @@
 
   --bg: #F6F6FA;
   --surface: #FFFFFF;
+  --surface-2: #F1F1F7;
   --border: #E8E8F0;
   --border-strong: #D4D4E4;
   --text: #0B1F4B;
@@ -31,45 +32,60 @@
   --danger-soft: #FFE8E8;
   --danger-text: #C44A2A;
 
-  --nav-active-bg: rgba(255, 202, 61, .16);
-  --nav-active-border: rgba(184, 134, 11, .25);
-  --nav-active-text: #8A6408;
+  --nav-active-bg: #FFFFFF;
+  --nav-active-border: #F04DA1;
+  --nav-active-text: #0B1F4B;
   --modal-shadow: rgba(11, 31, 75, .12);
+
+  /* Degradado del wordmark "planner". */
+  --wm-1: #FF9ACB;
+  --wm-2: #FFD6EA;
+  --wm-3: #F04DA1;
+  --wm-4: #FFC2E0;
+  --wm-5: #D23A8B;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #1E2230;
-  --surface: #262B3B;
-  --border: #363C50;
-  --border-strong: #464D63;
-  --text: #FFFFFF;
-  --text-2: #DADAE2;
-  --text-muted: #9E9EAC;
-  --glass: rgba(30, 34, 48, .62);
-  --glass-dense: rgba(30, 34, 48, .90);
-  --scrim: rgba(0, 0, 0, .50);
+  --bg: #0D0D10;
+  --surface: #141418;
+  --surface-2: #1C1C22;
+  --border: #24242B;
+  --border-strong: #2E2E36;
+  --text: #F2F2F5;
+  --text-2: #B4B4BE;
+  --text-muted: #8A8A96;
+  --glass: rgba(13, 13, 16, .70);
+  --glass-dense: rgba(20, 20, 24, .92);
+  --scrim: rgba(0, 0, 0, .60);
 
-  --primary-soft: rgba(240, 77, 161, .18);
+  --primary-soft: rgba(240, 77, 161, .14);
   --primary-text: #FF8CC6;
-  --active-soft: rgba(255, 202, 61, .10);
-  --active-text: #F5C76A;
-  --info-soft: rgba(0, 87, 173, .28);
+  --active-soft: rgba(255, 202, 61, .14);
+  --active-text: #FFCA3D;
+  --info-soft: rgba(0, 87, 173, .24);
   --info-text: #8DB8EC;
-  --success-soft: rgba(95, 174, 79, .18);
+  --success-soft: rgba(95, 174, 79, .16);
   --success-text: #8FC881;
-  --danger-soft: rgba(207, 152, 152, .18);
-  --danger-text: #E8B4B4;
+  --danger-soft: rgba(232, 108, 80, .16);
+  --danger-text: #F2A08C;
 
-  --nav-active-bg: rgba(255, 202, 61, .09);
-  --nav-active-border: rgba(255, 202, 61, .14);
-  --nav-active-text: #F5C76A;
-  --modal-shadow: rgba(0, 0, 0, .50);
+  --nav-active-bg: #1C1C22;
+  --nav-active-border: #F04DA1;
+  --nav-active-text: #F2F2F5;
+  --modal-shadow: rgba(0, 0, 0, .60);
+
+  --wm-1: #FFD6EA;
+  --wm-2: #FFFFFF;
+  --wm-3: #F773B6;
+  --wm-4: #FFE3F1;
+  --wm-5: #F04DA1;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-line: var(--border);
   --color-line-strong: var(--border-strong);
   --color-fg: var(--text);
@@ -148,10 +164,27 @@
 }
 
 @utility eyebrow {
-  font-size: 11px;
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
   line-height: 1.3;
-  letter-spacing: .06em;
+  letter-spacing: .1em;
   text-transform: uppercase;
   color: var(--text-muted);
 }
+
+/* "planner" trazado como con pluma: primero el contorno, luego el relleno. */
+.wordmark-text {
+  font-family: var(--font-sacramento), cursive;
+  font-size: 46px;
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke;
+  stroke-dasharray: 600;
+  stroke-dashoffset: 0;
+  animation: wordmark-draw 1.8s ease-out both, wordmark-fill .5s ease-out 1.3s both;
+}
+@keyframes wordmark-draw { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
+@keyframes wordmark-fill { from { fill-opacity: 0; } to { fill-opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wordmark-text { animation: none; } }

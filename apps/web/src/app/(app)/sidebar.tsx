@@ -26,7 +26,7 @@ export const NAV = [
 ] as const
 
 const ITEM = 'relative flex h-[35px] items-center gap-2.5 rounded-ctrl border border-transparent text-body font-medium'
-const ACTIVE = 'border-nav-active-line bg-nav-active text-nav-active-text'
+const ACTIVE = 'bg-nav-active text-nav-active-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-pink'
 const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
 
 export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
@@ -55,7 +55,7 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
       )}
     >
       <div className={cn('mb-3 flex items-center px-1 pt-1', collapsed ? 'justify-center' : 'justify-between')}>
-        <Link href="/calendar" aria-label="Programador · Calendario"><Wordmark compact={collapsed} /></Link>
+        <Link href="/calendar" aria-label="Planner · Calendario"><Wordmark compact={collapsed} /></Link>
       </div>
 
       {!collapsed && <p className="eyebrow px-3 pb-1">Publicar</p>}

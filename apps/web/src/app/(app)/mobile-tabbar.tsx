@@ -18,7 +18,7 @@ export function MobileTabBar({ pending, theme }: { pending: number; theme: Theme
       {NAV.map(({ href, label, icon: Icon }) => {
         const active = isNavActive(pathname, href)
         return (
-          <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn('relative flex flex-col items-center gap-0.5 px-3 text-meta', active ? 'text-nav-active-text' : 'text-fg-2')}>
+          <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn('relative flex flex-col items-center gap-0.5 px-3 text-meta', active ? 'text-primary-text' : 'text-fg-2')}>
             <Icon className="size-5" aria-hidden />
             {label}
             {href === '/pendientes' && pending > 0 && (

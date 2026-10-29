@@ -13,7 +13,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <div className="w-full max-w-sm space-y-6 rounded-float border border-line bg-surface p-6 shadow-pop">
         <Wordmark />
         <div className="space-y-1">
-          <h1 className="text-title text-fg">Entra al panel</h1>
+          <h1 className="text-title text-fg">Entra a Planner</h1>
           <p className="text-subtitle text-muted">Con tu correo del equipo y tu contraseña.</p>
         </div>
         {error && ERRORS[error] && <Notice>{ERRORS[error]}</Notice>}
