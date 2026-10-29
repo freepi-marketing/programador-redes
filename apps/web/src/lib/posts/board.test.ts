@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_COLUMNS, columnOf } from './board'
+import { BOARD_COLUMNS, columnOf, isBoardEmpty, sortBoardItems, statusesOf } from './board'
+import type { TargetStatus } from './status'
 
 describe('tablero de Pendientes', () => {
   it('cinco columnas en orden', () => {
@@ -12,5 +13,29 @@ describe('tablero de Pendientes', () => {
     expect(columnOf('publishing')).toBe('scheduled')
     for (const s of ['failed', 'expired', 'paused', 'needs_review'] as const) expect(columnOf(s)).toBe('problems')
     expect(columnOf('published')).toBe('published')
+  })
+  it('los estados de cada columna son el inverso de columnOf y no se repiten', () => {
+    const all = BOARD_COLUMNS.flatMap((c) => statusesOf(c.id))
+    expect(new Set(all).size).toBe(all.length)
+    expect(all).toHaveLength(9)
+    for (const c of BOARD_COLUMNS) for (const s of statusesOf(c.id)) expect(columnOf(s)).toBe(c.id)
+    expect(statusesOf('scheduled').sort()).toEqual(['publishing', 'scheduled'])
+  })
+  it('ordena por estado y fecha; lo publicado de lo más reciente a lo más viejo', () => {
+    const item = (status: TargetStatus, scheduledAt: string | null, publishedAt: string | null = null) => ({ status, scheduledAt, publishedAt })
+    const sorted = sortBoardItems([
+      item('expired', '2026-10-02'),
+      item('needs_review', '2026-10-05'),
+      item('failed', null),
+      item('failed', '2026-10-01'),
+    ])
+    expect(sorted.map((i) => `${i.status}:${i.scheduledAt}`)).toEqual(['needs_review:2026-10-05', 'failed:null', 'failed:2026-10-01', 'expired:2026-10-02'])
+    const published = sortBoardItems([item('published', null, '2026-10-01'), item('published', null, '2026-10-03')])
+    expect(published.map((i) => i.publishedAt)).toEqual(['2026-10-03', '2026-10-01'])
+  })
+  it('vacío solo si todas las columnas tienen total cero', () => {
+    const board = { draft: { total: 0 }, approval: { total: 0 }, scheduled: { total: 0 }, problems: { total: 0 }, published: { total: 0 } }
+    expect(isBoardEmpty(board)).toBe(true)
+    expect(isBoardEmpty({ ...board, published: { total: 1 } })).toBe(false)
   })
 })

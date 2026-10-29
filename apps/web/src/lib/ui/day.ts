@@ -29,6 +29,12 @@ export function localDayKey(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/** Fecha local (medianoche) de una clave "2026-10-28". */
+export function dayKeyDate(key: string): Date {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(y!, m! - 1, d!)
+}
+
 /** Celdas del mes (month 1–12) en semanas completas de lunes a domingo. */
 export function monthCells(year: number, month: number): { key: string; day: number; inMonth: boolean }[] {
   const first = new Date(year, month - 1, 1)

@@ -31,6 +31,9 @@
   --success-text: #2F7A22;
   --danger-soft: #FFE8E8;
   --danger-text: #C44A2A;
+  /* Círculo de "hoy" con texto blanco (≥ 4.5:1) y punto de "hay publicaciones" que se distingue sobre claro. */
+  --today-bg: #C2287A;
+  --day-dot: #B8860B;
 
   --nav-active-bg: #FFFFFF;
   --nav-active-border: #F04DA1;
@@ -69,6 +72,8 @@
   --success-text: #8FC881;
   --danger-soft: rgba(232, 108, 80, .16);
   --danger-text: #F2A08C;
+  --today-bg: #C2287A;
+  --day-dot: #FFCA3D;
 
   --nav-active-bg: #1C1C22;
   --nav-active-border: #F04DA1;
@@ -108,6 +113,8 @@
   --color-success-text: var(--success-text);
   --color-danger-soft: var(--danger-soft);
   --color-danger-text: var(--danger-text);
+  --color-today: var(--today-bg);
+  --color-day-dot: var(--day-dot);
   --color-nav-active: var(--nav-active-bg);
   --color-nav-active-line: var(--nav-active-border);
   --color-nav-active-text: var(--nav-active-text);

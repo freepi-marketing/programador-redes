@@ -1,9 +1,10 @@
 import Link from 'next/link'
-import { Badge, BrandDot, PageHeader, Tag } from '@/components/ui'
+import { Badge, BrandDot, EmptyState, PageHeader, Tag } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
-import { BOARD_COLUMNS } from '@/lib/posts/board'
+import { BOARD_COLUMNS, isBoardEmpty } from '@/lib/posts/board'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBoard, type BoardItem } from '@/lib/posts/queries'
+import { STATUS_LABEL } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import type { Tone } from '@/lib/ui/tone'
@@ -31,28 +32,32 @@ export default async function PendingPage() {
   return (
     <div className="space-y-4">
       <PageHeader title="Pendientes" subtitle={attention ? `${attention} por atender` : 'Lo que necesita a una persona'} />
-      <div className="flex gap-3 overflow-x-auto pb-2">
-        {BOARD_COLUMNS.map((col) => {
-          const { items, total } = board[col.id]
-          return (
-            <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0">
-              <h2 className="flex items-center gap-2 px-1">
-                <span aria-hidden className={cn('size-2 shrink-0 rounded-full', TONE_DOT[col.tone])} />
-                <span className="text-group text-fg">{col.label}</span>
-                <Badge tone={col.tone} size="xs" className="ml-auto">{total}</Badge>
-              </h2>
-              {items.length === 0 ? (
-                <p className="rounded-row border border-dashed border-line px-3 py-6 text-center text-meta text-muted">Nada aquí</p>
-              ) : (
-                <ul className="space-y-2">
-                  {items.map((i) => <li key={i.targetId}><BoardCard item={i} problems={col.id === 'problems'} /></li>)}
-                  {total > items.length && <li className="px-1 text-meta text-muted">y {total - items.length} más</li>}
-                </ul>
-              )}
-            </section>
-          )
-        })}
-      </div>
+      {isBoardEmpty(board) ? (
+        <EmptyState title="Todo en orden" body="No hay publicaciones que necesiten tu atención." />
+      ) : (
+        <div className="flex gap-3 overflow-x-auto pb-2">
+          {BOARD_COLUMNS.map((col) => {
+            const { items, total } = board[col.id]
+            return (
+              <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0">
+                <h2 className="flex items-center gap-2 px-1">
+                  <span aria-hidden className={cn('size-2 shrink-0 rounded-full', TONE_DOT[col.tone])} />
+                  <span className="text-group text-fg">{col.label}</span>
+                  <Badge tone={col.tone} size="xs" className="ml-auto">{total}</Badge>
+                </h2>
+                {items.length === 0 ? (
+                  <p className="rounded-row border border-dashed border-line px-3 py-6 text-center text-meta text-muted">Nada aquí</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {items.map((i) => <li key={i.targetId}><BoardCard item={i} problems={col.id === 'problems'} /></li>)}
+                    {total > items.length && <li className="px-1 text-meta text-muted">y {total - items.length} más</li>}
+                  </ul>
+                )}
+              </section>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }
@@ -72,10 +77,13 @@ function BoardCard({ item: i, problems }: { item: BoardItem; problems: boolean }
         </div>
         <div className="flex items-center gap-1.5 text-meta text-muted">
           <NetworkIcon network={i.network} className="size-3.5 shrink-0" />
-          <span className="truncate" title={NETWORK_LABEL[i.network]}>{i.accountName || NETWORK_LABEL[i.network]}</span>
+          <span className="truncate" title={NETWORK_LABEL[i.network]}>
+            {i.accountName ? <><span className="sr-only">{NETWORK_LABEL[i.network]}: </span>{i.accountName}</> : NETWORK_LABEL[i.network]}
+          </span>
           <span className="ml-auto shrink-0"><Tag>{FORMAT_LABEL[i.format]}</Tag></span>
         </div>
         {i.caption && <p className="truncate text-meta text-fg-2">{i.caption}</p>}
+        {problems && <span className="sr-only">Estado: {STATUS_LABEL[i.status]}.</span>}
         {problems && <p className={i.lastError ? 'line-clamp-2 text-meta text-danger-text' : 'text-meta text-muted'}>{i.lastError ?? HELP[i.status]}</p>}
       </div>
     </Link>

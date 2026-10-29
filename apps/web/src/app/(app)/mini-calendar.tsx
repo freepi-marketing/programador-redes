@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/ui/cn'
-import { localDayKey, monthCells, monthTitle } from '@/lib/ui/day'
+import { dayKeyDate, localDayKey, longDate, monthCells, monthTitle } from '@/lib/ui/day'
 import { loadPostDaysAction } from './actions'
 
 const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
@@ -18,7 +18,14 @@ export function MiniCalendar({ initialMonth, initialDays, brandId }: { initialMo
   const [view, setView] = useState<Month>(initialMonth)
   const [today, setToday] = useState<string | null>(null)
   const [days, setDays] = useState<Record<string, string[]>>({ [keyOf(initialMonth, null)]: initialDays })
+  const [seenInitial, setSeenInitial] = useState(initialDays)
   const key = keyOf(view, brandId)
+
+  // El servidor manda días nuevos tras crear o mover algo (router.refresh): se descarta lo guardado y se vuelve a pedir.
+  if (seenInitial !== initialDays) {
+    setSeenInitial(initialDays)
+    setDays({ [keyOf(initialMonth, null)]: initialDays })
+  }
 
   // El mes y el día de hoy salen del navegador, después de montar.
   useEffect(() => {
@@ -30,9 +37,12 @@ export function MiniCalendar({ initialMonth, initialDays, brandId }: { initialMo
   useEffect(() => {
     if (days[key]) return
     let alive = true
-    loadPostDaysAction(view.year, view.month, brandId).then((result) => {
-      if (alive) setDays((prev) => ({ ...prev, [key]: result }))
-    })
+    loadPostDaysAction(view.year, view.month, brandId)
+      .then((result) => {
+        if (alive) setDays((prev) => ({ ...prev, [key]: result }))
+      })
+      // Sin puntos si falla: el calendario sigue funcionando y se reintenta al cambiar de mes.
+      .catch(() => {})
     return () => { alive = false }
   }, [key, days, view, brandId])
 
@@ -60,18 +70,19 @@ export function MiniCalendar({ initialMonth, initialDays, brandId }: { initialMo
             <Link
               key={c.key}
               href={hrefOf(c.key)}
-              aria-label={marked.has(c.key) ? `${c.key}, con publicaciones` : c.key}
+              aria-label={marked.has(c.key) ? `${longDate(dayKeyDate(c.key))}, con publicaciones` : longDate(dayKeyDate(c.key))}
+              aria-current={isToday ? 'date' : undefined}
               className="group flex h-[30px] flex-col items-center gap-px"
             >
               <span
                 className={cn(
                   'grid size-6 place-items-center rounded-full text-meta tabular-nums',
-                  isToday ? 'bg-pink font-semibold text-white' : c.inMonth ? 'text-fg-2 group-hover:bg-line/60 group-hover:text-fg' : 'text-muted/60 group-hover:bg-line/60',
+                  isToday ? 'bg-today font-semibold text-white' : c.inMonth ? 'text-fg-2 group-hover:bg-line/60 group-hover:text-fg' : 'text-muted group-hover:bg-line/60',
                 )}
               >
                 {c.day}
               </span>
-              <span className={cn('size-1 rounded-full', marked.has(c.key) && 'bg-yellow')} aria-hidden />
+              <span className={cn('size-1 rounded-full', marked.has(c.key) && 'bg-day-dot')} aria-hidden />
             </Link>
           )
         })}

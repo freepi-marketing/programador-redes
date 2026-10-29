@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayPhase, gridRangeIso, longDate, monthCells, monthTitle } from './day'
+import { dayKeyDate, dayPhase, gridRangeIso, longDate, monthCells, monthTitle } from './day'
 
 describe('dayPhase', () => {
   it('sol de 6:00 a 18:59 y luna el resto', () => {
@@ -35,5 +35,13 @@ describe('monthCells', () => {
 describe('gridRangeIso', () => {
   it('cubre toda la cuadrícula con un día de más a cada lado', () => {
     expect(gridRangeIso(2026, 10)).toEqual({ from: '2026-09-27T00:00:00.000Z', to: '2026-11-03T00:00:00.000Z' })
+  })
+})
+
+describe('dayKeyDate', () => {
+  it('medianoche local del día de la clave', () => {
+    const d = dayKeyDate('2026-10-28')
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours()]).toEqual([2026, 9, 28, 0])
+    expect(longDate(dayKeyDate('2026-10-28'))).toBe('Miércoles 28 de octubre')
   })
 })

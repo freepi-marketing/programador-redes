@@ -2,7 +2,7 @@ import 'server-only'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
-import { columnOf, type BoardColumnId } from './board'
+import { BOARD_COLUMNS, sortBoardItems, statusesOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
 import type { TargetStatus } from './status'
 
@@ -249,42 +249,6 @@ export interface PendingItem {
 
 const PENDING: TargetStatus[] = ['needs_review', 'failed', 'expired', 'paused', 'pending_approval']
 
-export async function loadPending(): Promise<PendingItem[]> {
-  const supabase = await createClient()
-  const { data: targets } = await supabase
-    .from('post_targets')
-    .select('id, post_id, social_account_id, format, status, last_error')
-    .in('status', PENDING)
-  if (!targets?.length) return []
-  const [{ data: posts }, brands, { data: accounts }] = await Promise.all([
-    supabase.from('posts').select('id, brand_id, base_caption, scheduled_at').in('id', [...new Set(targets.map((t) => t.post_id))]),
-    loadBrands(),
-    supabase.from('social_accounts').select('id, network, display_name'),
-  ])
-  const postById = new Map((posts ?? []).map((p) => [p.id, p]))
-  const brandById = new Map(brands.map((b) => [b.id, b]))
-  const accountById = new Map((accounts ?? []).map((a) => [a.id, a]))
-  const order = (s: TargetStatus) => PENDING.indexOf(s)
-  return targets
-    .map((t) => {
-      const post = postById.get(t.post_id)!
-      const account = accountById.get(t.social_account_id)
-      return {
-        targetId: t.id,
-        postId: t.post_id,
-        brand: brandById.get(post.brand_id)!,
-        network: (account?.network ?? 'instagram') as Network,
-        accountName: account?.display_name ?? '',
-        format: t.format as Format,
-        status: t.status as TargetStatus,
-        scheduledAt: post.scheduled_at,
-        lastError: t.last_error,
-        caption: post.base_caption,
-      }
-    })
-    .sort((a, b) => order(a.status) - order(b.status) || (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''))
-}
-
 export interface BoardItem extends PendingItem {
   thumbUrl: string | null
   publishedAt: string | null
@@ -297,63 +261,71 @@ export interface BoardColumnData {
 }
 
 const BOARD_LIMIT = 50
-const BOARD_STATUS_ORDER: TargetStatus[] = [...PENDING, 'draft', 'scheduled', 'publishing', 'published']
-const TARGET_COLUMNS = 'id, post_id, social_account_id, format, status, last_error, published_at'
+/** Publicación y cuenta embebidas (a uno): una consulta por columna, sin listas de ids en la URL. */
+const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, published_at, posts!inner(base_caption, scheduled_at), social_accounts!inner(network, display_name)'
 
-/** Todos los destinos por columna del tablero; lo publicado solo de los últimos 7 días. */
+interface BoardRow {
+  id: string
+  post_id: string
+  brand_id: string
+  format: Format
+  status: TargetStatus
+  last_error: string | null
+  published_at: string | null
+  posts: { base_caption: string; scheduled_at: string | null } | null
+  social_accounts: { network: Network; display_name: string } | null
+}
+
+/**
+ * Hasta BOARD_LIMIT destinos por columna, con el total real de cada una; lo publicado solo de los últimos 7 días.
+ * Cada columna se pide ya ordenada en la base (lo publicado por fecha de publicación, lo demás por la fecha
+ * programada de su publicación) y luego se ordena en memoria por estado, así que con más de BOARD_LIMIT
+ * se muestran los más próximos de la columna.
+ */
 export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData>> {
   const supabase = await createClient()
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
-  const [{ data: open }, { data: published }] = await Promise.all([
-    supabase.from('post_targets').select(TARGET_COLUMNS).neq('status', 'published'),
-    supabase.from('post_targets').select(TARGET_COLUMNS).eq('status', 'published').gte('published_at', since),
-  ])
-  const targets = [...(open ?? []), ...(published ?? [])]
-  const board: Record<BoardColumnId, BoardColumnData> = {
-    draft: { items: [], total: 0 },
-    approval: { items: [], total: 0 },
-    scheduled: { items: [], total: 0 },
-    problems: { items: [], total: 0 },
-    published: { items: [], total: 0 },
-  }
-  if (!targets.length) return board
-  const [{ data: posts }, brands, { data: accounts }] = await Promise.all([
-    supabase.from('posts').select('id, brand_id, base_caption, scheduled_at').in('id', [...new Set(targets.map((t) => t.post_id))]),
+  const [brands, ...columns] = await Promise.all([
     loadBrands(),
-    supabase.from('social_accounts').select('id, network, display_name'),
+    ...BOARD_COLUMNS.map(async ({ id }) => {
+      const statuses = statusesOf(id)
+      const isPublished = id === 'published'
+      let countQuery = supabase.from('post_targets').select('id', { count: 'exact', head: true }).in('status', statuses)
+      let rowsQuery = supabase.from('post_targets').select(BOARD_SELECT).in('status', statuses)
+      if (isPublished) {
+        countQuery = countQuery.gte('published_at', since)
+        rowsQuery = rowsQuery.gte('published_at', since).order('published_at', { ascending: false })
+      } else {
+        rowsQuery = rowsQuery.order('posts(scheduled_at)', { ascending: true, nullsFirst: true })
+      }
+      const [{ count }, { data }] = await Promise.all([countQuery, rowsQuery.order('id').limit(BOARD_LIMIT)])
+      return { id, total: count ?? 0, rows: (data ?? []) as unknown as BoardRow[] }
+    }),
   ])
-  const postById = new Map((posts ?? []).map((p) => [p.id, p]))
   const brandById = new Map(brands.map((b) => [b.id, b]))
-  const accountById = new Map((accounts ?? []).map((a) => [a.id, a]))
-  const order = (s: TargetStatus) => BOARD_STATUS_ORDER.indexOf(s)
-  const items = targets
-    .map((t) => {
-      const post = postById.get(t.post_id)!
-      const account = accountById.get(t.social_account_id)
-      return {
+  const board = {} as Record<BoardColumnId, BoardColumnData>
+  for (const { id, total, rows } of columns) {
+    const items: BoardItem[] = []
+    for (const t of rows) {
+      const brand = brandById.get(t.brand_id)
+      // Si falta algo (p. ej. se borró mientras se leía), se omite la tarjeta en vez de romper la página.
+      if (!t.posts || !t.social_accounts || !brand) continue
+      items.push({
         targetId: t.id,
         postId: t.post_id,
-        brand: brandById.get(post.brand_id)!,
-        network: (account?.network ?? 'instagram') as Network,
-        accountName: account?.display_name ?? '',
-        format: t.format as Format,
-        status: t.status as TargetStatus,
-        scheduledAt: post.scheduled_at,
+        brand,
+        network: t.social_accounts.network,
+        accountName: t.social_accounts.display_name,
+        format: t.format,
+        status: t.status,
+        scheduledAt: t.posts.scheduled_at,
         lastError: t.last_error,
-        caption: post.base_caption,
+        caption: t.posts.base_caption,
         publishedAt: t.published_at,
-        thumbUrl: null as string | null,
-      }
-    })
-    .sort((a, b) =>
-      a.status === 'published' && b.status === 'published'
-        ? (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')
-        : order(a.status) - order(b.status) || (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''),
-    )
-  for (const item of items) {
-    const column = board[columnOf(item.status)]
-    column.total++
-    if (column.items.length < BOARD_LIMIT) column.items.push(item)
+        thumbUrl: null,
+      })
+    }
+    board[id] = { items: sortBoardItems(items), total }
   }
   const shown = Object.values(board).flatMap((c) => c.items)
   const thumbs = await firstMediaThumbs(shown.map((i) => i.targetId))

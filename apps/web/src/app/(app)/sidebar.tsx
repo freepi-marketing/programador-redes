@@ -29,7 +29,7 @@ export const NAV = [
   { href: '/equipo', label: 'Equipo', icon: UsersRound },
 ] as const
 
-const ITEM = 'relative flex h-[35px] items-center gap-2.5 rounded-ctrl border border-transparent text-body font-medium'
+const ITEM = 'relative flex h-[35px] shrink-0 items-center gap-2.5 rounded-ctrl border border-transparent text-body font-medium'
 const ACTIVE = 'bg-nav-active text-nav-active-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-pink'
 const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
 
@@ -56,7 +56,8 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed, calen
   return (
     <aside
       className={cn(
-        'sticky top-3 hidden h-[calc(100vh-24px)] shrink-0 flex-col gap-1 rounded-side border border-line bg-surface p-3 shadow-float md:flex',
+        // En pantallas bajas el menú entero se desplaza para que la lista de marcas no quede en cero.
+        'sticky top-3 hidden h-[calc(100vh-24px)] shrink-0 flex-col gap-1 overflow-y-auto rounded-side border border-line bg-surface p-3 shadow-float md:flex',
         collapsed ? 'w-16 items-center' : 'w-64',
       )}
     >
@@ -84,7 +85,7 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed, calen
       })}
 
       {!collapsed && <p className="eyebrow px-3 pb-1 pt-5">Marca</p>}
-      <div className={cn('min-h-0 flex-1 space-y-0.5 overflow-y-auto', collapsed && 'mt-4')}>
+      <div className={cn('min-h-[72px] flex-1 space-y-0.5 overflow-y-auto', collapsed && 'mt-4')}>
         {!collapsed && (
           <Link href={brandHref(searchParams, null)} className={cn(ITEM, 'px-3', pathname === '/calendar' && !currentBrand ? ACTIVE : IDLE)}>
             <span className="size-2 rounded-full border border-muted" aria-hidden />

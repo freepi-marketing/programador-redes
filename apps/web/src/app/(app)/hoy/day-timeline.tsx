@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { CalendarClock, Plus } from 'lucide-react'
 import { Badge, ButtonLink, EmptyState } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
+import { NETWORK_LABEL } from '@/lib/posts/formats'
 import type { Network } from '@programador/publishers/rules'
 import { STATUS_LABEL, STATUS_TONE, type TargetStatus } from '@/lib/posts/status'
 import { dayKeyInTz, timeInTz } from '@/lib/time'
@@ -114,10 +115,11 @@ export function DayTimeline({ entries, newPostHref }: { entries: TimelineEntry[]
               <span className="font-mono text-meta text-fg">{hhmm(e.min)}</span>
               <span className="min-w-0 flex-1 truncate text-meta text-fg-2">{e.title}</span>
               {e.targets.length > 0 && (
-                <span className="hidden shrink-0 gap-0.5 sm:flex">
+                <span className="sr-only shrink-0 gap-0.5 sm:not-sr-only sm:flex">
                   {e.targets.map((t, i) => (
                     <Badge key={i} size="xs" tone={STATUS_TONE[t.status]} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
                       <NetworkIcon network={t.network} className="size-3.5" />
+                      <span className="sr-only">{NETWORK_LABEL[t.network]}: {STATUS_LABEL[t.status]}</span>
                     </Badge>
                   ))}
                 </span>

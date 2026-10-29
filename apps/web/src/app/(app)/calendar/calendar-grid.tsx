@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import { Badge, DateChip, Notice } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
+import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/posts/status'
 import type { CalendarItem } from '@/lib/posts/queries'
 import type { PlanningCalendar } from '@/lib/planning/queries'
@@ -84,7 +85,7 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
                 >
                   <div className="flex h-6 items-center justify-between">
                     {!weekView && (
-                      <span className={cn('grid h-5 min-w-5 place-items-center rounded-full px-1 text-meta', day === today ? 'bg-pink font-semibold text-white' : outside ? 'text-muted' : 'text-fg-2')}>
+                      <span className={cn('grid h-5 min-w-5 place-items-center rounded-full px-1 text-meta', day === today ? 'bg-today font-semibold text-white' : outside ? 'text-muted' : 'text-fg-2')}>
                         {Number(day.slice(8))}
                       </span>
                     )}
@@ -124,6 +125,7 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
                           {item.targets.map((t, i) => (
                             <Badge key={i} size="xs" tone={STATUS_TONE[t.status]} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
                               <NetworkIcon network={t.network} className="size-3.5" />
+                              <span className="sr-only">{NETWORK_LABEL[t.network]}: {STATUS_LABEL[t.status]}</span>
                             </Badge>
                           ))}
                         </div>
