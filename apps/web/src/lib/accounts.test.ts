@@ -8,4 +8,9 @@ describe('cómo se conectó la cuenta', () => {
     expect(connectedVia('instagram', null)).toBe('vía Facebook')
     expect(connectedVia('facebook', {})).toBeNull()
   })
+
+  it('TikTok conectado con Zernio lo dice', () => {
+    expect(connectedVia('tiktok', { via: 'zernio', username: 'marca' })).toBe('vía Zernio')
+    expect(connectedVia('tiktok', {})).toBeNull()
+  })
 })

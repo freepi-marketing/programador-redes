@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation'
 import { AtSign, Images, Link2, Plus } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, Notice, PageHeader } from '@/components/ui'
+import { NetworkIcon } from '@/components/ui/network-icon'
 import { connectedVia } from '@/lib/accounts'
 import { instagramLoginEnabled } from '@/lib/instagram'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
+import { zernioEnabled } from '@/lib/zernio'
 import { BrandForm } from '../brand-form'
 import { LogoUploader } from '../logo-uploader'
 import { updateBrand } from '../actions'
@@ -44,7 +46,10 @@ export default async function BrandPage({
       <AtSign aria-hidden />Conectar solo Instagram
     </a>
   ) : null
-  const connectButtons = <div className="flex flex-wrap gap-2">{connectMeta}{connectInstagram}</div>
+  const connectTikTok = zernioEnabled() ? (
+    <ButtonLink href={`/brands/${id}/connect/tiktok`}><NetworkIcon network="tiktok" />Conectar TikTok</ButtonLink>
+  ) : null
+  const connectButtons = <div className="flex flex-wrap gap-2">{connectMeta}{connectInstagram}{connectTikTok}</div>
 
   return (
     <div className="space-y-8">
@@ -83,7 +88,7 @@ export default async function BrandPage({
             ))}
           </ul>
         ) : (
-          <EmptyState title="Conecta las redes de esta marca" body="Con una sola conexión eliges las páginas de Facebook y cuentas de Instagram." action={connectButtons} />
+          <EmptyState title="Conecta las redes de esta marca" body="Conecta Facebook, Instagram o TikTok de esta marca." action={connectButtons} />
         )}
       </section>
 

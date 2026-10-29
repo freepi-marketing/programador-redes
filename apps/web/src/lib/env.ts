@@ -14,6 +14,8 @@ const schema = z.object({
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
   /** Dirección https (por ejemplo un túnel) por la que regresa Instagram cuando el panel corre en http://localhost. */
   INSTAGRAM_REDIRECT_BASE: z.string().url().optional(),
+  /** Llave de API de Zernio para TikTok; sin ella no aparece "Conectar TikTok". */
+  ZERNIO_API_KEY: z.string().regex(/^(sk|zrk)_[A-Za-z0-9]+$/).optional(),
   OAUTH_STATE_SECRET: z.string().min(32),
   R2_ACCOUNT_ID: z.string().min(1),
   R2_ACCESS_KEY_ID: z.string().min(1),
