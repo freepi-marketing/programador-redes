@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <Wordmark />
         <div className="space-y-1">
           <h1 className="text-title text-fg">Entra al panel</h1>
-          <p className="text-subtitle text-muted">Te mandamos un link de acceso a tu correo.</p>
+          <p className="text-subtitle text-muted">Con tu correo del equipo y tu contraseña.</p>
         </div>
         {error && ERRORS[error] && <Notice>{ERRORS[error]}</Notice>}
         <LoginForm />

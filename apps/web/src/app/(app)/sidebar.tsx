@@ -96,7 +96,11 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed }: {
       <div className={cn('space-y-1 border-t border-line pt-2', collapsed && 'flex flex-col items-center')}>
         <ThemeToggle initial={theme} compact={collapsed} className={cn('h-[35px]', collapsed ? 'w-10 justify-center' : 'w-full px-3')} />
         <form action={signOut} className={cn('flex items-center gap-2', collapsed ? 'justify-center' : 'px-3')}>
-          {!collapsed && <span className="min-w-0 flex-1 truncate text-meta text-muted" title={email}>{email}</span>}
+          {!collapsed && (
+            <Link href="/cuenta/contrasena" className="min-w-0 flex-1 truncate text-meta text-muted hover:text-fg" title={`${email} · cambiar contraseña`}>
+              {email}
+            </Link>
+          )}
           <button type="submit" title="Salir" aria-label="Salir" className="grid size-7 place-items-center rounded-ctrl text-fg-2 hover:bg-line/40 hover:text-fg">
             <LogOut className="size-4" aria-hidden />
           </button>
