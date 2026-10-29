@@ -4,8 +4,8 @@ El programador pasa a llamarse **Planner**. Cambia el tema oscuro (inspirado en 
 
 ## Nombre
 
-- "planner" **en minúsculas** (como el "air" de iPad Air) con la letra **Yellowtail** (Google Fonts, `next/font`), relleno degradado vertical `#FFE28A → #FFCA3D → #F04DA1 → #B0237A` y una sombra sólida de 2–3 px hacia abajo (`#5A1240` en oscuro; más suave en claro) que le da volumen de tubo.
-- El cuadrito del logo usa el mismo degradado (amarillo → rosa → morado `#8F5BFF`) con brillo interior arriba y sombra interior abajo.
+- "planner" **en minúsculas**, trazado como con pluma (como el "air" de iPad Air): letra **Sacramento** con relleno y contorno del mismo degradado, grosor parejo y puntas redondeadas, sin sombra. Oscuro: rosa con brillos blancos (`#FFD6EA → #FFFFFF → #F773B6 → #FFE3F1 → #F04DA1`). Claro: rosa con brillos rosa pálido (`#FF9ACB → #FFD6EA → #F04DA1 → #FFC2E0 → #D23A8B`). Al abrir el panel se dibuja una vez; sin animación con "reducir movimiento".
+- El cuadrito del logo pasa a rosa (`#FFD6EA → #F04DA1 → #C2287A`) con un brillo suave.
 - Menú contraído: solo el cuadrito. `<title>` y textos: "Planner" (el logo siempre en minúsculas).
 
 ## Tema oscuro

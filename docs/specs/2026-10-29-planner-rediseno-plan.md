@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Renombrar a Planner con wordmark de tubo, nuevo tema oscuro, menú con fecha y calendario chico y tarjeta de espacio, página "Hoy", Pendientes en tablero y tarjetas del calendario renovadas.
+**Goal:** Renombrar a Planner con wordmark trazado, nuevo tema oscuro, menú con fecha y calendario chico y tarjeta de espacio, página "Hoy", Pendientes en tablero y tarjetas del calendario renovadas.
 
 **Architecture:** Cambios solo en `apps/web`. Lógica pura en `lib/` con pruebas (fase del día, columnas del tablero, rango de la línea de tiempo, días con publicaciones). Componentes de servidor para cargar datos, de cliente solo donde hay hora del navegador o interacción.
 
@@ -24,7 +24,7 @@ Spec: `docs/specs/2026-10-29-planner-rediseno-design.md`.
 
 **Files:** `apps/web/src/app/globals.css`, `app/layout.tsx`, `components/ui/wordmark.tsx`, `app/(app)/sidebar.tsx` (solo el estilo del elemento activo), `app/login/page.tsx` y cualquier texto "Programador" visible (`grep -rn "Programador" apps/web/src`).
 
-- [ ] **Step 1:** En `app/layout.tsx`, cargar `Yellowtail` (`weight: '400'`, `variable: '--font-yellowtail'`) junto a Bricolage y JetBrains y agregarla al `<html>`. `metadata.title` = "Planner". En `globals.css` `@theme inline`: `--font-script: var(--font-yellowtail), cursive;`.
+- [ ] **Step 1:** En `app/layout.tsx`, cargar `Sacramento` (`weight: '400'`, `variable: '--font-sacramento'`) junto a Bricolage y JetBrains y agregarla al `<html>`. `metadata.title` = "Planner".
 - [ ] **Step 2:** Reemplazar el bloque `:root[data-theme="dark"]` con:
 
 ```css
@@ -63,43 +63,68 @@ Spec: `docs/specs/2026-10-29-planner-rediseno-design.md`.
   En `:root` agregar `--surface-2: #F1F1F7;` y cambiar `--nav-active-bg: #FFFFFF; --nav-active-border: #F04DA1; --nav-active-text: #0B1F4B;`. En `@theme inline` agregar `--color-surface-2: var(--surface-2);`.
 - [ ] **Step 3:** `@utility eyebrow`: `font-family: var(--font-mono); font-size: 10.5px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted);`.
 - [ ] **Step 4:** Menú activo (sidebar `ACTIVE`, y la barra móvil si usa el mismo estilo): fondo `bg-nav-active`, texto `text-nav-active-text`, borde transparente y una rayita rosa a la izquierda (`shadow-[inset_2px_0_0_var(--fl-pink)]`). Quitar el borde amarillo anterior.
-- [ ] **Step 5: Wordmark** (`components/ui/wordmark.tsx`):
+- [ ] **Step 5: Wordmark** (`components/ui/wordmark.tsx`). Trazo de pluma de grosor parejo (como el "air" de iPad Air): texto SVG con la letra Sacramento, relleno y contorno con el mismo degradado rosa con brillos blancos, puntas redondeadas. Al cargar se dibuja una vez (contorno con `stroke-dasharray`) y luego aparece el relleno; con `prefers-reduced-motion: reduce` aparece directo.
 
 ```tsx
+'use client'
+
+import { useId } from 'react'
 import { Send } from 'lucide-react'
 
-/** "planner" en minúsculas y letra de firma con relleno degradado y sombra sólida: efecto de tubo inflado. */
+/** "planner" en minúsculas, trazado como con pluma: rosa con brillos blancos (oscuro) o rosa pálido (claro). */
 export function Wordmark({ compact }: { compact?: boolean }) {
+  const id = useId().replace(/:/g, '')
   return (
     <span className="flex items-center gap-2">
-      <span className="grid size-8 shrink-0 place-items-center rounded-ctrl bg-[linear-gradient(160deg,#FFCA3D,#F04DA1_60%,#8F5BFF)] text-white shadow-[inset_0_-3px_0_rgba(0,0,0,.25),inset_0_2px_0_rgba(255,255,255,.35)]">
+      <span className="grid size-8 shrink-0 place-items-center rounded-ctrl bg-[linear-gradient(160deg,#FFD6EA,#F04DA1_65%,#C2287A)] text-white shadow-[inset_0_-2px_0_rgba(0,0,0,.18),inset_0_2px_0_rgba(255,255,255,.45)]">
         <Send className="size-4" aria-hidden />
       </span>
       {!compact && (
-        <span className="wordmark-tube font-script text-[36px] leading-none">planner</span>
+        <svg viewBox="0 0 150 56" className="wordmark h-10 w-auto overflow-visible" role="img" aria-label="Planner">
+          <defs>
+            <linearGradient id={`wm-${id}`} x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" style={{ stopColor: 'var(--wm-1)' }} />
+              <stop offset=".3" style={{ stopColor: 'var(--wm-2)' }} />
+              <stop offset=".55" style={{ stopColor: 'var(--wm-3)' }} />
+              <stop offset=".8" style={{ stopColor: 'var(--wm-4)' }} />
+              <stop offset="1" style={{ stopColor: 'var(--wm-5)' }} />
+            </linearGradient>
+          </defs>
+          <text x="75" y="42" textAnchor="middle" fill={`url(#wm-${id})`} stroke={`url(#wm-${id})`} className="wordmark-text">planner</text>
+        </svg>
       )}
     </span>
   )
 }
 ```
 
-  En `globals.css`:
+  En `app/layout.tsx` cargar `Sacramento` (`weight: '400'`, `variable: '--font-sacramento'`) en lugar de Yellowtail (Step 1). En `globals.css`:
 
 ```css
-@utility wordmark-tube {
-  padding: 0 4px 2px;
-  background-image: linear-gradient(180deg, #FFE28A 0%, #FFCA3D 28%, #F04DA1 62%, #B0237A 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 2px 0 rgba(90, 18, 64, .55));
+:root { --wm-1: #FF9ACB; --wm-2: #FFD6EA; --wm-3: #F04DA1; --wm-4: #FFC2E0; --wm-5: #D23A8B; }
+:root[data-theme="dark"] { --wm-1: #FFD6EA; --wm-2: #FFFFFF; --wm-3: #F773B6; --wm-4: #FFE3F1; --wm-5: #F04DA1; }
+
+.wordmark-text {
+  font-family: var(--font-sacramento), cursive;
+  font-size: 46px;
+  stroke-width: 1.6px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke;
+  stroke-dasharray: 600;
+  stroke-dashoffset: 0;
+  animation: wordmark-draw 1.8s ease-out both, wordmark-fill .5s ease-out 1.3s both;
 }
-:root[data-theme="dark"] .wordmark-tube { filter: drop-shadow(0 2px 0 #5A1240); }
+@keyframes wordmark-draw { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
+@keyframes wordmark-fill { from { fill-opacity: 0; } to { fill-opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .wordmark-text { animation: none; } }
 ```
+
+  Ajusta `viewBox`, `x`, `y` y `font-size` para que el trazo no se corte (revisa en el navegador); la animación solo debe correr al cargar la página, no en cada navegación del lado del cliente (el sidebar no se vuelve a montar entre páginas, así que basta con la animación CSS).
 
   `aria-label` del enlace del logo en el sidebar: "Planner · Hoy" (apunta a `/hoy` desde la Task 3; por ahora `/calendar`).
 - [ ] **Step 6:** El logo dice "planner" en minúsculas; el resto de textos usa "Planner". Login: título con `Wordmark` y texto "Entra a Planner". Revisar en el navegador ambos temas.
-- [ ] **Step 7:** typecheck/test/lint. **Commit** `feat(web): Planner con tema oscuro nuevo y wordmark de tubo`.
+- [ ] **Step 7:** typecheck/test/lint. **Commit** `feat(web): Planner con tema oscuro nuevo y wordmark trazado`.
 
 ---
 
