@@ -1,5 +1,5 @@
 import { createServiceClient } from '@programador/db'
-import { createFacebookPublisher, createGraphClient, createInstagramPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
+import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createTikTokPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
@@ -26,6 +26,7 @@ const instagramGraph = createGraphClient({ version: env.META_GRAPH_VERSION, host
 const publishers = {
   instagram: routeInstagram(createInstagramPublisher(graph), createInstagramPublisher(instagramGraph)),
   facebook: createFacebookPublisher(graph),
+  tiktok: createTikTokPublisher(),
 }
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const controller = new AbortController()
