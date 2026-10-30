@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     const secretId = await storeSecret(service, token.accessToken)
     const { data: session, error } = await service
       .from('oauth_sessions')
-      .insert({ brand_id: state.brandId, network: 'facebook', user_token_secret_id: secretId, created_by: user.id })
+      .insert({ brand_id: state.brandId, network: 'facebook', user_token_secret_id: secretId, user_token_expires_at: token.expiresAt?.toISOString() ?? null, created_by: user.id })
       .select('id')
       .single()
     if (error) {

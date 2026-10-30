@@ -1,7 +1,7 @@
 'use server'
 
 import { redirect } from 'next/navigation'
-import { upsertSocialAccount } from '@programador/db'
+import { upsertAdAccount, upsertSocialAccount } from '@programador/db'
 import { META_SCOPES } from '@programador/publishers'
 import { closeMetaSession, loadMetaSession } from '@/lib/meta-session'
 import { createClient } from '@/lib/supabase/server'
@@ -49,6 +49,18 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
         await resumeTargets(service, accountId)
         count++
       }
+    }
+    for (const adAccount of session.adAccounts) {
+      if (!selected.has(`adaccount:${adAccount.id}`)) continue
+      await upsertAdAccount(service, {
+        brandId: session.brandId,
+        externalId: adAccount.id,
+        name: adAccount.name,
+        currency: adAccount.currency,
+        accessToken: session.userToken,
+        tokenExpiresAt: session.tokenExpiresAt,
+      })
+      count++
     }
   } finally {
     await closeMetaSession(session)

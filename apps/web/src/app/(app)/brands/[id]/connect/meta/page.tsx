@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { Button, ButtonLink, Card, Notice, PageHeader } from '@/components/ui'
+import { Badge, Button, ButtonLink, Card, Notice, PageHeader } from '@/components/ui'
 import { loadMetaSession } from '@/lib/meta-session'
 import { createClient } from '@/lib/supabase/server'
 import { connectMetaAccounts } from './actions'
@@ -57,6 +57,27 @@ export default async function ConnectMetaPage({
           </div>
         ))}
       </Card>
+      <section className="space-y-2">
+        <h2 className="text-section text-fg">Cuentas publicitarias</h2>
+        {!session.adAccountsAvailable && (
+          <Notice tone="active">No se pudieron leer tus cuentas publicitarias. Revisa que la configuración de inicio de sesión de tu app de Meta incluya el permiso ads_read y vuelve a conectar.</Notice>
+        )}
+        {session.adAccountsAvailable && session.adAccounts.length === 0 && (
+          <p className="text-body text-muted">Tu usuario no tiene cuentas publicitarias.</p>
+        )}
+        {session.adAccounts.length > 0 && (
+          <Card className="divide-y divide-line">
+            {session.adAccounts.map((a) => (
+              <label key={a.id} className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-3">
+                <input type="checkbox" name="selected" value={`adaccount:${a.id}`} className="size-4 accent-pink" />
+                <span className="text-group text-fg">{a.name}</span>
+                <span className="font-mono text-meta text-muted">{a.id} · {a.currency}</span>
+                {!a.active && <Badge tone="neutral">Inactiva</Badge>}
+              </label>
+            ))}
+          </Card>
+        )}
+      </section>
       <Button type="submit" variant="primary">Conectar seleccionadas</Button>
     </form>
   )

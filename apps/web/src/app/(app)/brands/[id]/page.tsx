@@ -7,6 +7,7 @@ import { instagramLoginEnabled } from '@/lib/instagram'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { zernioEnabled } from '@/lib/zernio'
+import { AdAccountsList } from './ad-accounts'
 import { BrandForm } from '../brand-form'
 import { LogoUploader } from '../logo-uploader'
 import { updateBrand } from '../actions'
@@ -32,6 +33,11 @@ export default async function BrandPage({
     .select('id, network, display_name, avatar_url, status, meta')
     .eq('brand_id', id)
     .order('network')
+  const { data: adAccounts } = await supabase
+    .from('ad_accounts')
+    .select('id, name, external_id, currency, status, token_expires_at, last_synced_at, last_error')
+    .eq('brand_id', id)
+    .order('name')
 
   // Enlace normal (no Link): es una ruta de API que inicia el OAuth y no debe precargarse.
   const connectMeta = (
@@ -89,6 +95,25 @@ export default async function BrandPage({
           </ul>
         ) : (
           <EmptyState title="Conecta las redes de esta marca" body="Conecta Facebook, Instagram o TikTok de esta marca." action={connectButtons} />
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-section text-fg">Cuentas publicitarias</h2>
+          {adAccounts?.length ? connectMeta : null}
+        </div>
+        {adAccounts?.length ? (
+          <AdAccountsList
+            brandId={id}
+            nowIso={new Date().toISOString()}
+            accounts={adAccounts.map((a) => ({
+              id: a.id, name: a.name, externalId: a.external_id, currency: a.currency, status: a.status,
+              tokenExpiresAt: a.token_expires_at, lastSyncedAt: a.last_synced_at, lastError: a.last_error,
+            }))}
+          />
+        ) : (
+          <EmptyState title="Conecta la cuenta publicitaria" body="Con el mismo botón de Meta eliges también tus cuentas publicitarias para ver gasto y resultados." action={connectMeta} />
         )}
       </section>
 
