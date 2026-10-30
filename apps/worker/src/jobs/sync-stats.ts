@@ -91,6 +91,8 @@ async function savePosts(db: Db, account: StatsAccount, posts: PostStat[], now: 
     const before = previous.get(p.externalId)
     // Una lectura sin dato (permiso, fallo temporal) no borra el último valor conocido.
     if (before) for (const key of KEEP_LAST_KNOWN) row[key] ??= before[key] ?? null
+    // Facebook responde alcance 0 aunque haya vistas: no es un dato real.
+    if (row.reach === 0 && Number(row.views) > 0) row.reach = null
     return { ...row, social_account_id: account.id, brand_id: account.brand_id, synced_at: now.toISOString() }
   })
   const { error } = await db.from('post_stats').upsert(rows as never, { onConflict: 'social_account_id,external_post_id' })

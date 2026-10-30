@@ -139,6 +139,14 @@ describe('syncStats', () => {
     })
   })
 
+  it('alcance 0 con vistas no es dato, ni aunque ya estuviera guardado; sin vistas sí vale 0', async () => {
+    const { db, upserts } = fakeDb([acc('a')], [{ external_post_id: 'p2', reach: 0, views: 5 }])
+    const posts = [stat('p1', { views: 6432, reach: 0 }), stat('p2', { views: null, reach: null }), stat('p3', { views: 0, reach: 0 })]
+    await syncStats({ db, readers: readers({ instagram: vi.fn(async () => result({ posts })) }) }, now)
+    const rows = upserts.find((u) => u.table === 'post_stats')!.rows
+    expect(rows.map((r) => r.reach)).toEqual([null, null, 0])
+  })
+
   it('no repite una publicación en el mismo lote', async () => {
     const { db, upserts } = fakeDb([acc('a')])
     await syncStats({ db, readers: readers({ instagram: async () => result({ posts: [stat('p1'), stat('p1')] }) }) }, now)
