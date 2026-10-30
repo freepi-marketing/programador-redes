@@ -21,6 +21,7 @@ export interface TargetRow {
   last_error: string | null
   permalink: string | null
   published_at: string | null
+  external_id: string | null
 }
 export interface PostRow { id: string; brand_id: string; base_caption: string; scheduled_at: string | null; source: 'panel' | 'claude'; campaign_id: string | null }
 
@@ -155,7 +156,7 @@ export async function loadPost(postId: string): Promise<PostBundle | null> {
     loadBrand(post.brand_id),
     supabase
       .from('post_targets')
-      .select('id, post_id, social_account_id, format, caption_override, options, status, committed_at, last_error, permalink, published_at')
+      .select('id, post_id, social_account_id, format, caption_override, options, status, committed_at, last_error, permalink, published_at, external_id')
       .eq('post_id', postId)
       .order('id'),
     loadAccounts(post.brand_id),

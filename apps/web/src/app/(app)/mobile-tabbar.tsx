@@ -10,8 +10,8 @@ import { signOut } from './actions'
 import { NAV } from './sidebar'
 import { ThemeToggle } from './theme-toggle'
 
-// En celular no caben cinco pestañas más tema y salir: Equipo se abre desde Marcas.
-const MOBILE_NAV = NAV.filter((n) => n.href !== '/equipo')
+// En celular no caben seis pestañas más tema y salir: Equipo y Estadísticas se abren desde Marcas.
+const MOBILE_NAV = NAV.filter((n) => n.href !== '/equipo' && n.href !== '/estadisticas')
 
 /** Barra inferior en celular (el sidebar se oculta bajo 768px). */
 export function MobileTabBar({ pending, theme }: { pending: number; theme: Theme }) {

@@ -4,16 +4,19 @@ import { Badge, BrandDot, Card, PageHeader, StatusBadge, Tag } from '@/component
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
 import { isEditable } from '@/lib/posts/status'
+import { loadTargetStats } from '@/lib/stats/queries'
 import { utcToBrandLocal } from '@/lib/time'
 import { CopyLink } from '../copy-link'
 import { PostActions, TargetActions } from './post-actions'
+import { TargetStats } from './target-stats'
 
 export default async function PostPage({ params }: { params: Promise<{ postId: string }> }) {
   const { postId } = await params
   const bundle = await loadPost(postId)
   if (!bundle) notFound()
   const { post, brand, targets, accounts } = bundle
-  const library = await loadLibrary(brand.id, bundle.mediaIds)
+  const [library, targetStats] = await Promise.all([loadLibrary(brand.id, bundle.mediaIds), loadTargetStats(targets)])
+  const now = Date.now()
   const media = bundle.mediaIds.map((id) => library.find((m) => m.id === id)).filter((m) => m !== undefined)
   const accountById = new Map(accounts.map((a) => [a.id, a]))
   const statuses = targets.map((t) => t.status)
@@ -44,6 +47,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
         <ul className="space-y-2">
           {targets.map((t) => {
             const account = accountById.get(t.social_account_id)
+            const stats = targetStats.get(t.id)
             return (
               <li key={t.id}>
                 <Card className="space-y-2 px-3 py-2.5">
@@ -64,6 +68,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
                   {t.caption_override && <p className="whitespace-pre-wrap text-body text-fg-2"><span className="eyebrow mr-1">Texto propio</span>{t.caption_override}</p>}
                   {t.last_error && <p className="text-body text-danger-text">{t.last_error}</p>}
                   <TargetActions postId={postId} targetId={t.id} status={t.status} />
+                  {stats && <TargetStats stats={stats} now={now} />}
                 </Card>
               </li>
             )

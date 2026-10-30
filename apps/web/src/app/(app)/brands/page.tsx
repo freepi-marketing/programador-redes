@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Plus, UsersRound } from 'lucide-react'
+import { ChartNoAxesColumn, Plus, UsersRound } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, EmptyState, PageHeader } from '@/components/ui'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
@@ -25,7 +25,8 @@ export default async function BrandsPage() {
         subtitle={`${brands?.length ?? 0} marcas`}
         actions={
           <>
-            {/* En celular Equipo no está en la barra inferior. */}
+            {/* En celular Estadísticas y Equipo no están en la barra inferior. */}
+            <ButtonLink href="/estadisticas" className="md:hidden"><ChartNoAxesColumn aria-hidden />Estadísticas</ButtonLink>
             <ButtonLink href="/equipo" className="md:hidden"><UsersRound aria-hidden />Equipo</ButtonLink>
             <ButtonLink href="/brands/new" variant="primary"><Plus aria-hidden />Nueva marca</ButtonLink>
           </>

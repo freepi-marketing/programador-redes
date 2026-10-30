@@ -1,0 +1,128 @@
+import 'server-only'
+import { createClient } from '@/lib/supabase/server'
+import type { Network } from '@programador/publishers/rules'
+import { accountKey, type FollowerRow, type StatsNetwork, type StatsPost } from './summary'
+
+export interface StatsAccount {
+  id: string
+  brand_id: string
+  network: Network
+  external_id: string
+  display_name: string
+  stats_synced_at: string | null
+  stats_error: string | null
+}
+export interface StatsPostRow extends StatsPost {
+  id: string
+  accountId: string
+  brandId: string
+  caption: string
+  permalink: string | null
+  thumbnailUrl: string | null
+  mediaType: string | null
+}
+
+const PAGE = 1000
+
+/** PostgREST corta en 1000 filas: un total a medias se vería como un dato real, así que se pagina y un error no se calla. */
+async function allPages<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const rows: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await fetchPage(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < PAGE) return rows
+  }
+}
+
+export async function loadStats({ brandId, network, days, now }: { brandId: string | null; network: StatsNetwork | null; days: number; now: number }) {
+  const supabase = await createClient()
+  let accountsQuery = supabase.from('social_accounts').select('id, brand_id, network, external_id, display_name, stats_synced_at, stats_error').order('display_name')
+  if (brandId) accountsQuery = accountsQuery.eq('brand_id', brandId)
+  if (network) accountsQuery = accountsQuery.eq('network', network)
+  const { data, error } = await accountsQuery
+  if (error) throw new Error(error.message)
+  const accounts = (data ?? []) as StatsAccount[]
+  if (!accounts.length) return { accounts, posts: [] as StatsPostRow[], followers: [] as FollowerRow[] }
+
+  const ids = accounts.map((a) => a.id)
+  const keyById = new Map(accounts.map((a) => [a.id, accountKey(a)]))
+  const since = new Date(now - days * 86_400_000).toISOString()
+  const [postRows, followerRows] = await Promise.all([
+    allPages((from, to) =>
+      supabase
+        .from('post_stats')
+        .select('id, social_account_id, brand_id, external_post_id, published_at, caption, permalink, thumbnail_url, media_type, views, reach, likes, comments, shares, saves, completion_rate, synced_at')
+        .in('social_account_id', ids)
+        .gte('published_at', since)
+        .order('published_at', { ascending: false })
+        .order('id')
+        .range(from, to),
+    ),
+    allPages((from, to) =>
+      supabase
+        .from('account_stats_daily')
+        .select('social_account_id, day, followers')
+        .in('social_account_id', ids)
+        .gte('day', since.slice(0, 10))
+        .order('day')
+        .order('social_account_id')
+        .range(from, to),
+    ),
+  ])
+
+  const posts: StatsPostRow[] = postRows.map((p) => ({
+    id: p.id,
+    accountId: p.social_account_id,
+    brandId: p.brand_id,
+    accountKey: keyById.get(p.social_account_id)!,
+    externalPostId: p.external_post_id,
+    publishedAt: p.published_at,
+    syncedAt: p.synced_at,
+    caption: p.caption,
+    permalink: p.permalink,
+    thumbnailUrl: p.thumbnail_url,
+    mediaType: p.media_type,
+    views: p.views,
+    reach: p.reach,
+    likes: p.likes,
+    comments: p.comments,
+    shares: p.shares,
+    saves: p.saves,
+    completionRate: p.completion_rate,
+  }))
+  const followers: FollowerRow[] = followerRows.map((r) => ({ accountKey: keyById.get(r.social_account_id)!, day: r.day, followers: r.followers }))
+  return { accounts, posts, followers }
+}
+
+/** Números de cada destino publicado, por `social_account_id` + `external_id`. Sin fila, no aparece. */
+export async function loadTargetStats(targets: { id: string; social_account_id: string; external_id: string | null }[]) {
+  const published = targets.filter((t) => t.external_id)
+  if (!published.length) return new Map<string, TargetStats>()
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('post_stats')
+    .select('social_account_id, external_post_id, views, reach, likes, comments, shares, saves, clicks, avg_watch_ms, completion_rate, retention, synced_at')
+    .in('social_account_id', [...new Set(published.map((t) => t.social_account_id))])
+    .in('external_post_id', published.map((t) => t.external_id!))
+  const result = new Map<string, TargetStats>()
+  for (const t of published) {
+    const row = data?.find((r) => r.social_account_id === t.social_account_id && r.external_post_id === t.external_id)
+    if (row) result.set(t.id, row)
+  }
+  return result
+}
+
+export interface TargetStats {
+  views: number | null
+  reach: number | null
+  likes: number | null
+  comments: number | null
+  shares: number | null
+  saves: number | null
+  clicks: number | null
+  avg_watch_ms: number | null
+  completion_rate: number | null
+  retention: unknown
+  synced_at: string
+}
