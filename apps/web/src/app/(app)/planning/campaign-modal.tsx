@@ -4,16 +4,18 @@ import { useCallback, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Flag, Megaphone } from 'lucide-react'
-import { Field, Input, Select, Textarea } from '@/components/ui'
+import { Card, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { Modal } from '@/components/ui/modal'
 import { CAMPAIGN_STATUS_LABEL, CAMPAIGN_STATUSES, mxn } from '@/lib/planning/constants'
 import type { CampaignForm } from '@/lib/planning/form-values'
 import type { CampaignContents, TeamMember } from '@/lib/planning/queries'
+import { costPerResult, money, moneyOrDash, RESULT_LABEL, resultFor, spendShare, sumKnown } from '@/lib/planning/results'
+import { formatCount } from '@/lib/stats/summary'
 import { deleteCampaign, saveCampaign } from './actions'
 import { checklistPayload, ChecklistEditor, ColorPicker, FieldGroup, FormFooter, Seg, TabBar } from './form-parts'
 import { KIND_ICON } from './activity-modal'
 
-type Tab = 'detalles' | 'contenido' | 'notas' | 'pendientes'
+type Tab = 'detalles' | 'contenido' | 'resultados' | 'notas' | 'pendientes'
 const date = (iso: string) => new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })
 
 export function CampaignModal({ closeHref, initial, brands, team, contents }: {
@@ -52,7 +54,7 @@ export function CampaignModal({ closeHref, initial, brands, team, contents }: {
     })
   }
 
-  const tabs: [Tab, string][] = [['detalles', 'Detalles'], ...(contents ? [['contenido', 'Contenido'] as [Tab, string]] : []), ['notas', 'Notas'], ['pendientes', `Pendientes · ${v.checklist.filter((i) => i.done).length} de ${v.checklist.length}`]]
+  const tabs: [Tab, string][] = [['detalles', 'Detalles'], ...(contents ? [['contenido', 'Contenido'] as [Tab, string]] : []), ...(contents?.ads.some((a) => a.totals) ? [['resultados', 'Resultados'] as [Tab, string]] : []), ['notas', 'Notas'], ['pendientes', `Pendientes · ${v.checklist.filter((i) => i.done).length} de ${v.checklist.length}`]]
 
   return (
     <Modal
@@ -133,6 +135,46 @@ export function CampaignModal({ closeHref, initial, brands, team, contents }: {
             </section>
           </div>
         )}
+        {tab === 'resultados' && contents && (() => {
+          const withData = contents.ads.filter((a) => a.totals)
+          const currencies = [...new Set(withData.map((a) => a.currency ?? 'MXN'))]
+          const spent = sumKnown(withData.map((a) => a.totals!.spend))
+          const budget = Number(v.budget) || 0
+          const pct = spendShare(spent, budget)
+          return (
+            <div className="space-y-4">
+              {currencies.length === 1 ? (
+                <Card className="space-y-2 p-3">
+                  <p className="eyebrow">Gastado en anuncios ligados</p>
+                  <p className="text-stat text-fg">{moneyOrDash(spent, currencies[0])}{budget > 0 && <span className="text-body text-muted"> de {money(budget, 'MXN')}</span>}</p>
+                  {budget > 0 && (
+                    <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra presupuesto" aria-valuenow={pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="h-full bg-pink" style={{ width: `${pct ?? 0}%` }} />
+                    </div>
+                  )}
+                </Card>
+              ) : (
+                <Notice tone="active">Los anuncios usan monedas distintas; revisa el gasto de cada uno.</Notice>
+              )}
+              <ul className="space-y-1.5">
+                {withData.map((a) => {
+                  const result = resultFor(a.objective, a.totals!)
+                  const cpr = costPerResult(a.totals!.spend, result)
+                  return (
+                    <li key={a.id}>
+                      <Link href={`${closeHref}&anuncio=${a.id}`} scroll={false} className="grid grid-cols-[1fr_auto] gap-x-3 rounded-ctrl border border-line bg-bg px-3 py-2 text-body hover:border-line-strong sm:grid-cols-[1fr_auto_auto_auto]">
+                        <span className="truncate text-fg">{a.name}</span>
+                        <span className="font-mono text-fg">{moneyOrDash(a.totals!.spend, a.currency ?? 'MXN')}</span>
+                        <span className="text-meta text-muted">{formatCount(result)} {RESULT_LABEL[a.objective].toLowerCase()}</span>
+                        <span className="text-meta text-muted">{cpr === null ? '—' : `${money(cpr, a.currency ?? 'MXN')} c/u`}</span>
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        })()}
         {tab === 'notas' && <Textarea rows={14} value={v.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Idea central, mensajes, ofertas…" aria-label="Notas" />}
         {tab === 'pendientes' && <ChecklistEditor items={v.checklist} onChange={(c) => set('checklist', c)} team={team} />}
       </div>

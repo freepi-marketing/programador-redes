@@ -56,6 +56,19 @@ export function money(amount: number, currency: string): string {
   }).format(amount)
 }
 
+/** Suma ignorando null; si no hay ningún dato, null (nunca 0). */
+export function sumKnown(values: (number | null)[]): number | null {
+  const known = values.filter((v): v is number => v !== null)
+  return known.length ? known.reduce((a, b) => a + b, 0) : null
+}
+
+export const moneyOrDash = (amount: number | null, currency: string): string => (amount === null ? '—' : money(amount, currency))
+
+/** Porcentaje gastado de lo planeado (tope 100, para la barra); sin dato o sin plan, null. */
+export function spendShare(spend: number | null, planned: number): number | null {
+  return spend !== null && planned > 0 ? Math.min(100, Math.round((spend / planned) * 100)) : null
+}
+
 export function accountState(a: { status: string; tokenExpiresAt: string | null }, now: Date): { tone: Tone; label: string } {
   if (a.status !== 'active') return { tone: 'danger', label: 'Reconectar' }
   if (!a.tokenExpiresAt) return { tone: 'success', label: 'Conectada' }

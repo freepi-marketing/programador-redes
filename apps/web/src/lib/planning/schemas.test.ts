@@ -26,10 +26,15 @@ describe('validación de la planeación', () => {
     expect(campaignSchema.safeParse({ ...base, brandId: '' }).success).toBe(false)
   })
   it('anuncio: presupuesto obligatorio y enlace https', () => {
-    const base = { id: '', brandId, campaignId: '', name: 'Leads', objective: 'leads', budgetType: 'daily', budget: '300', startsOn: '2026-11-05', endsOn: '', status: 'planned', adsManagerUrl: '', notes: '', checklist: [] }
+    const base = { id: '', brandId, campaignId: '', name: 'Leads', objective: 'leads', budgetType: 'daily', budget: '300', startsOn: '2026-11-05', endsOn: '', status: 'planned', adsManagerUrl: '', notes: '', checklist: [], adAccountId: '', metaCampaignId: '', metaCampaignName: '' }
     expect(adSchema.parse(base)).toMatchObject({ budget: 300, endsOn: null, adsManagerUrl: '' })
     expect(adSchema.safeParse({ ...base, budget: '' }).success).toBe(false)
     expect(adSchema.safeParse({ ...base, adsManagerUrl: 'http://x' }).success).toBe(false)
     expect(adSchema.safeParse({ ...base, adsManagerUrl: 'https://adsmanager.facebook.com/x' }).success).toBe(true)
+  })
+  it('anuncio ligado a Meta necesita su cuenta publicitaria', () => {
+    const base = { id: '', brandId, campaignId: '', name: 'Leads', objective: 'leads', budgetType: 'daily', budget: '300', startsOn: '2026-11-05', endsOn: '', status: 'planned', adsManagerUrl: '', notes: '', checklist: [], adAccountId: '', metaCampaignId: '123', metaCampaignName: 'X' }
+    expect(adSchema.safeParse(base).success).toBe(false)
+    expect(adSchema.parse({ ...base, adAccountId: brandId })).toMatchObject({ adAccountId: brandId, metaCampaignId: '123', metaCampaignName: 'X' })
   })
 })

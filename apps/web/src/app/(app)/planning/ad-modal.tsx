@@ -1,25 +1,32 @@
 'use client'
 
-import { useCallback, useState, useTransition } from 'react'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ExternalLink, Megaphone } from 'lucide-react'
 import { Field, Input, Select, Textarea } from '@/components/ui'
 import { Modal } from '@/components/ui/modal'
 import { AD_BUDGET_LABEL, AD_OBJECTIVE_LABEL, AD_OBJECTIVES, AD_STATUS_LABEL, AD_STATUSES, type AdBudgetType } from '@/lib/planning/constants'
 import type { AdForm } from '@/lib/planning/form-values'
-import type { CampaignOption, TeamMember } from '@/lib/planning/queries'
+import type { AdAccountOption, AdResults, CampaignOption, TeamMember } from '@/lib/planning/queries'
 import { deleteAd, saveAd } from './actions'
+import { AdResultsPanel } from './ad-results'
 import { checklistPayload, ChecklistEditor, FieldGroup, FormFooter, Seg, TabBar } from './form-parts'
+import { listMetaCampaigns } from './meta-actions'
 
-type Tab = 'detalles' | 'notas' | 'pendientes'
+type Tab = 'detalles' | 'resultados' | 'notas' | 'pendientes'
 const BUDGET_TYPES: AdBudgetType[] = ['daily', 'total']
 
-export function AdModal({ closeHref, initial, brands, campaigns, team }: {
+export function AdModal({ closeHref, initial, brands, campaigns, team, adAccounts, results, nowIso, today }: {
   closeHref: string
   initial: AdForm
   brands: { id: string; name: string }[]
   campaigns: CampaignOption[]
   team: TeamMember[]
+  adAccounts: AdAccountOption[]
+  results: AdResults | null
+  nowIso: string
+  /** Hoy en la zona de la marca. */
+  today: string
 }) {
   const router = useRouter()
   const [v, setV] = useState(initial)
@@ -32,6 +39,23 @@ export function AdModal({ closeHref, initial, brands, campaigns, team }: {
     router.push(closeHref, { scroll: false })
     router.refresh()
   }
+
+  const [campaignsMeta, setCampaignsMeta] = useState<{ id: string; name: string; status: string }[] | null>(null)
+  const [metaError, setMetaError] = useState<string | null>(null)
+  const [loadingMeta, startMeta] = useTransition()
+  const loadMetaCampaigns = useCallback((accountId: string) => {
+    setCampaignsMeta(null)
+    setMetaError(null)
+    if (!accountId) return
+    startMeta(async () => {
+      const r = await listMetaCampaigns(accountId)
+      if (r.ok) setCampaignsMeta(r.campaigns)
+      else setMetaError(r.error)
+    })
+  }, [])
+  useEffect(() => {
+    if (initial.adAccountId) loadMetaCampaigns(initial.adAccountId)
+  }, [initial.adAccountId, loadMetaCampaigns])
 
   function save() {
     setError(null)
@@ -62,7 +86,7 @@ export function AdModal({ closeHref, initial, brands, campaigns, team }: {
         </>
       }
     >
-      <TabBar<Tab> tabs={[['detalles', 'Detalles'], ['notas', 'Notas'], ['pendientes', `Pendientes · ${v.checklist.filter((i) => i.done).length} de ${v.checklist.length}`]]} value={tab} onChange={setTab} />
+      <TabBar<Tab> tabs={[['detalles', 'Detalles'], ...(initial.metaCampaignId && results ? [['resultados', 'Resultados'] as [Tab, string]] : []), ['notas', 'Notas'], ['pendientes', `Pendientes · ${v.checklist.filter((i) => i.done).length} de ${v.checklist.length}`]]} value={tab} onChange={setTab} />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {tab === 'detalles' && (
           <>
@@ -71,7 +95,7 @@ export function AdModal({ closeHref, initial, brands, campaigns, team }: {
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Marca">
-                <Select value={v.brandId} onChange={(e) => setV((prev) => ({ ...prev, brandId: e.target.value, campaignId: '' }))}>
+                <Select value={v.brandId} onChange={(e) => { setV((prev) => ({ ...prev, brandId: e.target.value, campaignId: '', adAccountId: '', metaCampaignId: '', metaCampaignName: '' })); loadMetaCampaigns('') }}>
                   <option value="">Elige una marca</option>
                   {brands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </Select>
@@ -88,6 +112,37 @@ export function AdModal({ closeHref, initial, brands, campaigns, team }: {
                 {AD_OBJECTIVES.map((o) => <option key={o} value={o}>{AD_OBJECTIVE_LABEL[o]}</option>)}
               </Select>
             </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Cuenta publicitaria (opcional)" hint={!adAccounts.some((a) => a.brand_id === v.brandId) && v.brandId ? 'Conecta la cuenta desde la página de la marca.' : undefined}>
+                <Select
+                  value={v.adAccountId}
+                  disabled={!v.brandId}
+                  onChange={(e) => {
+                    setV((prev) => ({ ...prev, adAccountId: e.target.value, metaCampaignId: '', metaCampaignName: '' }))
+                    loadMetaCampaigns(e.target.value)
+                  }}
+                >
+                  <option value="">Sin ligar</option>
+                  {adAccounts.filter((a) => a.brand_id === v.brandId).map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}{a.status !== 'active' ? ' (reconectar)' : ''}</option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Campaña en Meta" error={metaError ?? undefined}>
+                <Select
+                  value={v.metaCampaignId}
+                  disabled={!v.adAccountId || loadingMeta}
+                  onChange={(e) => {
+                    const picked = campaignsMeta?.find((c) => c.id === e.target.value)
+                    setV((prev) => ({ ...prev, metaCampaignId: e.target.value, metaCampaignName: picked?.name ?? '' }))
+                  }}
+                >
+                  <option value="">{loadingMeta ? 'Cargando campañas…' : 'Sin ligar'}</option>
+                  {v.metaCampaignId && !campaignsMeta?.some((c) => c.id === v.metaCampaignId) && <option value={v.metaCampaignId}>{v.metaCampaignName || v.metaCampaignId}</option>}
+                  {campaignsMeta?.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.status.toLowerCase()}</option>)}
+                </Select>
+              </Field>
+            </div>
             <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
               <FieldGroup label="Presupuesto">
                 <Seg label="Tipo de presupuesto" options={BUDGET_TYPES} labels={AD_BUDGET_LABEL} value={v.budgetType} onChange={(t) => set('budgetType', t)} />
@@ -111,6 +166,16 @@ export function AdModal({ closeHref, initial, brands, campaigns, team }: {
               <Input value={v.adsManagerUrl} onChange={(e) => set('adsManagerUrl', e.target.value)} placeholder="https://adsmanager.facebook.com/…" />
             </Field>
           </>
+        )}
+        {tab === 'resultados' && results && (
+          <AdResultsPanel
+            adId={v.id}
+            objective={v.objective}
+            budget={{ budgetType: v.budgetType, budget: Number(v.budget) || 0, startsOn: v.startsOn, endsOn: v.endsOn || null }}
+            results={results}
+            nowIso={nowIso}
+            today={today}
+          />
         )}
         {tab === 'notas' && <Textarea rows={14} value={v.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Público, creativos, copys, pruebas A/B…" aria-label="Notas" />}
         {tab === 'pendientes' && <ChecklistEditor items={v.checklist} onChange={(c) => set('checklist', c)} team={team} />}

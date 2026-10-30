@@ -54,6 +54,9 @@ export interface AdForm {
   endsOn: string
   status: AdStatus
   adsManagerUrl: string
+  adAccountId: string
+  metaCampaignId: string
+  metaCampaignName: string
   notes: string
   checklist: ChecklistDraft[]
 }
@@ -109,7 +112,7 @@ export function campaignToForm(
 export function newAdForm(date: string, brandId: string): AdForm {
   return {
     id: '', brandId, campaignId: '', name: '', objective: 'leads', budgetType: 'daily', budget: '', startsOn: date, endsOn: '',
-    status: 'planned', adsManagerUrl: '', notes: '', checklist: [],
+    status: 'planned', adsManagerUrl: '', adAccountId: '', metaCampaignId: '', metaCampaignName: '', notes: '', checklist: [],
   }
 }
 
@@ -117,12 +120,14 @@ export function adToForm(
   a: {
     id: string; brand_id: string; campaign_id: string | null; name: string; objective: AdObjective; budget_type: AdBudgetType; budget_mxn: number
     starts_on: string; ends_on: string | null; status: AdStatus; ads_manager_url: string; notes: string
+    ad_account_id: string | null; meta_campaign_id: string | null; meta_campaign_name: string | null
   },
   checklist: ChecklistRow[],
 ): AdForm {
   return {
     id: a.id, brandId: a.brand_id, campaignId: a.campaign_id ?? '', name: a.name, objective: a.objective, budgetType: a.budget_type,
     budget: String(a.budget_mxn), startsOn: a.starts_on, endsOn: a.ends_on ?? '', status: a.status, adsManagerUrl: a.ads_manager_url,
+    adAccountId: a.ad_account_id ?? '', metaCampaignId: a.meta_campaign_id ?? '', metaCampaignName: a.meta_campaign_name ?? '',
     notes: a.notes, checklist: toDrafts(checklist),
   }
 }

@@ -98,6 +98,7 @@ export async function saveAd(input: AdInput): Promise<PlanningResult> {
   const row = {
     brand_id: v.brandId, campaign_id: v.campaignId, name: v.name, objective: v.objective, budget_type: v.budgetType, budget_mxn: v.budget,
     starts_on: v.startsOn, ends_on: v.endsOn, status: v.status, ads_manager_url: v.adsManagerUrl, notes: v.notes,
+    ad_account_id: v.adAccountId, meta_campaign_id: v.metaCampaignId, meta_campaign_name: v.metaCampaignName,
   }
   const { data, error } = v.id
     ? await supabase.from('ad_plans').update(row).eq('id', v.id).select('id').single()

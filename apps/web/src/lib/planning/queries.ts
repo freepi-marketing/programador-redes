@@ -4,6 +4,7 @@ import { loadBrands } from '@/lib/posts/queries'
 import { TEAM_TZ } from '@/lib/time'
 import { NEUTRAL_COLOR, type ActivityKind, type AdBudgetType, type AdObjective, type AdStatus, type CampaignStatus, type Recurrence } from './constants'
 import type { ChecklistRow } from './form-values'
+import type { InsightTotals } from './results'
 import { occurrences } from './times'
 
 export interface TeamMember { email: string; name: string; joined: boolean }
@@ -50,6 +51,58 @@ export async function loadActivity(id: string): Promise<{ activity: ActivityRow;
   return { activity, checklist: await loadChecklist('activity_id', id), tz }
 }
 
+export interface AdAccountOption { id: string; brand_id: string; name: string; currency: string; status: string }
+
+export async function loadAdAccountOptions(): Promise<AdAccountOption[]> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('ad_accounts').select('id, brand_id, name, currency, status').order('name')
+  return data ?? []
+}
+
+export interface AdResults {
+  currency: string
+  totals: InsightTotals | null
+  daily: { day: string; spend: number | null }[]
+  syncedAt: string | null
+  requestedAt: string | null
+  error: string | null
+}
+
+const INSIGHT_COLUMNS = 'spend, impressions, reach, clicks, link_clicks, leads, purchases, engagements'
+type NumericCell = number | string | null
+type TotalsCells = { spend: NumericCell; impressions: NumericCell; reach: NumericCell; clicks: NumericCell; link_clicks: NumericCell; leads: NumericCell; purchases: NumericCell; engagements: NumericCell }
+
+/** Number(null) daría 0: lo que no vino sigue en null. */
+const numeric = (v: NumericCell) => (v === null ? null : Number(v))
+const toTotals = (r: TotalsCells): InsightTotals => ({
+  spend: numeric(r.spend), impressions: numeric(r.impressions), reach: numeric(r.reach), clicks: numeric(r.clicks),
+  linkClicks: numeric(r.link_clicks), leads: numeric(r.leads), purchases: numeric(r.purchases), engagements: numeric(r.engagements),
+})
+/** Una relación anidada puede llegar como objeto o como arreglo según los tipos generados. */
+const one = <T,>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null))
+const rowTotals = (value: TotalsCells | TotalsCells[] | null | undefined) => {
+  const row = one(value)
+  return row ? toTotals(row) : null
+}
+
+async function loadAdResults(ad: AdRow): Promise<AdResults | null> {
+  if (!ad.meta_campaign_id || !ad.ad_account_id) return null
+  const supabase = await createClient()
+  const [account, totals, daily] = await Promise.all([
+    supabase.from('ad_accounts').select('currency').eq('id', ad.ad_account_id).maybeSingle(),
+    supabase.from('ad_insights_totals').select(INSIGHT_COLUMNS).eq('ad_plan_id', ad.id).maybeSingle(),
+    supabase.from('ad_insights_daily').select('day, spend').eq('ad_plan_id', ad.id).order('day'),
+  ])
+  return {
+    currency: account.data?.currency ?? 'MXN',
+    totals: totals.data ? toTotals(totals.data) : null,
+    daily: (daily.data ?? []).map((d) => ({ day: d.day, spend: numeric(d.spend) })),
+    syncedAt: ad.insights_synced_at,
+    requestedAt: ad.insights_requested_at,
+    error: ad.insights_error,
+  }
+}
+
 const CAMPAIGN_COLUMNS = 'id, brand_id, name, objective, starts_on, ends_on, budget_mxn, status, color, notes'
 export interface CampaignRow {
   id: string; brand_id: string; name: string; objective: string; starts_on: string; ends_on: string; budget_mxn: number | null
@@ -58,7 +111,7 @@ export interface CampaignRow {
 export interface CampaignContents {
   posts: { id: string; caption: string; scheduledAt: string | null }[]
   activities: { id: string; title: string; startsAt: string }[]
-  ads: { id: string; name: string; startsOn: string; budgetMxn: number; budgetType: AdBudgetType }[]
+  ads: { id: string; name: string; startsOn: string; budgetMxn: number; budgetType: AdBudgetType; objective: AdObjective; totals: InsightTotals | null; currency: string | null }[]
 }
 
 export async function loadCampaign(id: string): Promise<{ campaign: CampaignRow; checklist: ChecklistRow[]; contents: CampaignContents } | null> {
@@ -69,7 +122,7 @@ export async function loadCampaign(id: string): Promise<{ campaign: CampaignRow;
     loadChecklist('campaign_id', id),
     supabase.from('posts').select('id, base_caption, scheduled_at').eq('campaign_id', id).order('scheduled_at'),
     supabase.from('activities').select('id, title, starts_at').eq('campaign_id', id).order('starts_at'),
-    supabase.from('ad_plans').select('id, name, starts_on, budget_mxn, budget_type').eq('campaign_id', id).order('starts_on'),
+    supabase.from('ad_plans').select('id, name, starts_on, budget_mxn, budget_type, objective, ad_insights_totals(spend, impressions, reach, clicks, link_clicks, leads, purchases, engagements), ad_accounts(currency)').eq('campaign_id', id).order('starts_on'),
   ])
   return {
     campaign: { ...(data as CampaignRow), budget_mxn: data.budget_mxn === null ? null : Number(data.budget_mxn) },
@@ -77,22 +130,26 @@ export async function loadCampaign(id: string): Promise<{ campaign: CampaignRow;
     contents: {
       posts: (posts.data ?? []).map((p) => ({ id: p.id, caption: p.base_caption, scheduledAt: p.scheduled_at })),
       activities: (activities.data ?? []).map((a) => ({ id: a.id, title: a.title, startsAt: a.starts_at })),
-      ads: (ads.data ?? []).map((a) => ({ id: a.id, name: a.name, startsOn: a.starts_on, budgetMxn: Number(a.budget_mxn), budgetType: a.budget_type })),
+      ads: (ads.data ?? []).map((a) => ({ id: a.id, name: a.name, startsOn: a.starts_on, budgetMxn: Number(a.budget_mxn), budgetType: a.budget_type, objective: a.objective, totals: rowTotals(a.ad_insights_totals), currency: one(a.ad_accounts)?.currency ?? null })),
     },
   }
 }
 
-const AD_COLUMNS = 'id, brand_id, campaign_id, name, objective, budget_type, budget_mxn, starts_on, ends_on, status, ads_manager_url, notes'
+const AD_COLUMNS = 'id, brand_id, campaign_id, name, objective, budget_type, budget_mxn, starts_on, ends_on, status, ads_manager_url, notes, ad_account_id, meta_campaign_id, meta_campaign_name, insights_synced_at, insights_requested_at, insights_error'
 export interface AdRow {
   id: string; brand_id: string; campaign_id: string | null; name: string; objective: AdObjective; budget_type: AdBudgetType; budget_mxn: number
   starts_on: string; ends_on: string | null; status: AdStatus; ads_manager_url: string; notes: string
+  ad_account_id: string | null; meta_campaign_id: string | null; meta_campaign_name: string | null
+  insights_synced_at: string | null; insights_requested_at: string | null; insights_error: string | null
 }
 
-export async function loadAd(id: string): Promise<{ ad: AdRow; checklist: ChecklistRow[] } | null> {
+export async function loadAd(id: string): Promise<{ ad: AdRow; checklist: ChecklistRow[]; results: AdResults | null } | null> {
   const supabase = await createClient()
   const { data } = await supabase.from('ad_plans').select(AD_COLUMNS).eq('id', id).maybeSingle()
   if (!data) return null
-  return { ad: { ...(data as AdRow), budget_mxn: Number(data.budget_mxn) }, checklist: await loadChecklist('ad_plan_id', id) }
+  const ad: AdRow = { ...(data as AdRow), budget_mxn: Number(data.budget_mxn) }
+  const [checklist, results] = await Promise.all([loadChecklist('ad_plan_id', id), loadAdResults(ad)])
+  return { ad, checklist, results }
 }
 
 export interface ActivityOccurrence { id: string; kind: ActivityKind; title: string; startsAt: string; allDay: boolean; color: string; tz: string }

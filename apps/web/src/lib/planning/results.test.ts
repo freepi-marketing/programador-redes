@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountState, costPerResult, money, plannedToDate, resultFor, timeAgo, type InsightTotals } from './results'
+import { accountState, costPerResult, money, moneyOrDash, plannedToDate, resultFor, spendShare, timeAgo, type InsightTotals } from './results'
 
 const t: InsightTotals = { spend: 900, impressions: 10000, reach: 6000, clicks: 300, linkClicks: 200, leads: 30, purchases: 3, engagements: 450 }
 const now = new Date('2026-11-10T18:00:00Z')
@@ -29,6 +29,14 @@ describe('resultados', () => {
     expect(money(3000, 'MXN')).toBe('$3,000')
     expect(money(12.5, 'MXN')).toBe('$12.50')
     expect(money(100, 'USD')).toContain('USD')
+  })
+  it('sin dato se muestra guion, nunca $0', () => {
+    expect(moneyOrDash(null, 'MXN')).toBe('—')
+    expect(moneyOrDash(0, 'MXN')).toBe('$0')
+    expect(spendShare(null, 100)).toBeNull()
+    expect(spendShare(50, 0)).toBeNull()
+    expect(spendShare(50, 100)).toBe(50)
+    expect(spendShare(500, 100)).toBe(100)
   })
   it('estado de la cuenta publicitaria', () => {
     expect(accountState({ status: 'active', tokenExpiresAt: null }, now)).toEqual({ tone: 'success', label: 'Conectada' })

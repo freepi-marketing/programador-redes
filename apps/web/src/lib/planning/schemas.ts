@@ -71,10 +71,14 @@ export const adSchema = z
     endsOn: optionalDay,
     status: z.enum(AD_STATUSES),
     adsManagerUrl: z.union([z.literal(''), z.string().trim().regex(/^https:\/\/\S+$/, 'El enlace debe empezar con https://')]),
+    adAccountId: optionalId,
+    metaCampaignId: z.union([z.literal(''), z.string().regex(/^\d+$/, 'Campaña de Meta inválida.')]).transform((v) => v || null),
+    metaCampaignName: z.string().trim().max(200).transform((v) => v || null),
     notes,
     checklist: checklistSchema,
   })
   .refine((v) => !v.endsOn || v.endsOn >= v.startsOn, { message: 'El anuncio termina antes de empezar.', path: ['endsOn'] })
+  .refine((v) => !v.metaCampaignId || v.adAccountId, { message: 'Elige la cuenta publicitaria.', path: ['metaCampaignId'] })
 
 export type ActivityInput = z.input<typeof activitySchema>
 export type CampaignInput = z.input<typeof campaignSchema>
