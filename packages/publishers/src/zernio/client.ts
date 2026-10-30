@@ -111,7 +111,8 @@ export function createZernioClient(apiKey: string, opts: { baseUrl?: string; tim
       return normalizePost(data)
     },
     async getAnalytics(query: { platform: string; accountId?: string; fromDate: string; page: number; limit: number }): Promise<ZernioAnalytics> {
-      const params = new URLSearchParams({ platform: query.platform, fromDate: query.fromDate, page: String(query.page), limit: String(query.limit) })
+      // Las más nuevas primero: el tope de 100 debe quedarse con las recientes.
+      const params = new URLSearchParams({ platform: query.platform, fromDate: query.fromDate, page: String(query.page), limit: String(query.limit), sortBy: 'date', order: 'desc' })
       if (query.accountId) params.set('accountId', query.accountId)
       const { data } = await request<Partial<ZernioAnalytics> | null>('GET', `/analytics?${params}`)
       return { posts: data?.posts ?? [], pagination: data?.pagination }

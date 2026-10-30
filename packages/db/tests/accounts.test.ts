@@ -48,4 +48,14 @@ describe('upsertSocialAccount', () => {
       }),
     ).rejects.toBeTruthy()
   })
+
+  it('al reconectar limpia el estado de estadísticas para leerlas de nuevo', async () => {
+    const brandId = await newBrand()
+    const base = { brandId, network: 'instagram' as const, externalId: '179', displayName: '@marca', avatarUrl: null, scopes: [] }
+    const id = await upsertSocialAccount(admin, { ...base, accessToken: 'VIEJO' })
+    await admin.from('social_accounts').update({ stats_synced_at: new Date().toISOString(), stats_error: 'sin permiso' }).eq('id', id)
+    await upsertSocialAccount(admin, { ...base, accessToken: 'NUEVO' })
+    const { data } = await admin.from('social_accounts').select('stats_synced_at, stats_error').eq('id', id).single()
+    expect(data).toEqual({ stats_synced_at: null, stats_error: null })
+  })
 })

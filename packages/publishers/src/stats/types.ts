@@ -22,8 +22,9 @@ export interface PostStat {
   retention: RetentionPoint[] | null
 }
 
+/** Métricas de un día ya cerrado, con su fecha real. */
 export interface AccountDay {
-  followers: number | null
+  day: string
   views: number | null
   reach: number | null
   interactions: number | null
@@ -31,7 +32,9 @@ export interface AccountDay {
 
 export interface AccountStats {
   posts: PostStat[]
-  today: AccountDay
+  /** Foto de seguidores de hoy; null si la red no la dio. */
+  followers: number | null
+  days: AccountDay[]
   history?: { day: string; followers: number }[]
   warnings: string[]
 }

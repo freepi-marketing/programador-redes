@@ -14,6 +14,8 @@ const RETRY_SAME = new Set([2207001, 2207003, 2207027, 2207032])
 const RETRY_NEW_CONTAINER = new Set([2207006, 2207008, 2207020, 2207053])
 const ACCOUNT_SUBCODES = new Set([2207050, 2207051])
 const RATE_LIMIT_CODES = new Set([4, 17, 32, 613])
+// Límite por cuenta (Business Use Case): 80001 páginas, 80002 Instagram y el resto del rango 80000.
+const isBusinessUseCaseLimit = (code: number) => code >= 80000 && code < 81000
 // Errores genéricos de Graph: Meta pudo o no haber hecho el cambio.
 const AMBIGUOUS_CODES = new Set([1, 2, -1, -2])
 
@@ -58,7 +60,7 @@ export function classifyMetaError(err: unknown): ClassifiedError {
     if (subcode && RETRY_SAME.has(subcode)) {
       return { category: 'transient', message: `Falla temporal de Meta: ${detail}` }
     }
-    if (code !== undefined && RATE_LIMIT_CODES.has(code)) {
+    if (isMetaRateLimit(err)) {
       return { category: 'transient', message: 'Meta pidió esperar por exceso de llamadas.', retryInSec: 900 }
     }
     if (status >= 500 || (code !== undefined && AMBIGUOUS_CODES.has(code))) {
@@ -74,6 +76,11 @@ export function classifyMetaError(err: unknown): ClassifiedError {
     return { category: 'content', message: 'Error inesperado al publicar.' }
   }
   return { category: 'transient', message: 'Error inesperado al publicar.' }
+}
+
+/** Meta pide esperar: límite de la app, del usuario o de la cuenta. */
+export function isMetaRateLimit(err: unknown): boolean {
+  return err instanceof GraphError && err.code !== undefined && (RATE_LIMIT_CODES.has(err.code) || isBusinessUseCaseLimit(err.code))
 }
 
 /** El token ya no sirve (190: vencido o revocado; 102: sesión inválida): la cuenta debe reconectarse. */

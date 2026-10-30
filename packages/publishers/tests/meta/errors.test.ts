@@ -6,6 +6,11 @@ const graph = (status: number, code?: number, subcode?: number, userMessage?: st
   new GraphError('error de Meta', status, code, subcode, {}, userMessage)
 
 describe('classifyMetaError', () => {
+  it.each([80000, 80001, 80002, 80006, 80014])('el límite por cuenta %i es temporal, no falla la publicación', (code) => {
+    expect(classifyMetaError(graph(400, code))).toMatchObject({ category: 'transient', retryInSec: 900 })
+    expect(isAmbiguousMetaError(graph(400, code))).toBe(false)
+  })
+
   it('token vencido o sin permiso: hay que reconectar la cuenta', () => {
     expect(classifyMetaError(graph(400, 190)).category).toBe('account')
     expect(classifyMetaError(graph(403, 10)).category).toBe('account')

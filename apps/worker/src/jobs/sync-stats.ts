@@ -2,17 +2,26 @@ import { readSecret, type Db, type Json } from '@programador/db'
 import {
   createZernioClient,
   isMetaTokenError,
+  localDay,
   readFacebookStats,
   readInstagramStats,
   readTikTokStats,
+  sanitize,
+  shiftDay,
+  startOfLocalDay,
+  statsWindow,
   type AccountStats,
   type GraphClient,
   type PostStat,
+  type StatsWindow,
 } from '@programador/publishers'
 import { isInstagramLogin } from '../publish/route-instagram'
 
 const STALE_MS = 3 * 3_600_000
-const LOOKBACK_MS = 90 * 86_400_000
+const FULL_LOOKBACK_DAYS = 90
+const RECENT_LOOKBACK_DAYS = 30
+const OLD_POSTS_REFRESH_MS = 86_400_000
+const TOKEN_REJECTED = 'Meta rechazó el token; reconecta la cuenta'
 const ACCOUNTS_PER_RUN = 10
 const MAX_ERROR_LENGTH = 1000
 
@@ -23,20 +32,24 @@ export interface StatsAccount {
   external_id: string
   meta: unknown
   access_token_secret_id: string | null
+  brands: { timezone: string } | null
 }
 
-type Reader = (account: StatsAccount, token: string, since: Date) => Promise<AccountStats>
+type Reader = (account: StatsAccount, token: string, since: Date, window: StatsWindow) => Promise<AccountStats>
 export type StatsReaders = Record<'instagram' | 'facebook' | 'tiktok', Reader>
 
 export function createStatsReaders(graph: GraphClient, instagramGraph: GraphClient): StatsReaders {
   return {
-    instagram: (a, token, since) =>
-      readInstagramStats(isInstagramLogin((a.meta ?? {}) as Record<string, unknown>) ? instagramGraph : graph, a.external_id, token, since),
-    facebook: (a, token, since) => readFacebookStats(graph, a.external_id, token, since),
+    instagram: (a, token, since, window) =>
+      readInstagramStats(isInstagramLogin((a.meta ?? {}) as Record<string, unknown>) ? instagramGraph : graph, a.external_id, token, since, window),
+    facebook: (a, token, since, window) => readFacebookStats(graph, a.external_id, token, since, window),
     // En TikTok el token guardado es la llave de Zernio y external_id es la cuenta en Zernio.
-    tiktok: (a, token, since) => readTikTokStats(createZernioClient(token), a.external_id, since.toISOString().slice(0, 10)),
+    tiktok: (a, token, since, window) => readTikTokStats(createZernioClient(token), a.external_id, localDay(since, a.brands?.timezone ?? 'UTC'), window.today),
   }
 }
+
+/** Las columnas son bigint: se redondea y lo que no es número es "sin dato". */
+const int = (value: number | null): number | null => (value !== null && Number.isFinite(value) ? Math.round(value) : null)
 
 const toRow = (p: PostStat) => ({
   external_post_id: p.externalId,
@@ -45,14 +58,14 @@ const toRow = (p: PostStat) => ({
   permalink: p.permalink,
   thumbnail_url: p.thumbnailUrl,
   media_type: p.mediaType,
-  views: p.views,
-  reach: p.reach,
-  likes: p.likes,
-  comments: p.comments,
-  shares: p.shares,
-  saves: p.saves,
-  clicks: p.clicks,
-  avg_watch_ms: p.avgWatchMs,
+  views: int(p.views),
+  reach: int(p.reach),
+  likes: int(p.likes),
+  comments: int(p.comments),
+  shares: int(p.shares),
+  saves: int(p.saves),
+  clicks: int(p.clicks),
+  avg_watch_ms: int(p.avgWatchMs),
   completion_rate: p.completionRate,
   retention: p.retention as unknown as Json,
 })
@@ -81,18 +94,39 @@ async function savePosts(db: Db, account: StatsAccount, posts: PostStat[], now: 
   if (error) throw error
 }
 
-async function saveDays(db: Db, account: StatsAccount, stats: AccountStats, now: Date): Promise<void> {
-  const day = now.toISOString().slice(0, 10)
+async function saveDays(db: Db, account: StatsAccount, stats: AccountStats, today: string): Promise<void> {
   const keys = { social_account_id: account.id, brand_id: account.brand_id }
-  // Solo las columnas con dato: al chocar con la fila del día, las demás se conservan.
-  const known = Object.fromEntries(Object.entries(stats.today).filter(([, v]) => v !== null))
   const upsert = async (rows: Record<string, unknown>[]) => {
     const { error } = await db.from('account_stats_daily').upsert(rows as never, { onConflict: 'social_account_id,day' })
     if (error) throw error
   }
-  const history = (stats.history ?? []).filter((h) => h.day !== day).map((h) => ({ ...keys, day: h.day, followers: h.followers }))
+  const history = (stats.history ?? []).flatMap((h) => {
+    const followers = int(h.followers)
+    return followers === null ? [] : [{ ...keys, day: h.day, followers }]
+  })
   if (history.length) await upsert(history)
-  if (Object.keys(known).length) await upsert([{ ...keys, day, ...known }])
+  // Solo columnas con dato: lo tardío reemplaza a lo anterior y un null no borra nada.
+  for (const { day, ...metrics } of stats.days) {
+    const known = Object.fromEntries(Object.entries(metrics).map(([k, v]) => [k, int(v)]).filter(([, v]) => v !== null))
+    if (Object.keys(known).length) await upsert([{ ...keys, day, ...known }])
+  }
+  const followers = int(stats.followers)
+  if (followers !== null) await upsert([{ ...keys, day: today, followers }])
+}
+
+/** Publicaciones viejas una vez al día; si ninguna se leyó en 24 h, toca la lectura completa. */
+async function lookbackDays(db: Db, account: StatsAccount, window: StatsWindow, timeZone: string, now: Date): Promise<number> {
+  const cutoff = startOfLocalDay(shiftDay(window.today, -RECENT_LOOKBACK_DAYS), timeZone).toISOString()
+  const { data, error } = await db
+    .from('post_stats')
+    .select('synced_at')
+    .eq('social_account_id', account.id)
+    .lt('published_at', cutoff)
+    .order('synced_at', { ascending: false })
+    .limit(1)
+  if (error) throw error
+  const last = data?.[0]?.synced_at
+  return last && now.getTime() - Date.parse(last) < OLD_POSTS_REFRESH_MS ? RECENT_LOOKBACK_DAYS : FULL_LOOKBACK_DAYS
 }
 
 const errorMessage = (err: unknown): string => {
@@ -101,14 +135,15 @@ const errorMessage = (err: unknown): string => {
   return typeof message === 'string' ? message : 'Error desconocido'
 }
 
-async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, account: StatsAccount, now: Date): Promise<string | null> {
+async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, account: StatsAccount, token: string, now: Date): Promise<string | null> {
   const reader = readers[account.network as keyof StatsReaders]
   if (!reader) throw new Error(`Red sin lector de estadísticas: ${account.network}`)
-  const token = account.access_token_secret_id ? await readSecret(db, account.access_token_secret_id) : null
-  if (!token) throw new Error('No hay token guardado para la cuenta.')
-  const stats = await reader(account, token, new Date(now.getTime() - LOOKBACK_MS))
+  const timeZone = account.brands?.timezone ?? 'UTC'
+  const window = statsWindow(now, timeZone)
+  const back = await lookbackDays(db, account, window, timeZone, now)
+  const stats = await reader(account, token, startOfLocalDay(shiftDay(window.today, -back), timeZone), window)
   await savePosts(db, account, stats.posts, now)
-  await saveDays(db, account, stats, now)
+  await saveDays(db, account, stats, window.today)
   return stats.warnings.length ? stats.warnings.join('; ') : null
 }
 
@@ -117,7 +152,7 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
   const staleBefore = new Date(now.getTime() - STALE_MS).toISOString()
   const { data, error } = await db
     .from('social_accounts')
-    .select('id, brand_id, network, external_id, meta, access_token_secret_id')
+    .select('id, brand_id, network, external_id, meta, access_token_secret_id, brands(timezone)')
     .eq('status', 'active')
     .or(`stats_synced_at.is.null,stats_synced_at.lt.${staleBefore}`)
     .order('stats_synced_at', { ascending: true, nullsFirst: true })
@@ -127,16 +162,19 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
   for (const account of data ?? []) {
     let statsError: string | null = null
     let reconnect = false
+    let token: string | null = null
     try {
-      statsError = await syncAccount({ db, readers }, account, now)
+      token = account.access_token_secret_id ? await readSecret(db, account.access_token_secret_id) : null
+      if (!token) throw new Error('No hay token guardado para la cuenta.')
+      statsError = await syncAccount({ db, readers }, account, token, now)
     } catch (err) {
-      statsError = errorMessage(err)
       reconnect = isMetaTokenError(err)
-      console.error(`[sync-stats] ${account.id}:`, statsError)
+      statsError = reconnect ? TOKEN_REJECTED : errorMessage(err)
+      console.error(`[sync-stats] ${account.id}:`, sanitize(statsError, token))
     }
     const { error: updateError } = await db
       .from('social_accounts')
-      .update({ stats_synced_at: now.toISOString(), stats_error: statsError?.slice(0, MAX_ERROR_LENGTH) ?? null })
+      .update({ stats_synced_at: now.toISOString(), stats_error: statsError === null ? null : sanitize(statsError, token).slice(0, MAX_ERROR_LENGTH) })
       .eq('id', account.id)
     if (updateError) console.error(`[sync-stats] ${account.id}:`, updateError.message)
     if (reconnect && account.access_token_secret_id) {

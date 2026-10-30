@@ -97,12 +97,22 @@ describe('estadísticas', () => {
     const staleBefore = '2026-11-01T12:00:00.000Z'
     const select = () => admin
       .from('social_accounts')
-      .select('id')
+      .select('id, brands(timezone)')
       .eq('brand_id', brand_id)
       .or(`stats_synced_at.is.null,stats_synced_at.lt.${staleBefore}`)
       .order('stats_synced_at', { ascending: true, nullsFirst: true })
-    expect((await select()).data).toEqual([{ id: social_account_id }])
+    expect((await select()).data).toEqual([{ id: social_account_id, brands: { timezone: 'America/Mexico_City' } }])
     await admin.from('social_accounts').update({ stats_synced_at: '2026-11-01T13:00:00.000Z' }).eq('id', social_account_id)
     expect((await select()).data).toEqual([])
+  })
+
+  it('el dato tardío reemplaza al anterior y sin columna no se borra', async () => {
+    const { social_account_id, brand_id } = await setup()
+    const onConflict = 'social_account_id,day'
+    const day = '2026-10-30'
+    await admin.from('account_stats_daily').upsert({ social_account_id, brand_id, day, views: 5, reach: 3 }, { onConflict })
+    await admin.from('account_stats_daily').upsert({ social_account_id, brand_id, day, views: 9 }, { onConflict })
+    const { data } = await admin.from('account_stats_daily').select('views, reach').eq('social_account_id', social_account_id).eq('day', day).single()
+    expect(data).toEqual({ views: 9, reach: 3 })
   })
 })

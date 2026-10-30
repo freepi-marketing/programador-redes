@@ -42,6 +42,9 @@ export async function upsertSocialAccount(db: Db, input: SocialAccountInput): Pr
     scopes: input.scopes,
     status: 'active' as const,
     meta: (input.meta ?? {}) as NonNullable<Json>,
+    // Al reconectar, las estadísticas se leen de nuevo sin arrastrar el error anterior.
+    stats_synced_at: null,
+    stats_error: null,
   }
 
   let id: string

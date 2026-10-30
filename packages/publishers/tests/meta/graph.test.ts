@@ -127,3 +127,12 @@ describe('createGraphClient: timeout por llamada', () => {
     expect(await c.postUrl('https://rupload.facebook.com/video-upload/v26.0/V1', {}, { timeoutMs: 5_000 })).toEqual({ success: true })
   })
 })
+
+describe('onResponse', () => {
+  it('expone los encabezados, también en un error', async () => {
+    server.use(http.get('https://graph.facebook.com/v23.0/x', () => HttpResponse.json({ error: { message: 'no', code: 80001 } }, { status: 400, headers: { 'x-business-use-case-usage': '{}' } })))
+    const seen: (string | null)[] = []
+    await expect(client.get('x', {}, { onResponse: (r) => seen.push(r.headers.get('x-business-use-case-usage')) })).rejects.toMatchObject({ code: 80001 })
+    expect(seen).toEqual(['{}'])
+  })
+})

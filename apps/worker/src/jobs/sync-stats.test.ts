@@ -5,10 +5,10 @@ import { createStatsReaders, syncStats, type StatsReaders } from './sync-stats'
 
 const now = new Date('2026-11-01T15:00:00Z')
 
-type Acc = { id: string; brand_id: string; network: string; external_id: string; meta: object; access_token_secret_id: string | null }
-const acc = (id: string, network = 'instagram', extra: Partial<Acc> = {}): Acc => ({ id, brand_id: `b-${id}`, network, external_id: `ext-${id}`, meta: {}, access_token_secret_id: `s-${id}`, ...extra })
+type Acc = { id: string; brand_id: string; network: string; external_id: string; meta: object; access_token_secret_id: string | null; brands: { timezone: string } | null }
+const acc = (id: string, network = 'instagram', extra: Partial<Acc> = {}): Acc => ({ id, brand_id: `b-${id}`, network, external_id: `ext-${id}`, meta: {}, access_token_secret_id: `s-${id}`, brands: { timezone: 'UTC' }, ...extra })
 
-function fakeDb(accounts: Acc[], existing: Record<string, unknown>[] = []) {
+function fakeDb(accounts: Acc[], existing: Record<string, unknown>[] = [], lastOldSync: string | null = null) {
   const selection: { or?: string; order?: unknown[]; limit?: number; status?: string } = {}
   const updates: { id: string; value: Record<string, unknown>; filters: [string, unknown][] }[] = []
   const upserts: { table: string; rows: Record<string, unknown>[]; onConflict?: string }[] = []
@@ -16,7 +16,11 @@ function fakeDb(accounts: Acc[], existing: Record<string, unknown>[] = []) {
     from: (table: string) => ({
       select: () => {
         if (table === 'post_stats') {
-          const q = { eq: () => q, in: async () => ({ data: existing, error: null }) }
+          const q = {
+            eq: () => q, lt: () => q, order: () => q,
+            in: async () => ({ data: existing, error: null }),
+            limit: async () => ({ data: lastOldSync ? [{ synced_at: lastOldSync }] : [], error: null }),
+          }
           return q
         }
         const q = {
@@ -50,7 +54,7 @@ const stat = (id: string, extra: Partial<PostStat> = {}): PostStat => ({
   externalId: id, publishedAt: '2026-10-01T12:00:00Z', caption: 'Hola', permalink: null, thumbnailUrl: null, mediaType: null,
   views: 10, reach: null, likes: 0, comments: null, shares: null, saves: null, clicks: null, avgWatchMs: null, completionRate: null, retention: null, ...extra,
 })
-const result = (extra: Partial<AccountStats> = {}): AccountStats => ({ posts: [], today: { followers: null, views: null, reach: null, interactions: null }, warnings: [], ...extra })
+const result = (extra: Partial<AccountStats> = {}): AccountStats => ({ posts: [], followers: null, days: [], warnings: [], ...extra })
 const readers = (over: Partial<StatsReaders> = {}): StatsReaders => ({
   instagram: vi.fn(async () => result()),
   facebook: vi.fn(async () => result()),
@@ -72,30 +76,58 @@ describe('syncStats', () => {
     const r = readers()
     const { db } = fakeDb([acc('i'), acc('f', 'facebook'), acc('t', 'tiktok')])
     await syncStats({ db, readers: r }, now)
-    const since = new Date('2026-08-03T15:00:00Z')
-    expect(r.instagram).toHaveBeenCalledWith(expect.objectContaining({ id: 'i' }), 'token-s-i', since)
-    expect(r.facebook).toHaveBeenCalledWith(expect.objectContaining({ id: 'f' }), 'token-s-f', since)
-    expect(r.tiktok).toHaveBeenCalledWith(expect.objectContaining({ external_id: 'ext-t' }), 'token-s-t', since)
+    const since = new Date('2026-08-03T00:00:00Z')
+    const window = expect.objectContaining({ today: '2026-11-01' })
+    expect(r.instagram).toHaveBeenCalledWith(expect.objectContaining({ id: 'i' }), 'token-s-i', since, window)
+    expect(r.facebook).toHaveBeenCalledWith(expect.objectContaining({ id: 'f' }), 'token-s-f', since, window)
+    expect(r.tiktok).toHaveBeenCalledWith(expect.objectContaining({ external_id: 'ext-t' }), 'token-s-t', since, window)
+  })
+
+  it('las publicaciones viejas se releen una vez al día; si no, solo 30 días', async () => {
+    const since = (lastOldSync: string | null) => {
+      const r = readers()
+      return syncStats({ db: fakeDb([acc('a')], [], lastOldSync).db, readers: r }, now).then(() => (r.instagram as ReturnType<typeof vi.fn>).mock.calls[0]![2])
+    }
+    expect(await since('2026-11-01T10:00:00Z')).toEqual(new Date('2026-10-02T00:00:00Z'))
+    expect(await since('2026-10-31T10:00:00Z')).toEqual(new Date('2026-08-03T00:00:00Z'))
+    expect(await since(null)).toEqual(new Date('2026-08-03T00:00:00Z'))
+  })
+
+  it('usa la zona de la marca para hoy, los días y el inicio', async () => {
+    const r = readers({ instagram: vi.fn(async () => result({ followers: 7 })) })
+    const { db, upserts } = fakeDb([acc('a', 'instagram', { brands: { timezone: 'America/Mexico_City' } })])
+    await syncStats({ db, readers: r }, new Date('2026-11-01T03:00:00Z'))
+    const [, , since, window] = (r.instagram as ReturnType<typeof vi.fn>).mock.calls[0]!
+    expect(window.today).toBe('2026-10-31')
+    expect(window.days.map((d: { day: string }) => d.day)).toEqual(['2026-10-30', '2026-10-29'])
+    expect(since).toEqual(new Date('2026-08-02T06:00:00Z'))
+    expect(upserts[0]!.rows).toEqual([{ social_account_id: 'a', brand_id: 'b-a', day: '2026-10-31', followers: 7 }])
   })
 
   it('guarda publicaciones y el día de hoy; marca la sincronización y limpia el error', async () => {
     const { db, upserts, updates } = fakeDb([acc('a')])
     const r = readers({ instagram: async () => result({
-      posts: [stat('p1', { retention: [{ sec: 0, share: 1 }], completionRate: 0.5, avgWatchMs: 1000 })],
-      today: { followers: 100, views: 0, reach: null, interactions: null },
+      posts: [stat('p1', { retention: [{ sec: 0, share: 1 }], completionRate: 0.5, avgWatchMs: 1000.4, views: 10.6, shares: Infinity })],
+      followers: 100,
+      days: [
+        { day: '2026-10-31', views: 0, reach: null, interactions: 2.5 },
+        { day: '2026-10-30', views: null, reach: null, interactions: null },
+      ],
     }) })
     await syncStats({ db, readers: r }, now)
     const posts = upserts.find((u) => u.table === 'post_stats')!
     expect(posts.onConflict).toBe('social_account_id,external_post_id')
     expect(posts.rows[0]).toMatchObject({
-      social_account_id: 'a', brand_id: 'b-a', external_post_id: 'p1', views: 10, likes: 0, reach: null, avg_watch_ms: 1000, completion_rate: 0.5,
+      social_account_id: 'a', brand_id: 'b-a', external_post_id: 'p1', views: 11, likes: 0, reach: null, shares: null, avg_watch_ms: 1000, completion_rate: 0.5,
       retention: [{ sec: 0, share: 1 }], synced_at: now.toISOString(),
     })
     const days = upserts.filter((u) => u.table === 'account_stats_daily')
-    expect(days).toHaveLength(1)
-    expect(days[0]!.onConflict).toBe('social_account_id,day')
-    // Sin las columnas null: una lectura sin dato no borra lo guardado hoy.
-    expect(days[0]!.rows).toEqual([{ social_account_id: 'a', brand_id: 'b-a', day: '2026-11-01', followers: 100, views: 0 }])
+    expect(days.every((u) => u.onConflict === 'social_account_id,day')).toBe(true)
+    // Cada día con su fecha; sin columnas null para no borrar lo guardado; seguidores solo en hoy.
+    expect(days.map((u) => u.rows)).toEqual([
+      [{ social_account_id: 'a', brand_id: 'b-a', day: '2026-10-31', views: 0, interactions: 3 }],
+      [{ social_account_id: 'a', brand_id: 'b-a', day: '2026-11-01', followers: 100 }],
+    ])
     expect(updates).toEqual([expect.objectContaining({ id: 'a', value: { stats_synced_at: now.toISOString(), stats_error: null } })])
   })
 
@@ -113,18 +145,15 @@ describe('syncStats', () => {
     expect(upserts.find((u) => u.table === 'post_stats')!.rows).toHaveLength(1)
   })
 
-  it('el historial solo escribe seguidores y no duplica hoy; sin datos no crea fila de hoy', async () => {
+  it('el historial solo escribe seguidores con su fecha; sin datos no crea filas', async () => {
     const { db, upserts } = fakeDb([acc('t', 'tiktok')])
     await syncStats({ db, readers: readers({ tiktok: async () => result({
-      today: { followers: 10, views: null, reach: null, interactions: null },
-      history: [{ day: '2026-10-31', followers: 9 }, { day: '2026-11-01', followers: 10 }],
+      history: [{ day: '2026-10-30', followers: 9 }, { day: '2026-10-31', followers: 10 }],
     }) }) }, now)
-    const rows = upserts.filter((u) => u.table === 'account_stats_daily').flatMap((u) => u.rows)
-    expect(rows).toEqual(expect.arrayContaining([
-      { social_account_id: 't', brand_id: 'b-t', day: '2026-11-01', followers: 10 },
-      { social_account_id: 't', brand_id: 'b-t', day: '2026-10-31', followers: 9 },
-    ]))
-    expect(rows).toHaveLength(2)
+    expect(upserts.filter((u) => u.table === 'account_stats_daily').flatMap((u) => u.rows)).toEqual([
+      { social_account_id: 't', brand_id: 'b-t', day: '2026-10-30', followers: 9 },
+      { social_account_id: 't', brand_id: 'b-t', day: '2026-10-31', followers: 10 },
+    ])
 
     const empty = fakeDb([acc('a')])
     await syncStats({ db: empty.db, readers: readers() }, now)
@@ -147,7 +176,7 @@ describe('syncStats', () => {
     expect(updates.filter((u) => u.id === 'a').map((u) => u.value)).toEqual([{ stats_synced_at: now.toISOString(), stats_error: 'Falta permiso' }])
     const b = updates.filter((u) => u.id === 'b')
     expect(b.map((u) => u.value)).toEqual([
-      { stats_synced_at: now.toISOString(), stats_error: 'Session expired' },
+      { stats_synced_at: now.toISOString(), stats_error: 'Meta rechazó el token; reconecta la cuenta' },
       { status: 'needs_reconnect' },
     ])
     // Si la reconectaron mientras se leía, el token ya es otro y no se pausa.
@@ -170,6 +199,22 @@ describe('syncStats', () => {
     expect(upserts.some((u) => u.rows[0]!.social_account_id === 'c')).toBe(true)
   })
 
+  it('ni stats_error ni el registro llevan el token', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { db, updates } = fakeDb([acc('a'), acc('b')])
+    const ig = vi.fn(async (a: { id: string }) => {
+      if (a.id === 'a') throw new Error('falló con token-s-a en x?access_token=OTRO')
+      return result({ warnings: ['aviso con token-s-b'] })
+    })
+    await syncStats({ db, readers: readers({ instagram: ig }) }, now)
+    const logged = JSON.stringify(log.mock.calls)
+    log.mockRestore()
+    const saved = JSON.stringify(updates)
+    for (const text of [saved, logged]) expect(text).not.toMatch(/token-s-|OTRO/)
+    expect(updates[0]!.value.stats_error).toBe('falló con *** en x?access_token=***')
+    expect(updates[1]!.value.stats_error).toBe('aviso con ***')
+  })
+
   it('stats_error no crece sin límite', async () => {
     const { db, updates } = fakeDb([acc('a')])
     await syncStats({ db, readers: readers({ instagram: async () => result({ warnings: Array.from({ length: 200 }, (_, i) => `aviso largo número ${i}`) }) }) }, now)
@@ -182,10 +227,11 @@ describe('createStatsReaders', () => {
     const seen: string[] = []
     const graphOf = (name: string) => ({ get: async () => { seen.push(name); return { data: [] } } })
     const r = createStatsReaders(graphOf('facebook') as never, graphOf('instagram') as never)
-    await r.instagram(acc('a', 'instagram', { meta: { login: 'instagram' } }), 'T', now)
+    const window = { today: '2026-11-01', days: [], pauseMs: 0 }
+    await r.instagram(acc('a', 'instagram', { meta: { login: 'instagram' } }), 'T', now, window)
     expect(new Set(seen)).toEqual(new Set(['instagram']))
     seen.length = 0
-    await r.instagram(acc('b'), 'T', now)
+    await r.instagram(acc('b'), 'T', now, window)
     expect(new Set(seen)).toEqual(new Set(['facebook']))
   })
 })

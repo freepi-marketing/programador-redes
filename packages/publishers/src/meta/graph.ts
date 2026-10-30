@@ -31,6 +31,8 @@ export interface GraphClientOptions {
 /** Opciones de una llamada: timeoutMs reemplaza al del cliente (p. ej. subidas largas). */
 export interface CallOptions {
   timeoutMs?: number
+  /** Ve los encabezados de la respuesta (p. ej. uso de cuota), también cuando Meta responde con error. */
+  onResponse?: (res: Response) => void
 }
 
 interface GraphBody {
@@ -57,6 +59,7 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
 
   async function send<T>(url: URL | string, init: RequestInit, call: CallOptions = {}): Promise<T> {
     const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(call.timeoutMs ?? timeoutMs) })
+    call.onResponse?.(res)
     const text = await res.text().catch(() => '')
     // Los ids de Instagram (17 dígitos) no caben en un número de JS: se citan antes de leer el JSON.
     const parsed: unknown = (() => {

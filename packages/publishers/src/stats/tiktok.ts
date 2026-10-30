@@ -42,7 +42,7 @@ function toStat(post: ZernioAnalyticsPost, accountId: string): PostStat | null {
 }
 
 /** La llave de Zernio puede ver varias cuentas: solo cuentan las filas de `accountId`. */
-export async function readTikTokStats(zernio: ZernioClient, accountId: string, fromDate: string): Promise<AccountStats> {
+export async function readTikTokStats(zernio: ZernioClient, accountId: string, fromDate: string, today: string): Promise<AccountStats> {
   const warnings: string[] = []
   const posts: PostStat[] = []
   for (let page = 1; posts.length < MAX_POSTS_PER_ACCOUNT; page++) {
@@ -74,7 +74,9 @@ export async function readTikTokStats(zernio: ZernioClient, accountId: string, f
 
   return {
     posts: posts.slice(0, MAX_POSTS_PER_ACCOUNT),
-    today: { followers: history.at(-1)?.followers ?? null, views: null, reach: null, interactions: null },
+    // El último punto puede ser de ayer: cada punto se queda con su fecha y la foto de hoy solo si es de hoy.
+    followers: history.at(-1)?.day === today ? history.at(-1)!.followers : null,
+    days: [],
     ...(history.length ? { history } : {}),
     warnings,
   }
