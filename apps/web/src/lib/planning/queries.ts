@@ -204,3 +204,32 @@ export async function loadPlanning(opts: {
   ])
   return { activities, campaigns, ads }
 }
+
+export interface AdStatsAccount { id: string; brand_id: string; name: string; status: string; token_expires_at: string | null }
+export interface AdStatsRow {
+  id: string; brandId: string; name: string; objective: AdObjective; budgetType: AdBudgetType; budget: number; startsOn: string; endsOn: string | null
+  currency: string; campaignName: string | null; syncedAt: string | null; error: string | null; totals: InsightTotals | null
+}
+
+/** Cuentas publicitarias y anuncios ligados, para la pestaña Anuncios de Estadísticas. */
+export async function loadAdStats(): Promise<{ accounts: AdStatsAccount[]; ads: AdStatsRow[] }> {
+  const supabase = await createClient()
+  const [accounts, ads] = await Promise.all([
+    supabase.from('ad_accounts').select('id, brand_id, name, status, token_expires_at').order('name'),
+    supabase
+      .from('ad_plans')
+      .select(`id, brand_id, name, objective, budget_type, budget_mxn, starts_on, ends_on, meta_campaign_name, insights_synced_at, insights_error, ad_insights_totals(${INSIGHT_COLUMNS}), ad_accounts(currency)`)
+      .not('meta_campaign_id', 'is', null)
+      .not('ad_account_id', 'is', null)
+      .order('starts_on', { ascending: false }),
+  ])
+  if (accounts.error) throw new Error(accounts.error.message)
+  if (ads.error) throw new Error(ads.error.message)
+  return {
+    accounts: accounts.data ?? [],
+    ads: (ads.data ?? []).map((a) => ({
+      id: a.id, brandId: a.brand_id, name: a.name, objective: a.objective, budgetType: a.budget_type, budget: Number(a.budget_mxn), startsOn: a.starts_on, endsOn: a.ends_on,
+      currency: one(a.ad_accounts)?.currency ?? 'MXN', campaignName: a.meta_campaign_name, syncedAt: a.insights_synced_at, error: a.insights_error, totals: rowTotals(a.ad_insights_totals),
+    })),
+  }
+}

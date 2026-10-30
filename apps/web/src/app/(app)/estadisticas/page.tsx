@@ -10,8 +10,10 @@ import {
 } from '@/lib/stats/summary'
 import { dayKeyInTz, TEAM_TZ } from '@/lib/time'
 import { CopyLink } from '../posts/copy-link'
+import { AdsTab } from './ads-tab'
 import { FollowerChart } from './follower-chart'
 import { PostThumb } from './post-thumb'
+import { Stat } from './stat'
 
 type Params = { marca?: string; red?: string; periodo?: string; tab?: string; orden?: string }
 
@@ -59,7 +61,14 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
       } />
 
       {tab === 'anuncios' ? (
-        <EmptyState title="Conecta tus cuentas publicitarias" body="Aquí verás el gasto contra lo planeado, los resultados y el costo por resultado de cada anuncio." />
+        <AdsTab
+          brands={brands}
+          brand={brand}
+          days={days}
+          now={now}
+          brandHref={(id) => href({ marca: id })}
+          periodHref={(p) => href({ periodo: p === 30 ? undefined : String(p) })}
+        />
       ) : (
         <>
           <div className="space-y-2">
@@ -145,16 +154,6 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         </>
       )}
     </div>
-  )
-}
-
-function Stat({ label, value, hint, className }: { label: string; value: string; hint?: string; className?: string }) {
-  return (
-    <Card className={`space-y-1.5 px-4 py-3 ${className ?? ''}`}>
-      <p className="eyebrow">{label}</p>
-      <p className="text-stat text-fg">{value}</p>
-      {hint && <p className="text-meta text-muted">{hint}</p>}
-    </Card>
   )
 }
 

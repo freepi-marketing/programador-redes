@@ -1,3 +1,4 @@
+import { shiftDay } from '@/lib/time'
 import type { Tone } from '@/lib/ui/tone'
 import type { AdBudgetType, AdObjective } from './constants'
 
@@ -86,4 +87,52 @@ export function timeAgo(iso: string | null, now: Date): string {
   if (hours < 24) return `Actualizado hace ${hours} h`
   const days = Math.round(hours / 24)
   return `Actualizado hace ${days} ${days === 1 ? 'día' : 'días'}`
+}
+
+export function adRunsInPeriod(ad: { startsOn: string; endsOn: string | null }, days: number, today: string): boolean {
+  return ad.startsOn <= today && (!ad.endsOn || ad.endsOn >= shiftDay(today, -(days - 1)))
+}
+
+export interface LinkedAd {
+  objective: AdObjective
+  budgetType: AdBudgetType
+  budget: number
+  startsOn: string
+  endsOn: string | null
+  currency: string
+  /** Hoy en la zona de la marca del anuncio. */
+  today: string
+  totals: InsightTotals | null
+}
+
+export interface AdsSummary {
+  /** null con monedas distintas: el dinero no se suma. */
+  currency: string | null
+  spend: number | null
+  planned: number
+  reach: number | null
+  clicks: number | null
+  /** Uno por objetivo: alcance y compras no se pueden sumar entre sí. */
+  results: { objective: AdObjective; result: number; cost: number | null }[]
+}
+
+export function summarizeAds(ads: LinkedAd[]): AdsSummary {
+  const withData = ads.filter((a): a is LinkedAd & { totals: InsightTotals } => a.totals !== null)
+  const currencies = new Set(withData.map((a) => a.currency))
+  const currency = currencies.size > 1 ? null : ([...currencies][0] ?? 'MXN')
+  const byObjective = new Map<AdObjective, { result: number; spend: number | null }>()
+  for (const ad of withData) {
+    const result = resultFor(ad.objective, ad.totals)
+    if (result === null) continue
+    const seen = byObjective.get(ad.objective)
+    byObjective.set(ad.objective, { result: (seen?.result ?? 0) + result, spend: sumKnown([seen?.spend ?? null, ad.totals.spend]) })
+  }
+  return {
+    currency,
+    spend: currency === null ? null : sumKnown(withData.map((a) => a.totals.spend)),
+    planned: withData.reduce((total, a) => total + plannedToDate(a, a.today), 0),
+    reach: sumKnown(withData.map((a) => a.totals.reach)),
+    clicks: sumKnown(withData.map((a) => a.totals.clicks)),
+    results: [...byObjective].map(([objective, { result, spend }]) => ({ objective, result, cost: currency === null ? null : costPerResult(spend, result) })),
+  }
 }

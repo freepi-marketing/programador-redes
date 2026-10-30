@@ -80,6 +80,19 @@ describe('seguidores', () => {
     expect(series.get('a')).toEqual([{ day: '2026-10-01', followers: 10 }, { day: '2026-10-03', followers: 12 }])
     expect(series.get('b')).toEqual([{ day: '2026-10-01', followers: 0 }])
   })
+  it('una foto sin seguidores en D-1 y D-2 no rompe la curva ni el cambio', () => {
+    const rows = [
+      { accountKey: 'a', day: '2026-10-28', followers: 100 },
+      { accountKey: 'a', day: '2026-10-29', followers: null },
+      { accountKey: 'a', day: '2026-10-30', followers: null },
+      { accountKey: 'a', day: '2026-10-31', followers: 104 },
+      { accountKey: 'b', day: '2026-10-30', followers: null },
+    ]
+    const series = followerSeries(dedupeFollowerRows(rows))
+    expect(series.get('a')).toEqual([{ day: '2026-10-28', followers: 100 }, { day: '2026-10-31', followers: 104 }])
+    expect(followersDelta(series.get('a')!)).toBe(4)
+    expect(series.has('b')).toBe(false)
+  })
   it('followersDelta es último menos primero; con menos de 2 puntos, null', () => {
     expect(followersDelta([{ day: 'a', followers: 10 }, { day: 'b', followers: 7 }])).toBe(-3)
     expect(followersDelta([{ day: 'a', followers: 10 }, { day: 'b', followers: 10 }])).toBe(0)

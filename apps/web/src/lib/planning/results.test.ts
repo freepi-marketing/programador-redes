@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountState, costPerResult, money, moneyOrDash, plannedToDate, resultFor, spendShare, timeAgo, type InsightTotals } from './results'
+import { accountState, adRunsInPeriod, costPerResult, money, moneyOrDash, plannedToDate, resultFor, spendShare, summarizeAds, sumKnown, timeAgo, type InsightTotals, type LinkedAd } from './results'
 
 const t: InsightTotals = { spend: 900, impressions: 10000, reach: 6000, clicks: 300, linkClicks: 200, leads: 30, purchases: 3, engagements: 450 }
 const now = new Date('2026-11-10T18:00:00Z')
@@ -49,5 +49,47 @@ describe('resultados', () => {
     expect(timeAgo('2026-11-10T17:55:00Z', now)).toBe('Actualizado hace 5 min')
     expect(timeAgo('2026-11-10T15:00:00Z', now)).toBe('Actualizado hace 3 h')
     expect(timeAgo('2026-11-08T18:00:00Z', now)).toBe('Actualizado hace 2 días')
+  })
+})
+
+const linked = (over: Partial<LinkedAd> = {}): LinkedAd => ({
+  objective: 'leads', budgetType: 'daily', budget: 100, startsOn: '2026-11-01', endsOn: null, currency: 'MXN', today: '2026-11-10', totals: t, ...over,
+})
+
+describe('resumen de anuncios ligados', () => {
+  it('corre en el periodo si se cruza con los últimos N días', () => {
+    expect(adRunsInPeriod({ startsOn: '2026-11-01', endsOn: null }, 7, '2026-11-10')).toBe(true)
+    expect(adRunsInPeriod({ startsOn: '2026-11-11', endsOn: null }, 7, '2026-11-10')).toBe(false)
+    expect(adRunsInPeriod({ startsOn: '2026-10-01', endsOn: '2026-11-03' }, 7, '2026-11-10')).toBe(false)
+    expect(adRunsInPeriod({ startsOn: '2026-10-01', endsOn: '2026-11-04' }, 7, '2026-11-10')).toBe(true)
+  })
+  it('suma gasto, planeado, alcance y clics', () => {
+    const s = summarizeAds([linked(), linked({ totals: { ...t, spend: 100, reach: null, clicks: 1 } })])
+    expect(s).toMatchObject({ currency: 'MXN', spend: 1000, planned: 2000, reach: 6000, clicks: 301 })
+  })
+  it('resultados por objetivo, cada uno con su costo: no se mezclan peras con manzanas', () => {
+    const s = summarizeAds([linked(), linked({ objective: 'traffic' }), linked({ totals: { ...t, spend: 300, leads: 10 } })])
+    expect(s.results).toEqual([
+      { objective: 'leads', result: 40, cost: 30 },
+      { objective: 'traffic', result: 200, cost: 4.5 },
+    ])
+  })
+  it('un anuncio sin resultado no entra al costo del objetivo', () => {
+    const s = summarizeAds([linked({ totals: { ...t, spend: 300, leads: 10 } }), linked({ totals: { ...t, spend: 500, leads: null } })])
+    expect(s.results).toEqual([{ objective: 'leads', result: 10, cost: 30 }])
+  })
+  it('sin datos todo es null, nunca 0, y lo planeado solo cuenta anuncios con datos', () => {
+    const nulls: InsightTotals = { spend: null, impressions: null, reach: null, clicks: null, linkClicks: null, leads: null, purchases: null, engagements: null }
+    expect(summarizeAds([linked({ totals: nulls })])).toMatchObject({ spend: null, reach: null, clicks: null, results: [] })
+    expect(summarizeAds([linked({ totals: null })])).toMatchObject({ spend: null, planned: 0, results: [] })
+  })
+  it('con monedas distintas no se suma dinero', () => {
+    const s = summarizeAds([linked(), linked({ currency: 'USD' })])
+    expect(s).toMatchObject({ currency: null, spend: null, reach: 12000 })
+    expect(s.results).toEqual([{ objective: 'leads', result: 60, cost: null }])
+  })
+  it('sumKnown ignora null', () => {
+    expect(sumKnown([1, null, 2])).toBe(3)
+    expect(sumKnown([null])).toBeNull()
   })
 })
