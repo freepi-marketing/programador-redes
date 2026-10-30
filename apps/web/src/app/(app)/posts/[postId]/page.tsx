@@ -5,6 +5,7 @@ import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
 import { isEditable } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
+import { CopyLink } from '../copy-link'
 import { PostActions, TargetActions } from './post-actions'
 
 export default async function PostPage({ params }: { params: Promise<{ postId: string }> }) {
@@ -52,9 +53,12 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
                     <Tag>{FORMAT_LABEL[t.format]}</Tag>
                     <StatusBadge status={t.status} />
                     {t.permalink && (
-                      <a href={t.permalink} target="_blank" rel="noreferrer" className="ml-auto inline-flex items-center gap-1 text-control text-info-text hover:underline">
-                        Ver publicación<ExternalLink className="size-3.5" aria-hidden />
-                      </a>
+                      <span className="ml-auto inline-flex items-center gap-3">
+                        <CopyLink url={t.permalink} />
+                        <a href={t.permalink} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-control text-info-text hover:underline">
+                          Ver publicación<ExternalLink className="size-3.5" aria-hidden />
+                        </a>
+                      </span>
                     )}
                   </div>
                   {t.caption_override && <p className="whitespace-pre-wrap text-body text-fg-2"><span className="eyebrow mr-1">Texto propio</span>{t.caption_override}</p>}

@@ -250,6 +250,7 @@ export interface PendingItem {
 const PENDING: TargetStatus[] = ['needs_review', 'failed', 'expired', 'paused', 'pending_approval']
 
 export interface BoardItem extends PendingItem {
+  permalink: string | null
   thumbUrl: string | null
   publishedAt: string | null
 }
@@ -262,9 +263,10 @@ export interface BoardColumnData {
 
 const BOARD_LIMIT = 50
 /** Publicación y cuenta embebidas (a uno): una consulta por columna, sin listas de ids en la URL. */
-const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, published_at, posts!inner(base_caption, scheduled_at), social_accounts!inner(network, display_name)'
+const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at), social_accounts!inner(network, display_name)'
 
 interface BoardRow {
+  permalink: string | null
   id: string
   post_id: string
   brand_id: string
@@ -322,6 +324,7 @@ export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData
         lastError: t.last_error,
         caption: t.posts.base_caption,
         publishedAt: t.published_at,
+        permalink: t.permalink,
         thumbUrl: null,
       })
     }

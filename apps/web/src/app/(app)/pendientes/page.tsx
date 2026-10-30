@@ -6,6 +6,7 @@ import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBoard, type BoardItem } from '@/lib/posts/queries'
 import { STATUS_LABEL } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
+import { CopyLink } from '../posts/copy-link'
 import { cn } from '@/lib/ui/cn'
 import type { Tone } from '@/lib/ui/tone'
 
@@ -65,6 +66,7 @@ export default async function PendingPage() {
 function BoardCard({ item: i, problems }: { item: BoardItem; problems: boolean }) {
   const when = i.publishedAt ?? i.scheduledAt
   return (
+    <div className="relative">
     <Link href={`/posts/${i.postId}`} className="flex gap-2.5 rounded-row border border-line bg-surface p-2.5 hover:border-line-strong">
       <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-ctrl bg-line text-muted">
         {i.thumbUrl ? <img src={i.thumbUrl} alt="" className="size-full object-cover" /> : <NetworkIcon network={i.network} className="size-5" />}
@@ -87,5 +89,7 @@ function BoardCard({ item: i, problems }: { item: BoardItem; problems: boolean }
         {problems && <p className={i.lastError ? 'line-clamp-2 text-meta text-danger-text' : 'text-meta text-muted'}>{i.lastError ?? HELP[i.status]}</p>}
       </div>
     </Link>
+    {i.permalink && <CopyLink url={i.permalink} compact className="absolute bottom-2 right-2 p-1" />}
+    </div>
   )
 }

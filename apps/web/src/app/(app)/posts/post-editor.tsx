@@ -8,13 +8,14 @@ import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
+import { separateTimes, separateType } from '@/lib/posts/separate'
 import { groupIssues } from '@/lib/posts/issues'
 import type { PreviewMedia } from '@/lib/posts/preview'
 import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
 import { validatePost } from '@/lib/posts/validate'
 import { cn } from '@/lib/ui/cn'
 import { AccountPicker } from './account-picker'
-import { savePost, type SaveInput } from './actions'
+import { savePost, saveSeparatePosts, type SaveInput } from './actions'
 import { MediaStrip } from './media-strip'
 import { refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
@@ -40,6 +41,14 @@ const TIKTOK_PRIVACY_LABEL: Record<TikTokPrivacy, string> = {
   FOLLOWER_OF_CREATOR: 'Seguidores',
   SELF_ONLY: 'Solo yo',
 }
+
+const GAP_OPTIONS = [
+  { hours: 0, label: 'A la misma hora' },
+  { hours: 1, label: 'Cada hora' },
+  { hours: 2, label: 'Cada 2 horas' },
+  { hours: 4, label: 'Cada 4 horas' },
+  { hours: 24, label: 'Una por día' },
+]
 
 /** 'YYYY-MM-DDTHH:mm' → 'DD/MM HH:mm' */
 const shortLocal = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`
@@ -71,6 +80,8 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [campaignId, setCampaignId] = useState(initial.campaignId ?? '')
   const [tiktok, setTiktok] = useState<TikTokOptions>(initial.tiktok ?? DEFAULT_TIKTOK_OPTIONS)
   const [showLibrary, setShowLibrary] = useState(false)
+  const [separate, setSeparate] = useState(false)
+  const [gapHours, setGapHours] = useState(2)
   const [message, setMessage] = useState<string | null>(null)
   const [serverIssues, setServerIssues] = useState<Record<string, Issue[]>>({})
 
@@ -86,19 +97,37 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const comingSoon = SOON.filter((n) => !accounts.some((a) => a.network === n))
   const active = publishable.filter((a) => enabled.includes(a.id))
   const networks = [...new Set(active.map((a) => a.network))]
-  const available = typesFor(networks.length ? networks : ['instagram', 'facebook'])
+  // Solo al crear: una publicación ya guardada es una sola.
+  const canSeparate = !initial.postId && selectedMedia.length >= 2
+  const isSeparate = separate && canSeparate
+  const available = typesFor(networks.length ? networks : ['instagram', 'facebook']).filter((t) => !isSeparate || t !== 'carrusel')
   const wanted = type ?? suggestType(selectedMedia)
   const effectiveType = available.includes(wanted) ? wanted : available[0]
 
-  const resolved = active.map((a) => ({ account: a, format: formatFor(a.network, effectiveType) }))
-  const enabledTargets = resolved.flatMap(({ account, format }) =>
-    format ? [{ accountId: account.id, network: account.network, format, captionOverride: overrides[account.id] ?? '' }] : [],
-  )
-  const issues: Record<string, Issue[]> = { ...validatePost({ caption, media: selectedMedia, targets: enabledTargets }), ...serverIssues }
-  for (const { account, format } of resolved) {
-    if (!format) issues[account.id] = [{ severity: 'error', code: 'type_unsupported', message: `${NETWORK_LABEL[account.network]} no publica "${CONTENT_TYPE_LABEL[effectiveType]}".` }]
+  const targetsFor = (contentType: ContentType) =>
+    active.flatMap((account) => {
+      const format = formatFor(account.network, contentType)
+      return format ? [{ accountId: account.id, network: account.network, format, captionOverride: overrides[account.id] ?? '' }] : []
+    })
+  // Cada tanda es una publicación: una sola con todo, o una por archivo.
+  const batches = isSeparate
+    ? selectedMedia.map((m) => ({ media: [m], contentType: separateType(m.kind, effectiveType) }))
+    : [{ media: selectedMedia, contentType: effectiveType }]
+  const enabledTargets = targetsFor(batches[0].contentType)
+  const computedIssues: Record<string, Issue[]> = {}
+  for (const batch of batches) {
+    const found = validatePost({ caption, media: batch.media, targets: targetsFor(batch.contentType) })
+    for (const account of active) {
+      const unsupported: Issue[] = formatFor(account.network, batch.contentType)
+        ? []
+        : [{ severity: 'error', code: 'type_unsupported', message: `${NETWORK_LABEL[account.network]} no publica "${CONTENT_TYPE_LABEL[batch.contentType]}".` }]
+      computedIssues[account.id] = [...(computedIssues[account.id] ?? []), ...(found[account.id] ?? []), ...unsupported]
+    }
   }
-  const tiktokFormat = enabledTargets.find((t) => t.network === 'tiktok')?.format
+  const issues: Record<string, Issue[]> = { ...computedIssues, ...serverIssues }
+  const tiktokFormats = batches.flatMap((b) => targetsFor(b.contentType)).filter((t) => t.network === 'tiktok').map((t) => t.format)
+  const tiktokFormat = tiktokFormats.includes('video') ? 'video' : tiktokFormats[0]
+  const times = separateTimes(scheduledLocal, selectedMedia.length, gapHours)
   const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
 
   // Mientras el worker procesa los archivos nuevos, se consulta su estado.
@@ -120,7 +149,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const count = [...text].length
 
   const previewUrl = (m: LibraryItem) => localUrls[m.id] ?? m.thumbUrl
-  const previewMedia: PreviewMedia[] = selectedMedia.map((m) => ({
+  const previewMedia: PreviewMedia[] = batches[0].media.map((m) => ({
     id: m.id,
     kind: m.kind,
     url: previewUrl(m),
@@ -170,6 +199,31 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       mediaIds,
       targets: enabledTargets.map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
       tiktok,
+    }
+    if (isSeparate) {
+      const inputs: SaveInput[] = batches.map((batch, i) => ({
+        ...input,
+        postId: null,
+        scheduledLocal: times[i] || null,
+        mediaIds: batch.media.map((m) => m.id),
+        targets: targetsFor(batch.contentType).map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
+      }))
+      startTransition(async () => {
+        const result = await saveSeparatePosts(inputs, intent)
+        if (result.ok) {
+          if (onSaved) onSaved(result.postIds[0])
+          else router.push('/calendar')
+          return
+        }
+        setMessage(result.error)
+        if (result.issues) setServerIssues(result.issues)
+        if (result.savedMediaIds.length) {
+          // Lo guardado sale de la tanda (un reintento no lo duplica) y lo que falta sigue desde su hora.
+          setMediaIds((prev) => prev.filter((id) => !result.savedMediaIds.includes(id)))
+          if (times[result.savedMediaIds.length]) setScheduledLocal(times[result.savedMediaIds.length])
+        }
+      })
+      return
     }
     startTransition(async () => {
       const result = await savePost(input, intent)
@@ -266,6 +320,38 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
               onReorder={reorderMedia}
               onDismissUpload={dismiss}
             />
+            {canSeparate && (
+              <div className="space-y-2 rounded-row border border-line bg-bg p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-body text-fg">¿Cómo publicarlos?</span>
+                  <div className="inline-flex rounded-ctrl border border-line bg-surface p-0.5" role="radiogroup" aria-label="Cómo publicar los archivos">
+                    {[{ value: false, label: 'En una sola publicación' }, { value: true, label: 'Cada uno por separado' }].map((o) => (
+                      <button
+                        key={o.label}
+                        type="button"
+                        role="radio"
+                        aria-checked={separate === o.value}
+                        onClick={() => setSeparate(o.value)}
+                        className={cn('rounded-[6px] px-3 py-1 text-control', separate === o.value ? 'bg-line text-fg' : 'text-fg-2 hover:text-fg')}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
+                  {isSeparate && (
+                    <Select inline value={gapHours} onChange={(e) => setGapHours(Number(e.target.value))} aria-label="Separación entre publicaciones">
+                      {GAP_OPTIONS.map((g) => <option key={g.hours} value={g.hours}>{g.label}</option>)}
+                    </Select>
+                  )}
+                </div>
+                {isSeparate && (
+                  <p className="text-meta text-muted">
+                    Se crean {selectedMedia.length} publicaciones con el mismo texto: las imágenes como publicación y los videos como reel. Después puedes editar cada una. La vista previa muestra la primera.
+                    {scheduledLocal && <span className="mt-1 block font-mono">{times.map(shortLocal).join(' · ')}</span>}
+                  </p>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="space-y-2">
@@ -384,10 +470,10 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {onCancel && <Button variant="ghost" onClick={onCancel}>Cancelar</Button>}
           <Button disabled={pending || busy} onClick={() => submit('draft')}>
-            <Save aria-hidden />Guardar borrador
+            <Save aria-hidden />{isSeparate ? `Guardar ${selectedMedia.length} borradores` : 'Guardar borrador'}
           </Button>
           <Button variant="primary" disabled={pending || busy || hasErrors || enabledTargets.length === 0 || !scheduledLocal} onClick={() => submit('schedule')}>
-            <Send aria-hidden />{pending ? 'Guardando…' : scheduledLocal ? `Programar ${shortLocal(scheduledLocal)}` : 'Programar'}
+            <Send aria-hidden />{pending ? 'Guardando…' : isSeparate ? `Programar ${selectedMedia.length} publicaciones` : scheduledLocal ? `Programar ${shortLocal(scheduledLocal)}` : 'Programar'}
           </Button>
         </div>
         {message && <Notice className="w-full">{message}</Notice>}

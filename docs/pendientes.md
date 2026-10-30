@@ -4,10 +4,6 @@ Ideas y detalles que van saliendo al usarlo. No están en ningún plan todavía.
 
 ## Pedidos del usuario
 
-- **Copiar el enlace de la publicación** (2026-10-28). En el detalle de una publicación publicada, junto a "Ver publicación", un botón "Copiar enlace" que copie el permalink al portapapeles y avise "Copiado". Útil también en Pendientes y en la ventana del calendario.
-- **Varias imágenes: una sola publicación o cada una por separado** (2026-10-28). Al elegir 2 o más archivos, preguntar "¿Cómo publicarlas?":
-  - "En una sola publicación (carrusel)".
-  - "Cada una por separado": una publicación por imagen, con el mismo texto o uno propio, y horas repartidas (por ejemplo, cada 2 h) que se pueden cambiar.
 - TikTok: pedir la app oficial de TikTok para dejar de depender de Zernio.
 
 ## Detalles menores de las revisiones

@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { readTikTokOptions, type Format, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride, validatePost } from '@/lib/posts/validate'
-import { loadAccounts, loadBrand, loadLibrary, loadPost } from '@/lib/posts/queries'
+import { loadAccounts, loadBrand, loadLibrary, loadPost, type BrandLite } from '@/lib/posts/queries'
 import { isEditable, schedulesOnMove } from '@/lib/posts/status'
 import { brandLocalToUtc, dayKeyInTz, timeInTz } from '@/lib/time'
 import { createClient } from '@/lib/supabase/server'
@@ -31,6 +31,27 @@ function refresh(postId?: string) {
   if (postId) revalidatePath(`/posts/${postId}`)
 }
 
+/** Lo que debe cumplir una publicación para programarse; null si está bien. */
+async function checkSchedule(input: SaveInput, brand: BrandLite): Promise<ActionResult | null> {
+  const scheduledAt = input.scheduledLocal ? brandLocalToUtc(input.scheduledLocal, brand.timezone) : null
+  if (!scheduledAt) return { ok: false, error: 'Elige fecha y hora.' }
+  if (new Date(scheduledAt).getTime() <= Date.now()) return { ok: false, error: 'La fecha y hora ya pasaron.' }
+  if (input.targets.length === 0) return { ok: false, error: 'Elige al menos una cuenta.' }
+  const [accounts, library] = await Promise.all([loadAccounts(brand.id), loadLibrary(brand.id, input.mediaIds)])
+  const networkOf = new Map(accounts.map((a) => [a.id, a.network as Network]))
+  const media = input.mediaIds.map((id) => library.find((m) => m.id === id))
+  if (media.some((m) => m === undefined)) return { ok: false, error: 'Algún archivo ya no existe en la biblioteca de la marca.' }
+  const issues = validatePost({
+    caption: input.caption,
+    media: media.filter((m) => m !== undefined),
+    targets: input.targets.map((t) => ({ ...t, network: networkOf.get(t.accountId) ?? 'instagram' })),
+  })
+  if (Object.values(issues).some((list) => list.some((i) => i.severity === 'error'))) {
+    return { ok: false, error: 'Corrige los avisos en rojo antes de programar.', issues }
+  }
+  return null
+}
+
 /** Guarda la publicación; con intent 'schedule' además valida con las reglas de cada red y la programa. */
 export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'): Promise<ActionResult> {
   // Lo que se valida es exactamente lo que se guarda: un texto propio en blanco usa el texto base (como en el worker).
@@ -43,21 +64,8 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
   const tiktok = { ...readTikTokOptions({ tiktok: rawInput.tiktok }) }
 
   if (intent === 'schedule') {
-    if (!scheduledAt) return { ok: false, error: 'Elige fecha y hora.' }
-    if (new Date(scheduledAt).getTime() <= Date.now()) return { ok: false, error: 'La fecha y hora ya pasaron.' }
-    if (input.targets.length === 0) return { ok: false, error: 'Elige al menos una cuenta.' }
-    const [accounts, library] = await Promise.all([loadAccounts(brand.id), loadLibrary(brand.id, input.mediaIds)])
-    const networkOf = new Map(accounts.map((a) => [a.id, a.network as Network]))
-    const media = input.mediaIds.map((id) => library.find((m) => m.id === id))
-    if (media.some((m) => m === undefined)) return { ok: false, error: 'Algún archivo ya no existe en la biblioteca de la marca.' }
-    const issues = validatePost({
-      caption: input.caption,
-      media: media.filter((m) => m !== undefined),
-      targets: input.targets.map((t) => ({ ...t, network: networkOf.get(t.accountId) ?? 'instagram' })),
-    })
-    if (Object.values(issues).some((list) => list.some((i) => i.severity === 'error'))) {
-      return { ok: false, error: 'Corrige los avisos en rojo antes de programar.', issues }
-    }
+    const problem = await checkSchedule(input, brand)
+    if (problem) return problem
   }
 
   // Si estaba programada, primero se desprograma (la base no deja editar lo programado).
@@ -108,6 +116,44 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
     return { ok: false, error: `${intent === 'schedule' ? 'Se programó' : 'Se guardó'}, pero no se pudo ligar a la campaña.`, postId }
   }
   return { ok: true, postId }
+}
+
+export type SeparateResult =
+  | { ok: true; postIds: string[] }
+  | { ok: false; error: string; savedMediaIds: string[]; issues?: Record<string, Issue[]> }
+
+const MAX_SEPARATE = 35
+
+/**
+ * Crea una publicación por archivo. Primero revisa todas, para no dejar la tanda a medias por un aviso de validación.
+ * Si algo falla después, informa qué archivos ya quedaron guardados para que un reintento no los duplique.
+ */
+export async function saveSeparatePosts(rawInputs: SaveInput[], intent: 'draft' | 'schedule'): Promise<SeparateResult> {
+  if (rawInputs.length === 0 || rawInputs.length > MAX_SEPARATE) return { ok: false, error: `Se pueden crear hasta ${MAX_SEPARATE} publicaciones a la vez.`, savedMediaIds: [] }
+  const inputs = rawInputs.map((i) => ({ ...i, postId: null, targets: i.targets.map((t) => ({ ...t, captionOverride: normalizeOverride(t.captionOverride) })) }))
+  if (intent === 'schedule') {
+    for (const input of inputs) {
+      const brand = await loadBrand(input.brandId)
+      if (!brand) return { ok: false, error: 'Marca no encontrada.', savedMediaIds: [] }
+      const problem = await checkSchedule(input, brand)
+      if (problem && !problem.ok) return { ok: false, error: problem.error, savedMediaIds: [], issues: problem.issues }
+    }
+  }
+  const postIds: string[] = []
+  const savedMediaIds: string[] = []
+  for (const input of inputs) {
+    const result = await savePost(input, intent)
+    if (result.ok) {
+      postIds.push(result.postId)
+      savedMediaIds.push(...input.mediaIds)
+      continue
+    }
+    // Con postId, ese archivo sí quedó guardado (como borrador) aunque no se programara.
+    if (result.postId) savedMediaIds.push(...input.mediaIds)
+    const done = savedMediaIds.length ? ` Ya quedaron ${savedMediaIds.length} de ${inputs.length} en el calendario; los demás siguen aquí.` : ''
+    return { ok: false, error: `${result.error}${done}`, savedMediaIds, issues: result.issues }
+  }
+  return { ok: true, postIds }
 }
 
 async function simpleRpc(name: 'unschedule_post' | 'approve_post', postId: string): Promise<ActionResult> {
