@@ -6,6 +6,7 @@ import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/houseke
 import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
 import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
+import { syncAdInsights } from './jobs/sync-ad-insights'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever } from './loop'
 import { publishDueTargets } from './publish/job'
@@ -45,6 +46,8 @@ await runForever(
     { name: 'purge-media', run: every(24 * 60 * 60_000, () => purgePublishedMedia(db, storage, 30)) },
     // En segundo plano: leer cien publicaciones por cuenta no debe retrasar lo programado.
     { name: 'sync-stats', run: every(10 * 60_000, inBackground('sync-stats', () => syncStats({ db, readers: statsReaders }))) },
+    // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
+    { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,
