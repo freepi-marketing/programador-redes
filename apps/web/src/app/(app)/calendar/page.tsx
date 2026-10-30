@@ -4,7 +4,7 @@ import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
 import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, tiktokOptionsOf } from '@/lib/posts/queries'
 import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
 import { activityToForm, adToForm, campaignToForm, newActivityForm, newAdForm, newCampaignForm } from '@/lib/planning/form-values'
-import { loadActivity, loadAd, loadAdAccountOptions, loadCampaign, loadCampaignOptions, loadPlanning, loadTeam } from '@/lib/planning/queries'
+import { loadActivity, loadAd, loadAdAccountOptions, loadLinkedAds, loadCampaign, loadCampaignOptions, loadPlanning, loadTeam } from '@/lib/planning/queries'
 import { isEditable } from '@/lib/posts/status'
 import { dayKeyInTz, monthGrid, shiftDay, TEAM_TZ, utcToBrandLocal, weekDays } from '@/lib/time'
 import { ActivityModal } from '../planning/activity-modal'
@@ -146,7 +146,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         )
       }
     } else if (anuncio) {
-      const [found, adAccounts] = await Promise.all([anuncio === 'nueva' ? null : loadAd(anuncio), loadAdAccountOptions()])
+      const [found, adAccounts, linkedAds] = await Promise.all([anuncio === 'nueva' ? null : loadAd(anuncio), loadAdAccountOptions(), loadLinkedAds()])
       const nowIso = new Date().toISOString()
       if (anuncio === 'nueva' || found) {
         modal = (
@@ -156,6 +156,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             campaigns={campaignOptions}
             team={team}
             adAccounts={adAccounts}
+            linkedAds={linkedAds}
             results={found?.results ?? null}
             nowIso={nowIso}
             today={dayKeyInTz(nowIso, brands.find((b) => b.id === found?.ad.brand_id)?.timezone ?? TEAM_TZ)}

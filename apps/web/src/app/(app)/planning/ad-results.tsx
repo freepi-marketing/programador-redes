@@ -40,7 +40,7 @@ export function AdResultsPanel({ adId, objective, budget, results, nowIso, today
   const waiting = !notStarted && results.requestedAt !== null && (results.syncedAt === null || Date.parse(results.requestedAt) > Date.parse(results.syncedAt))
   const t = results.totals
   const planned = plannedToDate(budget, today)
-  const pct = t ? spendShare(t.spend, planned) : null
+  const pct = t ? spendShare(t.spend, planned, results.currency) : null
   const result = t ? resultFor(objective, t) : null
   const cpr = t ? costPerResult(t.spend, result) : null
   const days = results.daily
@@ -69,7 +69,7 @@ export function AdResultsPanel({ adId, objective, budget, results, nowIso, today
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-meta text-muted">{notStarted ? 'El anuncio todavía no empieza' : waiting ? 'Actualizando…' : timeAgo(results.syncedAt, now)}</span>
+        <span className="text-meta text-muted">{notStarted ? 'El anuncio todavía no empieza' : waiting ? 'Actualizando…' : timeAgo(results.syncedAt, now, results.error !== null)}</span>
         {!notStarted && <Button size="sm" className="ml-auto" disabled={pending || waiting} onClick={refresh}><RefreshCw aria-hidden />Actualizar ahora</Button>}
       </div>
       {results.error && <Notice>{results.error}</Notice>}
@@ -85,9 +85,11 @@ export function AdResultsPanel({ adId, objective, budget, results, nowIso, today
               <p className="font-mono text-meta text-muted">{pct === null ? '—' : `${pct}%`}</p>
             </div>
             <p className="text-stat text-fg">{moneyOrDash(t.spend, results.currency)} <span className="text-body text-muted">de {money(planned, 'MXN')}</span></p>
-            <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra planeado" aria-valuenow={pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full bg-pink" style={{ width: `${pct ?? 0}%` }} />
-            </div>
+            {pct !== null && (
+              <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra planeado" aria-valuenow={Math.min(100, pct)} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full bg-pink" style={{ width: `${Math.min(100, pct)}%` }} />
+              </div>
+            )}
           </Card>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Kpi label={RESULT_LABEL[objective]} value={formatCount(result)} />

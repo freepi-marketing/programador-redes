@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ExternalLink, Megaphone } from 'lucide-react'
-import { Field, Input, Select, Textarea } from '@/components/ui'
+import { Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { Modal } from '@/components/ui/modal'
 import { AD_BUDGET_LABEL, AD_OBJECTIVE_LABEL, AD_OBJECTIVES, AD_STATUS_LABEL, AD_STATUSES, type AdBudgetType } from '@/lib/planning/constants'
 import type { AdForm } from '@/lib/planning/form-values'
-import type { AdAccountOption, AdResults, CampaignOption, TeamMember } from '@/lib/planning/queries'
+import type { AdAccountOption, AdResults, CampaignOption, LinkedAd, TeamMember } from '@/lib/planning/queries'
+import { adsSharingCampaign } from '@/lib/planning/results'
 import { deleteAd, saveAd } from './actions'
 import { AdResultsPanel } from './ad-results'
 import { checklistPayload, ChecklistEditor, FieldGroup, FormFooter, Seg, TabBar } from './form-parts'
@@ -16,13 +17,14 @@ import { listMetaCampaigns } from './meta-actions'
 type Tab = 'detalles' | 'resultados' | 'notas' | 'pendientes'
 const BUDGET_TYPES: AdBudgetType[] = ['daily', 'total']
 
-export function AdModal({ closeHref, initial, brands, campaigns, team, adAccounts, results, nowIso, today }: {
+export function AdModal({ closeHref, initial, brands, campaigns, team, adAccounts, linkedAds, results, nowIso, today }: {
   closeHref: string
   initial: AdForm
   brands: { id: string; name: string }[]
   campaigns: CampaignOption[]
   team: TeamMember[]
   adAccounts: AdAccountOption[]
+  linkedAds: LinkedAd[]
   results: AdResults | null
   nowIso: string
   /** Hoy en la zona de la marca. */
@@ -56,6 +58,8 @@ export function AdModal({ closeHref, initial, brands, campaigns, team, adAccount
   useEffect(() => {
     if (initial.adAccountId) loadMetaCampaigns(initial.adAccountId)
   }, [initial.adAccountId, loadMetaCampaigns])
+
+  const sharing = adsSharingCampaign(linkedAds, v.id, v.metaCampaignId)
 
   function save() {
     setError(null)
@@ -134,7 +138,7 @@ export function AdModal({ closeHref, initial, brands, campaigns, team, adAccount
                   disabled={!v.adAccountId || loadingMeta}
                   onChange={(e) => {
                     const picked = campaignsMeta?.find((c) => c.id === e.target.value)
-                    setV((prev) => ({ ...prev, metaCampaignId: e.target.value, metaCampaignName: picked?.name ?? '' }))
+                    setV((prev) => ({ ...prev, metaCampaignId: e.target.value, metaCampaignName: picked?.name.slice(0, 200) ?? '' }))
                   }}
                 >
                   <option value="">{loadingMeta ? 'Cargando campañas…' : 'Sin ligar'}</option>
@@ -143,6 +147,7 @@ export function AdModal({ closeHref, initial, brands, campaigns, team, adAccount
                 </Select>
               </Field>
             </div>
+            {sharing.length > 0 && <Notice tone="active">Esta campaña de Meta también está ligada a {sharing.map((a) => a.name).join(', ')}: su gasto contará dos veces.</Notice>}
             <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
               <FieldGroup label="Presupuesto">
                 <Seg label="Tipo de presupuesto" options={BUDGET_TYPES} labels={AD_BUDGET_LABEL} value={v.budgetType} onChange={(t) => set('budgetType', t)} />

@@ -140,22 +140,26 @@ export function CampaignModal({ closeHref, initial, brands, team, contents }: {
           const currencies = [...new Set(withData.map((a) => a.currency ?? 'MXN'))]
           const spent = sumKnown(withData.map((a) => a.totals!.spend))
           const budget = Number(v.budget) || 0
-          const pct = spendShare(spent, budget)
+          const pct = spendShare(spent, budget, currencies.length === 1 ? currencies[0] : null)
           return (
             <div className="space-y-4">
               {currencies.length === 1 ? (
                 <Card className="space-y-2 p-3">
                   <p className="eyebrow">Gastado en anuncios ligados</p>
                   <p className="text-stat text-fg">{moneyOrDash(spent, currencies[0])}{budget > 0 && <span className="text-body text-muted"> de {money(budget, 'MXN')}</span>}</p>
-                  {budget > 0 && (
-                    <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra presupuesto" aria-valuenow={pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
-                      <div className="h-full bg-pink" style={{ width: `${pct ?? 0}%` }} />
-                    </div>
+                  {pct !== null && (
+                    <>
+                      <p className="font-mono text-meta text-muted">{pct}%</p>
+                      <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra presupuesto" aria-valuenow={Math.min(100, pct)} aria-valuemin={0} aria-valuemax={100}>
+                        <div className="h-full bg-pink" style={{ width: `${Math.min(100, pct)}%` }} />
+                      </div>
+                    </>
                   )}
                 </Card>
               ) : (
                 <Notice tone="active">Los anuncios usan monedas distintas; revisa el gasto de cada uno.</Notice>
               )}
+              {currencies.length === 1 && currencies[0] !== 'MXN' && budget > 0 && <Notice tone="active">Los anuncios usan {currencies[0]}; el presupuesto de la campaña está en MXN.</Notice>}
               <ul className="space-y-1.5">
                 {withData.map((a) => {
                   const result = resultFor(a.objective, a.totals!)

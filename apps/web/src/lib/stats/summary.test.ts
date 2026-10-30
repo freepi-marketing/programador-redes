@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  dedupeAccounts, dedupeFollowerRows, dedupePosts, followerSeries, followersDelta, followersSummary, formatCount, formatPercent, formatWatchTime,
+  dedupeAccounts, periodStart, safeHttpUrl, dedupeFollowerRows, dedupePosts, followerSeries, followersDelta, followersSummary, formatCount, formatPercent, formatWatchTime,
   interactionsOf, parseNetwork, parsePeriod, parseRetention, parseSort, retentionSummary, sumPosts, timeAgo, topPosts, type StatsPost,
 } from './summary'
 
@@ -92,6 +92,18 @@ describe('seguidores', () => {
     expect(series.get('a')).toEqual([{ day: '2026-10-28', followers: 100 }, { day: '2026-10-31', followers: 104 }])
     expect(followersDelta(series.get('a')!)).toBe(4)
     expect(series.has('b')).toBe(false)
+  })
+  it('el periodo son días completos: 7 días son 7 fechas', () => {
+    const { day, iso } = periodStart(Date.parse('2026-10-30T18:00:00Z'), 7, 'America/Mexico_City')
+    expect(day).toBe('2026-10-24')
+    expect(iso).toBe('2026-10-24T06:00:00.000Z')
+  })
+  it('safeHttpUrl deja pasar solo http y https', () => {
+    expect(safeHttpUrl('https://x.com/p')).toBe('https://x.com/p')
+    expect(safeHttpUrl('http://x.com')).toBe('http://x.com')
+    expect(safeHttpUrl('javascript:alert(1)')).toBeNull()
+    expect(safeHttpUrl('nada')).toBeNull()
+    expect(safeHttpUrl(null)).toBeNull()
   })
   it('followersDelta es último menos primero; con menos de 2 puntos, null', () => {
     expect(followersDelta([{ day: 'a', followers: 10 }, { day: 'b', followers: 7 }])).toBe(-3)

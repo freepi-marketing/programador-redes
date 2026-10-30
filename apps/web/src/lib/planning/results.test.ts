@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { accountState, adRunsInPeriod, costPerResult, money, moneyOrDash, plannedToDate, resultFor, spendShare, summarizeAds, sumKnown, timeAgo, type InsightTotals, type LinkedAd } from './results'
+import { accountState, adRunsInPeriod, adsSharingCampaign, costPerResult, money, moneyOrDash, plannedToDate, resultFor, spendShare, summarizeAds, sumKnown, timeAgo, type InsightTotals, type LinkedAd } from './results'
 
 const t: InsightTotals = { spend: 900, impressions: 10000, reach: 6000, clicks: 300, linkClicks: 200, leads: 30, purchases: 3, engagements: 450 }
 const now = new Date('2026-11-10T18:00:00Z')
@@ -33,10 +33,12 @@ describe('resultados', () => {
   it('sin dato se muestra guion, nunca $0', () => {
     expect(moneyOrDash(null, 'MXN')).toBe('—')
     expect(moneyOrDash(0, 'MXN')).toBe('$0')
-    expect(spendShare(null, 100)).toBeNull()
-    expect(spendShare(50, 0)).toBeNull()
-    expect(spendShare(50, 100)).toBe(50)
-    expect(spendShare(500, 100)).toBe(100)
+    expect(spendShare(null, 100, 'MXN')).toBeNull()
+    expect(spendShare(50, 0, 'MXN')).toBeNull()
+    expect(spendShare(50, 100, 'MXN')).toBe(50)
+    expect(spendShare(500, 100, 'MXN')).toBe(500)
+    expect(spendShare(50, 100, 'USD')).toBeNull()
+    expect(spendShare(50, 100, null)).toBeNull()
   })
   it('estado de la cuenta publicitaria', () => {
     expect(accountState({ status: 'active', tokenExpiresAt: null }, now)).toEqual({ tone: 'success', label: 'Conectada' })
@@ -46,6 +48,7 @@ describe('resultados', () => {
   })
   it('hace cuánto se actualizó', () => {
     expect(timeAgo(null, now)).toBe('Sin actualizar')
+    expect(timeAgo('2026-11-10T17:55:00Z', now, true)).toBe('Último intento hace 5 min')
     expect(timeAgo('2026-11-10T17:55:00Z', now)).toBe('Actualizado hace 5 min')
     expect(timeAgo('2026-11-10T15:00:00Z', now)).toBe('Actualizado hace 3 h')
     expect(timeAgo('2026-11-08T18:00:00Z', now)).toBe('Actualizado hace 2 días')
@@ -87,6 +90,11 @@ describe('resumen de anuncios ligados', () => {
     const s = summarizeAds([linked(), linked({ currency: 'USD' })])
     expect(s).toMatchObject({ currency: null, spend: null, reach: 12000 })
     expect(s.results).toEqual([{ objective: 'leads', result: 60, cost: null }])
+  })
+  it('otro anuncio ligado a la misma campaña de Meta', () => {
+    const ads = [{ id: 'a', name: 'A', meta_campaign_id: '9' }, { id: 'b', name: 'B', meta_campaign_id: '9' }, { id: 'c', name: 'C', meta_campaign_id: '8' }]
+    expect(adsSharingCampaign(ads, 'a', '9').map((x) => x.id)).toEqual(['b'])
+    expect(adsSharingCampaign(ads, 'a', '')).toEqual([])
   })
   it('sumKnown ignora null', () => {
     expect(sumKnown([1, null, 2])).toBe(3)

@@ -92,9 +92,31 @@ describe('cuentas publicitarias y resultados', () => {
     const { data: acc } = await admin.from('ad_accounts').select('access_token_secret_id').eq('id', accountId).single()
     const adId = await adPlan(brandId, { ad_account_id: accountId, meta_campaign_id: '111' })
     await admin.from('ad_accounts').delete().eq('id', accountId)
-    const { data } = await admin.from('ad_plans').select('ad_account_id, meta_campaign_id').eq('id', adId).single()
+    const { data } = await admin.from('ad_plans').select('ad_account_id, meta_campaign_id, meta_campaign_name').eq('id', adId).single()
     expect(data!.ad_account_id).toBeNull()
+    expect(data!.meta_campaign_id).toBeNull()
     expect(await readSecret(admin, acc!.access_token_secret_id)).toBeNull()
+  })
+
+  it('sin cuenta, el anuncio sigue editable', async () => {
+    const brandId = await brand()
+    const accountId = await account(brandId)
+    const adId = await adPlan(brandId, { ad_account_id: accountId, meta_campaign_id: '111', meta_campaign_name: 'C' })
+    await admin.from('ad_accounts').delete().eq('id', accountId)
+    const { error } = await member.from('ad_plans').update({ name: 'Otro nombre' }).eq('id', adId)
+    expect(error).toBeNull()
+    const { data } = await admin.from('ad_plans').select('meta_campaign_name').eq('id', adId).single()
+    expect(data!.meta_campaign_name).toBeNull()
+  })
+
+  it('reconectar la cuenta limpia el error y pide sincronizar sus anuncios', async () => {
+    const brandId = await brand()
+    const externalId = `act_${Date.now()}9`
+    const accountId = await upsertAdAccount(admin, { brandId, externalId, name: 'A', currency: 'MXN', accessToken: 'T1', tokenExpiresAt: null })
+    const adId = await adPlan(brandId, { ad_account_id: accountId, meta_campaign_id: '111', insights_error: 'Reconecta', insights_synced_at: new Date().toISOString() })
+    await upsertAdAccount(admin, { brandId, externalId, name: 'A', currency: 'MXN', accessToken: 'T2', tokenExpiresAt: null })
+    const { data } = await admin.from('ad_plans').select('insights_error, insights_synced_at').eq('id', adId).single()
+    expect(data).toEqual({ insights_error: null, insights_synced_at: null })
   })
 
   it('una métrica sin dato queda en null, nunca en 0', async () => {

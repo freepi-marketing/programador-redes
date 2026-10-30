@@ -35,7 +35,7 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
     .filter((a) => adRunsInPeriod(a, days, todayOf(a.brandId)))
     .map((a) => ({ ...a, today: todayOf(a.brandId) }))
   const summary = summarizeAds(visible)
-  const share = spendShare(summary.spend, summary.planned)
+  const share = spendShare(summary.spend, summary.planned, summary.currency)
   const toReconnect = accounts.filter((a) => (!brand || a.brand_id === brand.id) && accountState({ status: a.status, tokenExpiresAt: a.token_expires_at }, nowDate).label === 'Reconectar')
   const foreign = summary.currency !== null && summary.currency !== 'MXN'
 
@@ -70,7 +70,7 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
           <section className="space-y-2" aria-labelledby="ads-totals">
             <div className="px-1">
               <h2 id="ads-totals" className="eyebrow">De los anuncios activos en este periodo · {visible.length} {visible.length === 1 ? 'anuncio' : 'anuncios'}</h2>
-              <p className="mt-0.5 text-meta text-muted">Cada cifra es el acumulado del anuncio desde su inicio. El alcance se suma por anuncio: una misma persona puede contar más de una vez.</p>
+              <p className="mt-0.5 text-meta text-muted">Cada cifra es el acumulado del anuncio desde su inicio (Meta guarda hasta 36 meses). El alcance se suma por anuncio: una misma persona puede contar más de una vez.</p>
             </div>
             {summary.currency === null && <Notice tone="active">Los anuncios usan monedas distintas: el gasto se ve en cada uno.</Notice>}
             {foreign && <Notice tone="active">Las cuentas publicitarias usan {summary.currency}; el presupuesto planeado está en MXN.</Notice>}
@@ -81,9 +81,11 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
                   <p className="font-mono text-meta text-muted">{share === null ? '—' : `${share}%`}</p>
                 </div>
                 <p className="text-stat text-fg">{summary.currency === null ? '—' : moneyOrDash(summary.spend, summary.currency)} <span className="text-body text-muted">de {money(summary.planned, 'MXN')}</span></p>
-                <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra planeado" aria-valuenow={share ?? 0} aria-valuemin={0} aria-valuemax={100}>
-                  <div className="h-full bg-pink" style={{ width: `${share ?? 0}%` }} />
-                </div>
+                {share !== null && (
+                  <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra planeado" aria-valuenow={Math.min(100, share)} aria-valuemin={0} aria-valuemax={100}>
+                    <div className="h-full bg-pink" style={{ width: `${Math.min(100, share)}%` }} />
+                  </div>
+                )}
               </Card>
               <Stat label="Alcance" value={formatCount(summary.reach)} />
               <Stat label="Clics" value={formatCount(summary.clicks)} />
@@ -133,7 +135,7 @@ function AdRow({ ad, today, now, color }: { ad: AdStatsRow; today: string; now: 
         </Link>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-muted">
           {ad.campaignName && <span className="break-all">{ad.campaignName}</span>}
-          <span>{ad.campaignName ? '· ' : ''}{timeAgo(ad.syncedAt, now)}</span>
+          <span>{ad.campaignName ? '· ' : ''}{timeAgo(ad.syncedAt, now, ad.error !== null)}</span>
         </p>
         {ad.error && <p className="mt-0.5 break-words text-meta text-danger-text">{ad.error}</p>}
       </div>

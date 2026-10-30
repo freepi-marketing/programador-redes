@@ -59,6 +59,14 @@ export async function loadAdAccountOptions(): Promise<AdAccountOption[]> {
   return data ?? []
 }
 
+export interface LinkedAd { id: string; name: string; meta_campaign_id: string }
+
+export async function loadLinkedAds(): Promise<LinkedAd[]> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('ad_plans').select('id, name, meta_campaign_id').not('meta_campaign_id', 'is', null)
+  return (data ?? []) as LinkedAd[]
+}
+
 export interface AdResults {
   currency: string
   totals: InsightTotals | null

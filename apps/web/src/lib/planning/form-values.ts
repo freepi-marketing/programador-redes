@@ -127,7 +127,7 @@ export function adToForm(
   return {
     id: a.id, brandId: a.brand_id, campaignId: a.campaign_id ?? '', name: a.name, objective: a.objective, budgetType: a.budget_type,
     budget: String(a.budget_mxn), startsOn: a.starts_on, endsOn: a.ends_on ?? '', status: a.status, adsManagerUrl: a.ads_manager_url,
-    adAccountId: a.ad_account_id ?? '', metaCampaignId: a.meta_campaign_id ?? '', metaCampaignName: a.meta_campaign_name ?? '',
+    adAccountId: a.ad_account_id ?? '', metaCampaignId: a.ad_account_id ? (a.meta_campaign_id ?? '') : '', metaCampaignName: a.ad_account_id ? (a.meta_campaign_name ?? '') : '',
     notes: a.notes, checklist: toDrafts(checklist),
   }
 }

@@ -48,13 +48,15 @@ describe('Meta Ads', () => {
       ),
     ).toEqual({ day: '2026-11-01', spend: 120.5, impressions: 1000, reach: 800, clicks: 40, linkClicks: 30, leads: 5, purchases: 2, engagements: 60 })
     expect(parseInsight({ date_start: '2026-11-01', date_stop: '2026-11-30' }, false)).toEqual({
-      day: null, spend: null, impressions: null, reach: null, clicks: null, linkClicks: null, leads: null, purchases: null, engagements: null,
+      day: null, spend: null, impressions: null, reach: null, clicks: null, linkClicks: 0, leads: 0, purchases: 0, engagements: 0,
     })
   })
 
-  it('una acción que no viene queda en null, y un valor que no es número también', () => {
+  it('en una fila, la acción ausente es 0; un valor que no es número es null', () => {
     const r = parseInsight({ date_start: '2026-11-01', date_stop: '2026-11-01', spend: 'x', actions: [{ action_type: 'lead', value: '0' }] }, true)
-    expect(r).toMatchObject({ spend: null, leads: 0, purchases: null, engagements: null })
+    expect(r).toMatchObject({ spend: null, leads: 0, purchases: 0, engagements: 0, linkClicks: 0 })
+    const bad = parseInsight({ date_start: '2026-11-01', date_stop: '2026-11-01', inline_link_clicks: 'x', actions: [{ action_type: 'lead', value: 'x' }] }, true)
+    expect(bad).toMatchObject({ linkClicks: null, leads: null })
   })
 
   it('pide insights diarios o totales del rango', async () => {

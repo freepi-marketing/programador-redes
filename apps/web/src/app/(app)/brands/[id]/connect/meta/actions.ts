@@ -29,6 +29,7 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
   const service = createService()
   const scopes = [...META_SCOPES]
   let count = 0
+  let skipped = 0
   try {
     for (const page of session.pages) {
       if (selected.has(`facebook:${page.id}`)) {
@@ -52,18 +53,24 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
     }
     for (const adAccount of session.adAccounts) {
       if (!selected.has(`adaccount:${adAccount.id}`)) continue
-      await upsertAdAccount(service, {
-        brandId: session.brandId,
-        externalId: adAccount.id,
-        name: adAccount.name,
-        currency: adAccount.currency,
-        accessToken: session.userToken,
-        tokenExpiresAt: session.tokenExpiresAt,
-      })
-      count++
+      try {
+        await upsertAdAccount(service, {
+          brandId: session.brandId,
+          externalId: adAccount.id,
+          name: adAccount.name.slice(0, 200),
+          currency: adAccount.currency,
+          accessToken: session.userToken,
+          tokenExpiresAt: session.tokenExpiresAt,
+        })
+        count++
+      } catch (err) {
+        // Una cuenta rara no tumba las demás ni lo ya conectado.
+        skipped++
+        console.error(`[connect/meta] cuenta publicitaria ${adAccount.id}:`, err instanceof Error ? err.message : 'error')
+      }
     }
   } finally {
     await closeMetaSession(session)
   }
-  redirect(`/brands/${session.brandId}?connected=${count}`)
+  redirect(`/brands/${session.brandId}?connected=${count}${skipped ? `&omitidas=${skipped}` : ''}`)
 }

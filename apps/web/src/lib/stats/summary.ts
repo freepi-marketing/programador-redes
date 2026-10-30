@@ -1,3 +1,5 @@
+import { brandLocalToUtc, dayKeyInTz, shiftDay } from '@/lib/time'
+
 export interface StatsPost {
   /** Cuenta real (red + external_id): la misma cuenta ligada a dos marcas comparte clave. */
   accountKey: string
@@ -37,6 +39,18 @@ export const accountKey = (a: { network: string; external_id: string }) => `${a.
 function sum(values: (number | null)[]): number | null {
   const known = values.filter((v): v is number => v !== null)
   return known.length ? known.reduce((a, b) => a + b, 0) : null
+}
+
+/** Primer día del periodo (hoy cuenta): 7 días son 7 fechas. */
+export function periodStart(now: number, days: number, timeZone: string): { day: string; iso: string } {
+  const iso = new Date(now).toISOString()
+  const day = shiftDay(dayKeyInTz(iso, timeZone), -(days - 1))
+  return { day, iso: brandLocalToUtc(`${day}T00:00`, timeZone) }
+}
+
+/** Solo enlaces web: lo guardado termina en un href. */
+export function safeHttpUrl(value: string | null): string | null {
+  return value && /^https?:\/\//i.test(value) ? value : null
 }
 
 export function interactionsOf(p: Pick<StatsPost, 'likes' | 'comments' | 'shares' | 'saves'>): number | null {

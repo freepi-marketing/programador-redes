@@ -51,7 +51,7 @@ export async function listCampaigns(client: GraphClient, userToken: string, adAc
   return rows.map((c) => ({ id: c.id, name: c.name, status: c.effective_status, objective: c.objective }))
 }
 
-/** Lo que Meta no entrega queda en null, nunca en 0. */
+/** Sin fila no hay dato. En una fila, acción ausente = 0; gasto, alcance o impresiones ausentes o no numéricos = null. */
 export interface InsightRow {
   /** Día (diarios) o null (totales del rango). */
   day: string | null
@@ -84,11 +84,12 @@ const num = (value: string | undefined): number | null => {
 
 /** Toma el primer tipo de acción presente: los agregados ('lead', 'purchase') ya incluyen los específicos. */
 function action(actions: RawInsight['actions'], types: string[]): number | null {
+  // Meta omite las acciones en cero: en una fila devuelta, ausente es 0. Sin fila, no hay dato.
   for (const type of types) {
     const found = actions?.find((a) => a.action_type === type)
     if (found) return num(found.value)
   }
-  return null
+  return 0
 }
 
 export function parseInsight(r: RawInsight, daily: boolean): InsightRow {
@@ -98,7 +99,7 @@ export function parseInsight(r: RawInsight, daily: boolean): InsightRow {
     impressions: num(r.impressions),
     reach: num(r.reach),
     clicks: num(r.clicks),
-    linkClicks: num(r.inline_link_clicks),
+    linkClicks: r.inline_link_clicks === undefined ? 0 : num(r.inline_link_clicks),
     leads: action(r.actions, ['lead', 'onsite_conversion.lead_grouped', 'offsite_conversion.fb_pixel_lead']),
     purchases: action(r.actions, ['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase']),
     engagements: action(r.actions, ['post_engagement', 'page_engagement']),

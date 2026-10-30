@@ -51,11 +51,14 @@ export function createStatsReaders(graph: GraphClient, instagramGraph: GraphClie
 /** Las columnas son bigint: se redondea y lo que no es número es "sin dato". */
 const int = (value: number | null): number | null => (value !== null && Number.isFinite(value) ? Math.round(value) : null)
 
+/** Solo enlaces web: el enlace termina en un href del panel. */
+const httpUrl = (value: string | null): string | null => (value && /^https?:\/\//i.test(value) ? value : null)
+
 const toRow = (p: PostStat) => ({
   external_post_id: p.externalId,
   published_at: p.publishedAt,
   caption: p.caption,
-  permalink: p.permalink,
+  permalink: httpUrl(p.permalink),
   thumbnail_url: p.thumbnailUrl,
   media_type: p.mediaType,
   views: int(p.views),

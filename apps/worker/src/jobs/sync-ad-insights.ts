@@ -12,7 +12,8 @@ import {
 
 const STALE_MS = 3 * 60 * 60_000
 const RATE_LIMIT_WAIT_MS = 15 * 60_000
-const MAX_DAYS = 90
+// Meta documenta un máximo de 37 meses de insights; se piden 36 para no rozar el límite.
+const MAX_DAYS = 1095
 const MAX_ERROR_LENGTH = 500
 const RECONNECT = 'Reconecta la cuenta publicitaria de Meta.'
 const RATE_LIMITED = 'Meta pidió esperar por exceso de llamadas; se reintentará solo.'
@@ -25,6 +26,7 @@ export interface AdToSync {
   ends_on: string | null
   insights_synced_at: string | null
   insights_requested_at: string | null
+  insights_error: string | null
   brands: { timezone: string } | null
 }
 
@@ -36,17 +38,15 @@ export function needsSync(ad: AdToSync, now: Date): boolean {
   if (ad.starts_on > today) return false
   const synced = ad.insights_synced_at ? Date.parse(ad.insights_synced_at) : null
   if (ad.insights_requested_at && (synced === null || Date.parse(ad.insights_requested_at) > synced)) return true
-  if (synced !== null && ad.ends_on && ad.ends_on < shiftDay(today, -7)) return false
+  if (synced !== null && ad.ends_on && ad.ends_on < shiftDay(today, -7) && !ad.insights_error) return false
   return synced === null || now.getTime() - synced > STALE_MS
 }
 
 export function syncRange(ad: Pick<AdToSync, 'starts_on' | 'ends_on' | 'brands'>, now: Date): { since: string; until: string } {
   const today = todayOf(ad, now)
-  const floor = shiftDay(today, -(MAX_DAYS - 1))
-  return {
-    since: ad.starts_on > floor ? ad.starts_on : floor,
-    until: ad.ends_on && ad.ends_on < today ? ad.ends_on : today,
-  }
+  const until = ad.ends_on && ad.ends_on < today ? ad.ends_on : today
+  const floor = shiftDay(until, -(MAX_DAYS - 1))
+  return { since: ad.starts_on > floor ? ad.starts_on : floor, until }
 }
 
 /** Las columnas son bigint: se redondea; lo que no vino sigue en null. */
@@ -78,7 +78,7 @@ export async function syncAdInsights(
 ): Promise<void> {
   const { data: rows, error } = await db
     .from('ad_plans')
-    .select('id, ad_account_id, meta_campaign_id, starts_on, ends_on, insights_synced_at, insights_requested_at, brands(timezone)')
+    .select('id, ad_account_id, meta_campaign_id, starts_on, ends_on, insights_synced_at, insights_requested_at, insights_error, brands(timezone)')
     .not('meta_campaign_id', 'is', null)
     .not('ad_account_id', 'is', null)
   if (error) throw error
@@ -127,8 +127,19 @@ export async function syncAdInsights(
         const { error: dailyError } = await db.from('ad_insights_daily').upsert(daily.map((r) => ({ ad_plan_id: ad.id, day: r.day!, ...metrics(r) })))
         if (dailyError) throw dailyError
       }
+      // Días que ya no entran en las fechas del anuncio.
+      const [before, after] = await Promise.all([
+        db.from('ad_insights_daily').delete().eq('ad_plan_id', ad.id).lt('day', since),
+        db.from('ad_insights_daily').delete().eq('ad_plan_id', ad.id).gt('day', until),
+      ])
+      if (before.error) throw before.error
+      if (after.error) throw after.error
+      // Una fila devuelta reemplaza todo; una lectura vacía no borra lo que ya había.
       const total = totals[0] ?? NO_DATA
-      const { error: totalsError } = await db.from('ad_insights_totals').upsert({ ad_plan_id: ad.id, date_start: since, date_stop: until, ...metrics(total) })
+      const totalsRow = { ad_plan_id: ad.id, date_start: since, date_stop: until, ...metrics(total) }
+      const { error: totalsError } = totals[0]
+        ? await db.from('ad_insights_totals').upsert(totalsRow)
+        : await db.from('ad_insights_totals').upsert(totalsRow, { onConflict: 'ad_plan_id', ignoreDuplicates: true })
       if (totalsError) throw totalsError
       logUpdate(ad.id, await db.from('ad_plans').update({ insights_synced_at: stamp, insights_error: null }).eq('id', ad.id))
       logUpdate(ad.ad_account_id, await db.from('ad_accounts').update({ last_synced_at: stamp, last_error: null }).eq('id', ad.ad_account_id))

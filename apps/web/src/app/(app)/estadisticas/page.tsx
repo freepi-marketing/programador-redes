@@ -6,7 +6,7 @@ import { loadBrands } from '@/lib/posts/queries'
 import { loadStats, type StatsAccount, type StatsPostRow } from '@/lib/stats/queries'
 import {
   accountKey, dedupeAccounts, dedupeFollowerRows, dedupePosts, followerSeries, followersDelta, formatCount, formatDay, formatDelta, formatPercent,
-  interactionsOf, parseNetwork, parsePeriod, parseSort, PERIODS, POST_SORTS, STATS_NETWORKS, sumPosts, timeAgo, topPosts,
+  interactionsOf, parseNetwork, parsePeriod, parseSort, safeHttpUrl, PERIODS, POST_SORTS, STATS_NETWORKS, sumPosts, timeAgo, topPosts,
 } from '@/lib/stats/summary'
 import { dayKeyInTz, TEAM_TZ } from '@/lib/time'
 import { CopyLink } from '../posts/copy-link'
@@ -159,6 +159,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
 function PostRow({ post, accounts, timezone }: { post: StatsPostRow; accounts: StatsAccount[]; timezone: string }) {
   const account = accounts.find((a) => a.id === post.accountId)!
+  const permalink = safeHttpUrl(post.permalink)
   const numbers = [
     ['Vistas', formatCount(post.views)],
     ['Alcance', formatCount(post.reach)],
@@ -179,10 +180,10 @@ function PostRow({ post, accounts, timezone }: { post: StatsPostRow; accounts: S
             <span>· {formatDay(dayKeyInTz(post.publishedAt, timezone))}</span>
           </p>
         </div>
-        {post.permalink && (
+        {permalink && (
           <div className="flex shrink-0 items-start gap-2">
-            <CopyLink url={post.permalink} compact className="p-1" />
-            <a href={post.permalink} target="_blank" rel="noreferrer" title="Ver publicación" aria-label="Ver publicación" className="rounded-ctrl p-1 text-info-text hover:underline">
+            <CopyLink url={permalink} compact className="p-1" />
+            <a href={permalink} target="_blank" rel="noreferrer" title="Ver publicación" aria-label="Ver publicación" className="rounded-ctrl p-1 text-info-text hover:underline">
               <ExternalLink className="size-3.5" aria-hidden />
             </a>
           </div>

@@ -234,4 +234,19 @@ describe('createStatsReaders', () => {
     await r.instagram(acc('b'), 'T', now, window)
     expect(new Set(seen)).toEqual(new Set(['facebook']))
   })
+  it('solo guarda enlaces http o https', async () => {
+    const { db, upserts } = fakeDb([acc('a')])
+    const readers = {
+      instagram: vi.fn(async () => ({
+        followers: null, days: [], warnings: [],
+        posts: [
+          { externalId: 'p1', publishedAt: '2026-10-01T12:00:00Z', caption: '', permalink: 'javascript:alert(1)', thumbnailUrl: null, mediaType: null, views: null, reach: null, likes: null, comments: null, shares: null, saves: null, clicks: null, avgWatchMs: null, completionRate: null, retention: null },
+          { externalId: 'p2', publishedAt: '2026-10-01T12:00:00Z', caption: '', permalink: 'https://x.com/p', thumbnailUrl: null, mediaType: null, views: null, reach: null, likes: null, comments: null, shares: null, saves: null, clicks: null, avgWatchMs: null, completionRate: null, retention: null },
+        ],
+      })),
+    } as unknown as StatsReaders
+    await syncStats({ db, readers }, now)
+    const rows = upserts.find((u) => u.table === 'post_stats')!.rows
+    expect(rows.map((r) => r.permalink)).toEqual([null, 'https://x.com/p'])
+  })
 })

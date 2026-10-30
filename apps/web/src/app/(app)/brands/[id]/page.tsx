@@ -20,10 +20,10 @@ export default async function BrandPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ connected?: string; error?: string }>
+  searchParams: Promise<{ connected?: string; error?: string; omitidas?: string }>
 }) {
   const { id } = await params
-  const { connected, error } = await searchParams
+  const { connected, error, omitidas } = await searchParams
   const supabase = await createClient()
   const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path').eq('id', id).maybeSingle()
   if (!brand) notFound()
@@ -72,6 +72,7 @@ export default async function BrandPage({
       />
 
       {connected && <Notice tone="success">Se conectaron {connected} cuenta(s).</Notice>}
+      {omitidas && /^\d+$/.test(omitidas) && <Notice tone="active">No se pudieron guardar {omitidas} cuenta(s) publicitaria(s). Intenta de nuevo.</Notice>}
       {error === 'meta' && <Notice>No se pudo conectar con Meta. Intenta de nuevo.</Notice>}
       {error === 'instagram' && <Notice>No se pudo conectar con Instagram. Revisa que la cuenta sea profesional (Empresa o Creador) y vuelve a intentarlo.</Notice>}
 

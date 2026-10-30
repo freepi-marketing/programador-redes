@@ -1,7 +1,8 @@
 import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { Network } from '@programador/publishers/rules'
-import { accountKey, type FollowerRow, type StatsNetwork, type StatsPost } from './summary'
+import { TEAM_TZ } from '@/lib/time'
+import { accountKey, periodStart, type FollowerRow, type StatsNetwork, type StatsPost } from './summary'
 
 export interface StatsAccount {
   id: string
@@ -47,7 +48,7 @@ export async function loadStats({ brandId, network, days, now }: { brandId: stri
 
   const ids = accounts.map((a) => a.id)
   const keyById = new Map(accounts.map((a) => [a.id, accountKey(a)]))
-  const since = new Date(now - days * 86_400_000).toISOString()
+  const { day: sinceDay, iso: since } = periodStart(now, days, TEAM_TZ)
   const [postRows, followerRows] = await Promise.all([
     allPages((from, to) =>
       supabase
@@ -64,7 +65,7 @@ export async function loadStats({ brandId, network, days, now }: { brandId: stri
         .from('account_stats_daily')
         .select('social_account_id, day, followers')
         .in('social_account_id', ids)
-        .gte('day', since.slice(0, 10))
+        .gte('day', sinceDay)
         .order('day')
         .order('social_account_id')
         .range(from, to),

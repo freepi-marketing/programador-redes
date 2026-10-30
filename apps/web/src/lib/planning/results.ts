@@ -65,9 +65,14 @@ export function sumKnown(values: (number | null)[]): number | null {
 
 export const moneyOrDash = (amount: number | null, currency: string): string => (amount === null ? '—' : money(amount, currency))
 
-/** Porcentaje gastado de lo planeado (tope 100, para la barra); sin dato o sin plan, null. */
-export function spendShare(spend: number | null, planned: number): number | null {
-  return spend !== null && planned > 0 ? Math.min(100, Math.round((spend / planned) * 100)) : null
+/** Porcentaje gastado de lo planeado. El plan está en MXN: con otra moneda no se compara. La barra se topa aparte. */
+export function spendShare(spend: number | null, planned: number, currency: string | null): number | null {
+  return currency === 'MXN' && spend !== null && planned > 0 ? Math.round((spend / planned) * 100) : null
+}
+
+/** Otros anuncios ligados a la misma campaña de Meta: su gasto contaría dos veces. */
+export function adsSharingCampaign<T extends { id: string; meta_campaign_id: string }>(ads: T[], adId: string, metaCampaignId: string): T[] {
+  return metaCampaignId ? ads.filter((a) => a.meta_campaign_id === metaCampaignId && a.id !== adId) : []
 }
 
 export function accountState(a: { status: string; tokenExpiresAt: string | null }, now: Date): { tone: Tone; label: string } {
@@ -79,14 +84,15 @@ export function accountState(a: { status: string; tokenExpiresAt: string | null 
   return { tone: 'success', label: 'Conectada' }
 }
 
-export function timeAgo(iso: string | null, now: Date): string {
+export function timeAgo(iso: string | null, now: Date, failed = false): string {
   if (!iso) return 'Sin actualizar'
+  const prefix = failed ? 'Último intento' : 'Actualizado'
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 60_000))
-  if (minutes < 60) return `Actualizado hace ${minutes} min`
+  if (minutes < 60) return `${prefix} hace ${minutes} min`
   const hours = Math.round(minutes / 60)
-  if (hours < 24) return `Actualizado hace ${hours} h`
+  if (hours < 24) return `${prefix} hace ${hours} h`
   const days = Math.round(hours / 24)
-  return `Actualizado hace ${days} ${days === 1 ? 'día' : 'días'}`
+  return `${prefix} hace ${days} ${days === 1 ? 'día' : 'días'}`
 }
 
 export function adRunsInPeriod(ad: { startsOn: string; endsOn: string | null }, days: number, today: string): boolean {

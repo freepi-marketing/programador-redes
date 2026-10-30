@@ -36,6 +36,9 @@ export async function upsertAdAccount(db: Db, input: AdAccountInput): Promise<st
     if (existing) {
       const { error } = await db.from('ad_accounts').update(fields).eq('id', existing.id)
       if (error) throw error
+      // Con el acceso nuevo, sus anuncios se vuelven a leer en la siguiente vuelta.
+      const { error: adsError } = await db.from('ad_plans').update({ insights_error: null, insights_synced_at: null }).eq('ad_account_id', existing.id)
+      if (adsError) console.error(`[ad-accounts] ${existing.id}: ${adsError.message}`)
       return existing.id
     }
     const { data, error } = await db.from('ad_accounts').insert(fields).select('id').single()

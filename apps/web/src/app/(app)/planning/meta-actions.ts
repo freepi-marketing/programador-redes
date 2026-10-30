@@ -22,7 +22,7 @@ export async function listMetaCampaigns(adAccountId: string): Promise<{ ok: true
     return { ok: true, campaigns: await listCampaigns(metaClient(), token, account.external_id) }
   } catch (err) {
     if (isMetaTokenError(err)) {
-      await service.from('ad_accounts').update({ status: 'needs_reconnect', last_error: 'Meta rechazó el acceso.' }).eq('id', adAccountId)
+      await service.from('ad_accounts').update({ status: 'needs_reconnect', last_error: 'Meta rechazó el acceso.' }).eq('id', adAccountId).eq('access_token_secret_id', account.access_token_secret_id)
       return { ok: false, error: 'Meta rechazó el acceso. Reconecta la cuenta publicitaria.' }
     }
     if (isMetaRateLimit(err)) return { ok: false, error: 'Meta pidió esperar por exceso de llamadas. Intenta en unos minutos.' }
