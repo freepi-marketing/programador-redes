@@ -6,7 +6,8 @@ import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/houseke
 import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
 import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
-import { every, runForever } from './loop'
+import { createStatsReaders, syncStats } from './jobs/sync-stats'
+import { every, inBackground, runForever } from './loop'
 import { publishDueTargets } from './publish/job'
 import { createLoader } from './publish/load'
 import { routeInstagram } from './publish/route-instagram'
@@ -28,6 +29,7 @@ const publishers = {
   facebook: createFacebookPublisher(graph),
   tiktok: createTikTokPublisher(),
 }
+const statsReaders = createStatsReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
@@ -41,6 +43,8 @@ await runForever(
     { name: 'refresh-instagram-tokens', run: every(6 * 60 * 60_000, () => refreshInstagramTokens({ db })) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },
     { name: 'purge-media', run: every(24 * 60 * 60_000, () => purgePublishedMedia(db, storage, 30)) },
+    // En segundo plano: leer cien publicaciones por cuenta no debe retrasar lo programado.
+    { name: 'sync-stats', run: every(10 * 60_000, inBackground('sync-stats', () => syncStats({ db, readers: statsReaders }))) },
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,

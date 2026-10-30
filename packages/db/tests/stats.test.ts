@@ -81,4 +81,28 @@ describe('estadísticas', () => {
     expect((await admin.from('post_stats').select('id').eq('social_account_id', social_account_id)).data).toEqual([])
     expect((await admin.from('account_stats_daily').select('day').eq('social_account_id', social_account_id)).data).toEqual([])
   })
+
+  it('un upsert parcial del día conserva las columnas que no trae', async () => {
+    const { social_account_id, brand_id, day } = await setup()
+    const onConflict = 'social_account_id,day'
+    expect((await admin.from('account_stats_daily').upsert({ social_account_id, brand_id, day: day.day, views: 5 }, { onConflict })).error).toBeNull()
+    const { data } = await admin.from('account_stats_daily').select('followers, views').eq('social_account_id', social_account_id).single()
+    expect(data).toEqual({ followers: 100, views: 5 })
+  })
+
+  it('acepta la fecha de Meta y el filtro de cuentas atrasadas del worker', async () => {
+    const { social_account_id, brand_id, post } = await setup()
+    const { error } = await admin.from('post_stats').insert({ ...post, external_post_id: 'fecha', published_at: '2026-10-01T12:00:00+0000', completion_rate: 0.25 })
+    expect(error).toBeNull()
+    const staleBefore = '2026-11-01T12:00:00.000Z'
+    const select = () => admin
+      .from('social_accounts')
+      .select('id')
+      .eq('brand_id', brand_id)
+      .or(`stats_synced_at.is.null,stats_synced_at.lt.${staleBefore}`)
+      .order('stats_synced_at', { ascending: true, nullsFirst: true })
+    expect((await select()).data).toEqual([{ id: social_account_id }])
+    await admin.from('social_accounts').update({ stats_synced_at: '2026-11-01T13:00:00.000Z' }).eq('id', social_account_id)
+    expect((await select()).data).toEqual([])
+  })
 })

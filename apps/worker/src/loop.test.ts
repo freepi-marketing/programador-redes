@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { every, tick } from './loop'
+import { every, tick, inBackground } from './loop'
 
 describe('tick', () => {
   it('corre todas las tareas aunque una falle', async () => {
@@ -29,5 +29,24 @@ describe('every', () => {
     clock = 1000
     await task()
     expect(run).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('inBackground', () => {
+  it('no espera a la tarea, no la encima y registra su error', async () => {
+    let finish!: () => void
+    const run = vi.fn(() => new Promise<void>((resolve, reject) => { finish = () => (run.mock.calls.length === 2 ? reject(new Error('x')) : resolve()) }))
+    const log = { error: vi.fn() }
+    const task = inBackground('t', run, log)
+    await task()
+    await task()
+    expect(run).toHaveBeenCalledTimes(1)
+    finish()
+    await new Promise((r) => setTimeout(r))
+    await task()
+    expect(run).toHaveBeenCalledTimes(2)
+    finish()
+    await new Promise((r) => setTimeout(r))
+    expect(log.error).toHaveBeenCalledWith('[t]', expect.any(Error))
   })
 })

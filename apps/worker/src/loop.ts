@@ -40,3 +40,15 @@ export function every(intervalMs: number, run: () => Promise<void>, now: () => n
     await run()
   }
 }
+
+/** Arranca una tarea larga sin detener el ciclo (publicar no espera) y sin encimar corridas. */
+export function inBackground(name: string, run: () => Promise<void>, log: Logger = console): () => Promise<void> {
+  let running = false
+  return async () => {
+    if (running) return
+    running = true
+    void run()
+      .catch((err) => log.error(`[${name}]`, err))
+      .finally(() => { running = false })
+  }
+}
