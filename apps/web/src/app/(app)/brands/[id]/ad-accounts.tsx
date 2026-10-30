@@ -42,7 +42,7 @@ export function AdAccountsList({ brandId, accounts, nowIso }: { brandId: string;
                       disabled={pending}
                       onClick={() => confirm(`¿Quitar la cuenta ${a.name}? Los anuncios ligados se quedan sin cuenta.`) && start(async () => setError((await removeAdAccount(brandId, a.id)).error ?? null))}
                     >
-                      <Trash2 aria-hidden />Quitar
+                      <Trash2 aria-hidden /><span className="sr-only sm:not-sr-only">Quitar</span>
                     </Button>
                   </>
                 }
