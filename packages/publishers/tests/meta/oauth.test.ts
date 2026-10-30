@@ -51,3 +51,12 @@ describe('buildMetaAuthorizeUrl con configuración', () => {
     expect(url.searchParams.get('scope')).toBeNull()
   })
 })
+
+describe('permisos de estadísticas', () => {
+  it('META_SCOPES pide los de estadísticas, anuncios y bandeja', () => {
+    expect(META_SCOPES).toEqual(expect.arrayContaining([
+      'instagram_manage_insights', 'read_insights', 'ads_read', 'instagram_manage_comments',
+      'pages_manage_engagement', 'pages_read_user_content', 'instagram_manage_messages', 'pages_messaging',
+    ]))
+  })
+})

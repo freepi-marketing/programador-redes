@@ -39,6 +39,24 @@ export interface ZernioPost {
   platforms: ZernioPlatformEntry[]
 }
 
+export interface ZernioAnalyticsPost {
+  publishedAt?: string | null
+  content?: string | null
+  thumbnailUrl?: string | null
+  mediaType?: string | null
+  platforms?: {
+    accountId?: string
+    platformPostId?: string | null
+    platformPostUrl?: string | null
+    analytics?: Record<string, unknown> | null
+  }[]
+}
+
+export interface ZernioAnalytics {
+  posts: ZernioAnalyticsPost[]
+  pagination?: { pages?: number }
+}
+
 const TIMEOUT_MS = 30_000
 const CREATE_TIMEOUT_MS = 300_000 // publishNow responde cuando la red terminó de recibir el video
 
@@ -91,6 +109,17 @@ export function createZernioClient(apiKey: string, opts: { baseUrl?: string; tim
     async getPost(id: string): Promise<ZernioPost> {
       const { data } = await request<unknown>('GET', `/posts/${encodeURIComponent(id)}`)
       return normalizePost(data)
+    },
+    async getAnalytics(query: { platform: string; accountId?: string; fromDate: string; page: number; limit: number }): Promise<ZernioAnalytics> {
+      const params = new URLSearchParams({ platform: query.platform, fromDate: query.fromDate, page: String(query.page), limit: String(query.limit) })
+      if (query.accountId) params.set('accountId', query.accountId)
+      const { data } = await request<Partial<ZernioAnalytics> | null>('GET', `/analytics?${params}`)
+      return { posts: data?.posts ?? [], pagination: data?.pagination }
+    },
+    async getFollowerStats(accountId: string, fromDate: string): Promise<{ date?: string; followers?: unknown }[]> {
+      const params = new URLSearchParams({ accountIds: accountId, fromDate })
+      const { data } = await request<{ stats?: Record<string, { date?: string; followers?: unknown }[]> } | null>('GET', `/accounts/follower-stats?${params}`)
+      return data?.stats?.[accountId] ?? []
     },
   }
 }

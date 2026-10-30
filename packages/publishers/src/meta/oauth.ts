@@ -7,6 +7,14 @@ export const META_SCOPES = [
   'business_management',
   'instagram_basic',
   'instagram_content_publish',
+  'instagram_manage_insights',
+  'read_insights',
+  'ads_read',
+  'instagram_manage_comments',
+  'pages_manage_engagement',
+  'pages_read_user_content',
+  'instagram_manage_messages',
+  'pages_messaging',
 ] as const
 
 export function buildMetaAuthorizeUrl(opts: { appId: string; redirectUri: string; state: string; version: string; configId?: string }): string {

@@ -1,6 +1,12 @@
 import { GraphError, type GraphClient } from '../meta/graph'
 
-export const INSTAGRAM_SCOPES = ['instagram_business_basic', 'instagram_business_content_publish'] as const
+export const INSTAGRAM_SCOPES = [
+  'instagram_business_basic',
+  'instagram_business_content_publish',
+  'instagram_business_manage_insights',
+  'instagram_business_manage_comments',
+  'instagram_business_manage_messages',
+] as const
 export const INSTAGRAM_GRAPH_HOST = 'graph.instagram.com'
 
 export interface InstagramToken {

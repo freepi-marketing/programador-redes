@@ -71,3 +71,11 @@ describe('Business Login for Instagram', () => {
     expect(await fetchInstagramProfile(client, 'LONG')).toEqual({ userId: '17841400000000001', username: 'freeby.mx', pictureUrl: 'https://cdn/p.jpg', accountType: 'BUSINESS' })
   })
 })
+
+describe('permisos de estadísticas', () => {
+  it('INSTAGRAM_SCOPES pide insights, comentarios y mensajes', () => {
+    expect(INSTAGRAM_SCOPES).toEqual(expect.arrayContaining([
+      'instagram_business_manage_insights', 'instagram_business_manage_comments', 'instagram_business_manage_messages',
+    ]))
+  })
+})
