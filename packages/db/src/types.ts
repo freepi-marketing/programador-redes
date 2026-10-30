@@ -23,7 +23,33 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "activities": {
+            "account_stats_daily": {
+                  Row: {
+                    "brand_id": string,"day": string,"followers": number | null,"interactions": number | null,"reach": number | null,"social_account_id": string,"views": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"day": string,"followers"?: number | null,"interactions"?: number | null,"reach"?: number | null,"social_account_id": string,"views"?: number | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"day"?: string,"followers"?: number | null,"interactions"?: number | null,"reach"?: number | null,"social_account_id"?: string,"views"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_stats_daily_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "account_stats_daily_social_account_id_brand_id_fkey"
+      columns: ["social_account_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id","brand_id"]
+    }
+                  ]
+                },"activities": {
                   Row: {
                     "all_day": boolean,"assignees": (string)[],"brand_id": string | null,"campaign_id": string | null,"color": string | null,"created_at": string,"created_by": string | null,"ends_at": string | null,"id": string,"kind": Database["public"]['Enums']["activity_kind"],"location": string,"notes": string,"recurrence": Database["public"]['Enums']["recurrence"],"recurrence_until": string | null,"starts_at": string,"title": string,"updated_at": string
                   }
@@ -229,6 +255,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"post_stats": {
+                  Row: {
+                    "avg_watch_ms": number | null,"brand_id": string,"caption": string,"clicks": number | null,"comments": number | null,"completion_rate": number | null,"external_post_id": string,"id": string,"likes": number | null,"media_type": string | null,"permalink": string | null,"published_at": string,"reach": number | null,"retention": Json | null,"saves": number | null,"shares": number | null,"social_account_id": string,"synced_at": string,"thumbnail_url": string | null,"views": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avg_watch_ms"?: number | null,"brand_id": string,"caption"?: string,"clicks"?: number | null,"comments"?: number | null,"completion_rate"?: number | null,"external_post_id": string,"id"?: string,"likes"?: number | null,"media_type"?: string | null,"permalink"?: string | null,"published_at": string,"reach"?: number | null,"retention"?: Json | null,"saves"?: number | null,"shares"?: number | null,"social_account_id": string,"synced_at"?: string,"thumbnail_url"?: string | null,"views"?: number | null
+                  }
+                  Update: {
+                    "avg_watch_ms"?: number | null,"brand_id"?: string,"caption"?: string,"clicks"?: number | null,"comments"?: number | null,"completion_rate"?: number | null,"external_post_id"?: string,"id"?: string,"likes"?: number | null,"media_type"?: string | null,"permalink"?: string | null,"published_at"?: string,"reach"?: number | null,"retention"?: Json | null,"saves"?: number | null,"shares"?: number | null,"social_account_id"?: string,"synced_at"?: string,"thumbnail_url"?: string | null,"views"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_stats_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "post_stats_social_account_id_brand_id_fkey"
+      columns: ["social_account_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id","brand_id"]
+    }
+                  ]
                 },"post_target_media": {
                   Row: {
                     "brand_id": string,"media_asset_id": string,"position": number,"post_target_id": string
@@ -329,14 +381,14 @@ isOneToOne: false
                   ]
                 },"social_accounts": {
                   Row: {
-                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
+                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
