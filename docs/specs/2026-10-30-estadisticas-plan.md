@@ -38,6 +38,10 @@ create table public.post_stats (
   thumbnail_url text,
   media_type text,
   views bigint, reach bigint, likes bigint, comments bigint, shares bigint, saves bigint, clicks bigint,
+  avg_watch_ms bigint,
+  completion_rate numeric(5, 4),
+  -- Curva de retención: [{ "sec": 0, "share": 1 }, ...]; null si la red no la da.
+  retention jsonb,
   synced_at timestamptz not null default now(),
   unique (social_account_id, external_post_id)
 );
@@ -73,6 +77,7 @@ export interface PostStat {
   thumbnailUrl: string | null; mediaType: string | null
   views: number | null; reach: number | null; likes: number | null; comments: number | null
   shares: number | null; saves: number | null; clicks: number | null
+  avgWatchMs: number | null; completionRate: number | null; retention: { sec: number; share: number }[] | null
 }
 export interface AccountDay { followers: number | null; views: number | null; reach: number | null; interactions: number | null }
 export interface AccountStats { posts: PostStat[]; today: AccountDay; history?: { day: string; followers: number }[]; warnings: string[] }
@@ -81,6 +86,7 @@ export interface AccountStats { posts: PostStat[]; today: AccountDay; history?: 
 - **Instagram** (`readInstagramStats(graph, igId, token, since: Date)`): `GET {igId}/media?fields=id,caption,media_type,permalink,thumbnail_url,media_url,timestamp&limit=50&since=<unix>` con paginación hasta 100; por cada una `GET {id}/insights?metric=views,reach,likes,comments,shares,saved`. Cuenta: `GET {igId}?fields=followers_count` y `GET {igId}/insights?metric=views,reach,total_interactions&metric_type=total_value&period=day&since&until` (ayer). Sirve con ambos hosts: el worker pasa el cliente según `isInstagramLogin(meta)`.
 - **Facebook** (`readFacebookStats(graph, pageId, token, since)`): `GET {pageId}/published_posts?fields=id,message,permalink_url,full_picture,created_time,shares,comments.summary(true).limit(0)&limit=50&since`; por cada una `GET {id}/insights?metric=post_media_view,post_total_media_view_unique,post_clicks,post_reactions_by_type_total` (`likes` = suma de reacciones). Cuenta: `GET {pageId}?fields=followers_count` y `GET {pageId}/insights?metric=page_media_view,page_post_engagements&period=day&since&until`.
 - **TikTok** (`readTikTokStats(zernio, accountId, fromDate)`): en el cliente de Zernio agrega `getAnalytics({ platform, fromDate, page, limit })` y `getFollowerStats(accountId, fromDate)`. Respuesta real: `posts[]` con `publishedAt`, `content`, `thumbnailUrl`, `mediaType` y `platforms[]` (`accountId`, `platformPostId`, `platformPostUrl`, `analytics { views, reach, likes, comments, shares, saves }`), `pagination.pages`; seguidores en `stats[accountId] = [{ date, followers }]`. Filtra por `accountId` y corta en 100.
+- **Retención:** TikTok lee `igReelsAvgWatchTime`, `completionRate` y `retentionCurve` (objeto `{ "0": 1, "1": 0.59 }`, ordénalo a arreglo). Instagram pide `ig_reels_avg_watch_time` solo en reels (`media_product_type=REELS`, agrégalo a `fields`). Facebook: revisa la documentación actual de métricas de video; si no hay dato confirmado, deja `null`. No aproximes nada.
 - **Reglas comunes:** si una métrica o publicación da error distinto de token (`isMetaTokenError`), se conserva `null` y se agrega a `warnings`; pide por separado el lote cuando Meta rechace el conjunto, para no perder las demás métricas. Un error de token se propaga. Sin dato = `null`, nunca 0.
 - **Permisos:** agrega a `META_SCOPES` e `INSTAGRAM_SCOPES` los de la spec, **pero detrás de lo que Meta tenga activo**: es la última tarea del controlador quien despliega esto, en el orden de la spec.
 
@@ -106,9 +112,9 @@ Pruebas con base falsa: selección por antigüedad, upserts, error de permiso no
 
 - `summary.ts` (puro): `sumPosts` suma ignorando `null` y devuelve `null` si todo es `null`; `interactions = likes + comments + shares + saves`; `dedupeAccounts` quita la misma cuenta ligada a dos marcas (red + `external_id`); `followersDelta(series)`; `topPosts(posts, n)` por vistas, luego interacciones.
 - Filtros en la URL: `?marca=&red=&periodo=7|30|90&tab=redes|anuncios`, por defecto 30 días; marca por defecto la del filtro general.
-- **Redes:** cuatro tarjetas (`eyebrow` + `text-stat`): Vistas, Alcance, Interacciones, Seguidores con cambio del periodo. `null` se muestra como "—", no como 0. Curva de seguidores en SVG sencillo con tokens del tema (rosa), una serie por cuenta; con menos de 2 puntos: "La curva crece desde hoy". Lista de mejores publicaciones (10): miniatura con respaldo de ícono de red porque las URL de las redes vencen (`onError`), red, fecha, números y `CopyLink`/enlace. Muestra "Actualizado hace X" y los `stats_error`.
+- **Redes:** cuatro tarjetas (`eyebrow` + `text-stat`): Vistas, Alcance, Interacciones, Seguidores con cambio del periodo. `null` se muestra como "—", no como 0. Curva de seguidores en SVG sencillo con tokens del tema (rosa), una serie por cuenta; con menos de 2 puntos: "La curva crece desde hoy". Las tarjetas suman Guardados y Compartidos. Lista de mejores publicaciones (10), ordenable por vistas, guardados, compartidos o vista completa: miniatura con respaldo de ícono de red porque las URL de las redes vencen (`onError`), red, fecha, números y `CopyLink`/enlace. Muestra "Actualizado hace X" y los `stats_error`.
 - **Anuncios:** hasta ejecutar el Plan B, `EmptyState` "Conecta tus cuentas publicitarias"; el Plan B la llena.
-- **Detalle de publicación:** en cada destino publicado, busca en `post_stats` por `social_account_id` + `external_id` y muestra sus números; sin fila, nada.
+- **Detalle de publicación:** en cada destino publicado, busca en `post_stats` por `social_account_id` + `external_id` y muestra sus números, incluidos guardados, compartidos, tiempo promedio y vista completa; si hay `retention`, dibuja la curva en SVG (porcentaje que sigue viendo por segundo). Sin fila, nada.
 - Revisa oscuro, claro y 375 px. **Commit** `feat(web): página de estadísticas`.
 
 ---

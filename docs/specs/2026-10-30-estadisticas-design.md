@@ -24,6 +24,20 @@ El detalle de cada publicación muestra sus números. Las estadísticas cubren *
 - Las stories quedan fuera en esta fase (solo duran 24 h).
 - Los `post_*` y `page_*` marcados con asterisco en la documentación de Meta (`post_clicks`, `page_post_engagements`) se validan en la primera prueba real; si Meta rechaza una métrica, se omite esa y se guardan las demás.
 
+## Retención de videos, guardados y compartidos (pedido del usuario)
+
+- **Guardados y compartidos** se muestran como números propios: en los totales de la página, en cada publicación del listado y en su detalle. Facebook no da guardados: aparece "—".
+- **Retención**, por red, solo con lo que cada una entrega:
+
+| Red | Curva segundo a segundo | Vista completa | Tiempo promedio |
+|---|---|---|---|
+| TikTok (Zernio, conexión Business) | Sí (`retentionCurve`, verificada con una llamada real) | Sí (`completionRate`) | Sí (`igReelsAvgWatchTime`, ms) |
+| Instagram, reels | No confirmada: no apareció en la documentación revisada | No | Sí (`ig_reels_avg_watch_time`) |
+| Facebook, videos | Por confirmar contra la documentación al construirlo | Por confirmar | Por confirmar |
+
+- Si una red no da un dato, se muestra "—" y nunca se calcula uno aproximado.
+- El detalle de un video dibuja la curva de retención cuando existe. El listado de mejores publicaciones se puede ordenar por vistas, guardados, compartidos o retención.
+
 ## Sincronización
 
 - Job del worker cada 3 horas por cuenta activa: publicaciones de los últimos 90 días (máximo 100 por cuenta) y datos de la cuenta.
@@ -42,4 +56,4 @@ Los de la bandeja se confirman contra la documentación antes de pedirlos. **Ord
 
 ## Fuera de esta fase
 
-Stories, demografía, retención y fuentes de tráfico de TikTok, exportar, bandeja (siguiente fase).
+Stories, demografía y fuentes de tráfico de TikTok, exportar, bandeja (siguiente fase).
