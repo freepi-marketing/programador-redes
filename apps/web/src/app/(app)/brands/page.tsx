@@ -1,15 +1,17 @@
 import Link from 'next/link'
-import { ChartNoAxesColumn, Plus, UsersRound } from 'lucide-react'
+import { ChartNoAxesColumn, MessagesSquare, Plus, UsersRound } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, EmptyState, PageHeader } from '@/components/ui'
+import { countNewComments } from '@/lib/comments/queries'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { StorageUsage } from './storage-usage'
 
 export default async function BrandsPage() {
   const supabase = await createClient()
-  const [{ data: brands }, { data: usage }] = await Promise.all([
+  const [{ data: brands }, { data: usage }, newComments] = await Promise.all([
     supabase.from('brands').select('id, name, color, timezone, logo_path, social_accounts(count)').order('name'),
     supabase.rpc('media_storage_usage'),
+    countNewComments(),
   ])
   const usageByBrand = new Map((usage ?? []).map((u) => [u.brand_id, u]))
   const storage = mediaStorage()
@@ -25,7 +27,8 @@ export default async function BrandsPage() {
         subtitle={`${brands?.length ?? 0} marcas`}
         actions={
           <>
-            {/* En celular Estadísticas y Equipo no están en la barra inferior. */}
+            {/* En celular Bandeja, Estadísticas y Equipo no están en la barra inferior. */}
+            <ButtonLink href="/bandeja" className="md:hidden"><MessagesSquare aria-hidden />Bandeja{newComments > 0 && ` (${newComments})`}</ButtonLink>
             <ButtonLink href="/estadisticas" className="md:hidden"><ChartNoAxesColumn aria-hidden />Estadísticas</ButtonLink>
             <ButtonLink href="/equipo" className="md:hidden"><UsersRound aria-hidden />Equipo</ButtonLink>
             <ButtonLink href="/brands/new" variant="primary"><Plus aria-hidden />Nueva marca</ButtonLink>

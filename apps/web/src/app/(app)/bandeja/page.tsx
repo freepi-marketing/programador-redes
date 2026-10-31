@@ -1,0 +1,148 @@
+import { ExternalLink } from 'lucide-react'
+import { COMMENT_TEXT_LIMIT } from '@programador/publishers/rules'
+import { Badge, BrandDot, ButtonLink, Card, EmptyState, Notice, PageHeader, Segmented } from '@/components/ui'
+import { NetworkIcon } from '@/components/ui/network-icon'
+import { countNewComments, loadInbox, type InboxAccount } from '@/lib/comments/queries'
+import { authorLabel, parseStatusFilter, STATUS_FILTERS, type CommentThread, type InboxComment } from '@/lib/comments/threads'
+import { NETWORK_LABEL } from '@/lib/posts/formats'
+import { loadBrands } from '@/lib/posts/queries'
+import { parseNetwork, safeHttpUrl, STATS_NETWORKS, timeAgo } from '@/lib/stats/summary'
+import { PostThumb } from '../estadisticas/post-thumb'
+import { CommentActions } from './comment-actions'
+
+type Params = { marca?: string; red?: string; estado?: string }
+
+function Comment({ comment, network, now }: { comment: InboxComment; network: InboxAccount['network']; now: number }) {
+  const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT]
+  return (
+    <div className="min-w-0">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
+        <span className="font-medium text-fg">{authorLabel(comment.authorName, network)}</span>
+        <time dateTime={comment.commentedAt} title={new Date(comment.commentedAt).toLocaleString('es-MX')}>{timeAgo(comment.commentedAt, now)}</time>
+        {comment.isOwn && <Badge tone="info" size="xs">De la marca</Badge>}
+        {!comment.isOwn && comment.status === 'new' && <Badge tone="primary" size="xs">Nuevo</Badge>}
+        {comment.status === 'answered' && <Badge tone="success" size="xs">Respondido</Badge>}
+      </p>
+      {/* Texto de terceros: siempre como texto. */}
+      <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
+      {!comment.isOwn && limit && <CommentActions commentId={comment.id} isNew={comment.status === 'new'} limit={limit} />}
+    </div>
+  )
+}
+
+function Thread({ thread, account, post, brands, now }: {
+  thread: CommentThread
+  account: InboxAccount
+  post: { caption: string; permalink: string | null; thumbnailUrl: string | null } | undefined
+  brands: { id: string; name: string; color: string }[]
+  now: number
+}) {
+  const permalink = safeHttpUrl(post?.permalink ?? null)
+  return (
+    <Card className="p-3">
+      <div className="flex items-start gap-3 border-b border-line pb-2.5">
+        <PostThumb url={post?.thumbnailUrl ?? null} network={account.network} />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-muted">
+            <NetworkIcon network={account.network} className="size-3.5" />
+            <span>{account.display_name}</span>
+            {brands.map((b) => <span key={b.id} className="inline-flex items-center gap-1"><BrandDot color={b.color} />{b.name}</span>)}
+          </p>
+          <p className="mt-0.5 line-clamp-2 break-words text-meta text-fg-2">{post?.caption || 'Publicación sin texto'}</p>
+          {permalink && (
+            <a href={permalink} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-meta text-primary-text hover:underline">
+              <ExternalLink className="size-3" aria-hidden />Ver publicación
+            </a>
+          )}
+        </div>
+      </div>
+      <div className="mt-2.5 space-y-3">
+        <Comment comment={thread.root} network={account.network} now={now} />
+        {thread.replies.length > 0 && (
+          <div className="ml-3 space-y-3 border-l-2 border-line pl-3">
+            {thread.replies.map((r) => <Comment key={r.id} comment={r} network={account.network} now={now} />)}
+          </div>
+        )}
+      </div>
+    </Card>
+  )
+}
+
+export default async function InboxPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams
+  const brands = await loadBrands()
+  const brand = brands.find((b) => b.id === params.marca) ?? null
+  const network = parseNetwork(params.red)
+  const status = parseStatusFilter(params.estado)
+  const now = Date.now()
+
+  const href = (over: Partial<Params>) => {
+    const values: Params = { marca: brand?.id, red: network ?? undefined, estado: status === 'nuevos' ? undefined : status, ...over }
+    const query = new URLSearchParams(Object.entries(values).filter(([, v]) => v) as [string, string][]).toString()
+    return query ? `/bandeja?${query}` : '/bandeja'
+  }
+
+  const [inbox, unread] = await Promise.all([loadInbox({ brandId: brand?.id ?? null, network, status }), countNewComments()])
+  const lastSync = inbox.accounts.reduce<string | null>((latest, a) => (a.comments_synced_at && (!latest || a.comments_synced_at > latest) ? a.comments_synced_at : latest), null)
+  const errors = [...inbox.firstByKey.values()].filter((a) => a.comments_error)
+  const brandById = new Map(brands.map((b) => [b.id, b]))
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title="Bandeja"
+        subtitle={`${unread} ${unread === 1 ? 'comentario nuevo' : 'comentarios nuevos'}${lastSync ? ` · revisada ${timeAgo(lastSync, now)}` : ''}`}
+      />
+
+      <div className="space-y-2">
+        <nav aria-label="Marca" className="flex gap-1.5 overflow-x-auto pb-1">
+          <ButtonLink href={href({ marca: undefined })} size="sm" variant={brand ? 'secondary' : 'primary'}>Todas</ButtonLink>
+          {brands.map((b) => (
+            <ButtonLink key={b.id} href={href({ marca: b.id })} size="sm" variant={brand?.id === b.id ? 'primary' : 'secondary'}>
+              <BrandDot color={b.color} />{b.name}
+            </ButtonLink>
+          ))}
+        </nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented items={[
+            { label: 'Todas', href: href({ red: undefined }), active: !network },
+            ...STATS_NETWORKS.map((n) => ({ label: NETWORK_LABEL[n], href: href({ red: n }), active: network === n })),
+          ]} />
+          <Segmented items={STATUS_FILTERS.map((s) => ({ label: s.label, href: href({ estado: s.id === 'nuevos' ? undefined : s.id }), active: status === s.id }))} />
+        </div>
+      </div>
+
+      {errors.length > 0 && (
+        <details className="rounded-row border border-line bg-surface px-3 py-2 text-meta text-fg-2">
+          <summary className="cursor-pointer">{errors.length === 1 ? 'Una cuenta no se pudo revisar' : `${errors.length} cuentas no se pudieron revisar`}</summary>
+          <ul className="mt-1.5 space-y-1">
+            {errors.map((a) => <li key={a.id} className="break-words"><span className="text-fg">{a.display_name}:</span> {a.comments_error}</li>)}
+          </ul>
+        </details>
+      )}
+
+      {!inbox.accounts.length ? (
+        <EmptyState title="No hay cuentas conectadas con este filtro" body="Conecta una cuenta desde su marca o cambia los filtros." action={<ButtonLink href="/brands">Ir a Marcas</ButtonLink>} />
+      ) : !inbox.threads.length ? (
+        <EmptyState
+          title={status === 'nuevos' ? 'Todo al día' : 'Sin comentarios con este filtro'}
+          body={lastSync ? 'Las cuentas se revisan cada 15 minutos.' : 'Los comentarios aparecerán después de la primera revisión de las cuentas.'}
+        />
+      ) : (
+        <ul className="space-y-3">
+          {inbox.threads.map((thread) => {
+            const key = thread.root.accountKey
+            const account = inbox.firstByKey.get(key)!
+            const threadBrands = (inbox.brandsByKey.get(key) ?? []).flatMap((id) => brandById.get(id) ?? [])
+            return (
+              <li key={thread.root.id}>
+                <Thread thread={thread} account={account} post={inbox.posts.get(`${key}|${thread.root.externalPostId}`)} brands={threadBrands} now={now} />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {inbox.capped && <Notice tone="neutral">Se muestran los comentarios más recientes. Usa los filtros para ver otros.</Notice>}
+    </div>
+  )
+}

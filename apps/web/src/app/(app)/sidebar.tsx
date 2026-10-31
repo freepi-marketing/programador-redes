@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Building2, CalendarDays, ChartNoAxesColumn, ChevronsLeft, ChevronsRight, Inbox, LogOut, Sun, UsersRound } from 'lucide-react'
+import { Building2, CalendarDays, ChartNoAxesColumn, ChevronsLeft, ChevronsRight, Inbox, LogOut, MessagesSquare, Sun, UsersRound } from 'lucide-react'
 import { BrandDot, Wordmark } from '@/components/ui'
 import type { Theme } from '@/lib/theme'
 import { cn } from '@/lib/ui/cn'
@@ -25,6 +25,7 @@ export const NAV = [
   { href: '/hoy', label: 'Hoy', icon: Sun },
   { href: '/calendar', label: 'Calendario', icon: CalendarDays },
   { href: '/pendientes', label: 'Pendientes', icon: Inbox },
+  { href: '/bandeja', label: 'Bandeja', icon: MessagesSquare },
   { href: '/estadisticas', label: 'Estadísticas', icon: ChartNoAxesColumn },
   { href: '/brands', label: 'Marcas', icon: Building2 },
   { href: '/equipo', label: 'Equipo', icon: UsersRound },
@@ -34,9 +35,10 @@ const ITEM = 'relative flex h-[35px] shrink-0 items-center gap-2.5 rounded-ctrl 
 const ACTIVE = 'bg-nav-active text-nav-active-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-pink'
 const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
 
-export function Sidebar({ email, pending, brands, theme, initialCollapsed, calendar, storageBytes }: {
+export function Sidebar({ email, pending, newComments, brands, theme, initialCollapsed, calendar, storageBytes }: {
   email: string
   pending: number
+  newComments: number
   brands: NavBrand[]
   theme: Theme
   initialCollapsed: boolean
@@ -48,6 +50,7 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed, calen
   const [collapsed, setCollapsed] = useState(initialCollapsed)
   const [, start] = useTransition()
   const currentBrand = pathname === '/calendar' ? searchParams.get('marca') : undefined
+  const counters: Record<string, number> = { '/pendientes': pending, '/bandeja': newComments }
 
   function toggleCollapsed() {
     setCollapsed(!collapsed)
@@ -78,8 +81,8 @@ export function Sidebar({ email, pending, brands, theme, initialCollapsed, calen
           <Link key={href} href={href} title={label} aria-current={active ? 'page' : undefined} className={cn(ITEM, active ? ACTIVE : IDLE, collapsed ? 'w-10 justify-center' : 'px-3')}>
             <Icon className="size-4 shrink-0" aria-hidden />
             {!collapsed && <span className="flex-1">{label}</span>}
-            {href === '/pendientes' && pending > 0 && (
-              <span className={cn('rounded-badge bg-primary-soft px-1.5 text-badge leading-4 text-primary-text', collapsed && 'absolute -right-1 -top-1')}>{pending}</span>
+            {counters[href] > 0 && (
+              <span className={cn('rounded-badge bg-primary-soft px-1.5 text-badge leading-4 text-primary-text', collapsed && 'absolute -right-1 -top-1')}>{counters[href]}</span>
             )}
           </Link>
         )

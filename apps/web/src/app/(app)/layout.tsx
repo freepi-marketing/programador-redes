@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { countNewComments } from '@/lib/comments/queries'
 import { loadPostDays, loadStorageBytes } from '@/lib/posts/days'
 import { countPending, loadBrands } from '@/lib/posts/queries'
 import { createClient } from '@/lib/supabase/server'
@@ -19,8 +20,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // Mes del equipo para el calendario chico; el navegador lo corrige si es otro.
   const [year, month] = dayKeyInTz(new Date().toISOString(), TEAM_TZ).split('-').map(Number)
   const range = gridRangeIso(year!, month!)
-  const [pending, brands, postDays, storageBytes] = await Promise.all([
+  const [pending, newComments, brands, postDays, storageBytes] = await Promise.all([
     countPending(),
+    countNewComments(),
     loadBrands(),
     loadPostDays(range.from, range.to),
     loadStorageBytes(),
@@ -36,6 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <Sidebar
           email={user.email ?? ''}
           pending={pending}
+          newComments={newComments}
           brands={brands.map((b) => ({ id: b.id, name: b.name, color: b.color }))}
           theme={theme}
           initialCollapsed={collapsed}
