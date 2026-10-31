@@ -97,6 +97,14 @@ describe('pendientes', () => {
     expect(await pendingTargets(ids.published)).toEqual([])
   })
 
+  it('una publicación de más de 30 días cuyas métricas llegan tarde no avisa', async () => {
+    const acc = await account()
+    await prepare()
+    await stat(acc, 'vieja', 7000)
+    await admin.from('post_stats').update({ published_at: new Date(Date.now() - 31 * 86_400_000).toISOString() }).eq('social_account_id', acc.id).eq('external_post_id', 'vieja')
+    expect(await pendingMilestones(acc.external_id)).toEqual([])
+  })
+
   it('solo el hito más alto; uno ya avisado no se repite aunque las vistas bajen', async () => {
     const acc = await account()
     await prepare()
