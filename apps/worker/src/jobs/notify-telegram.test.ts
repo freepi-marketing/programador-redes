@@ -115,15 +115,15 @@ describe('mensajes', () => {
     const { db } = fakeDb({ targets: [published()] })
     const telegram = telegramOk()
     await run(db, telegram)
-    expect(telegram.sent[0]).toBe('Publicado\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nhttps://ig/1')
+    expect(telegram.sent[0]).toBe('🚀 ¡Ya salió!\nFreeleads en Instagram (@free)\nhttps://ig/1')
   })
 
   it('falló y revisar: con el error y enlace al panel; sin SITE_URL, sin enlace', async () => {
     const { db } = fakeDb({ targets: [failed(), failed('t3', { kind: 'target_review', post_id: 'p3' })] })
     const telegram = telegramOk()
     await run(db, telegram)
-    expect(telegram.sent[0]).toBe('Falló la publicación\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nError: Meta dijo que no\nhttps://panel.test/posts/p2')
-    expect(telegram.sent[1]).toContain('Revisar: no se sabe si salió')
+    expect(telegram.sent[0]).toBe('⚠️ Esta publicación no salió\nFreeleads en Instagram (@free)\nMotivo: Meta dijo que no\nhttps://panel.test/posts/p2')
+    expect(telegram.sent[1]).toContain('No sabemos si salió')
 
     const sinSitio = fakeDb({ targets: [failed()] })
     const otro = telegramOk()
@@ -140,17 +140,17 @@ describe('mensajes', () => {
   })
 
   it('hito: vistas legibles, guardados y compartidos', async () => {
-    const { db } = fakeDb({ milestones: [milestone()] })
+    const { db } = fakeDb({ milestones: [milestone('instagram:a:p1', { published_at: '2026-10-22T02:00:00Z' })] })
     const telegram = telegramOk()
     await run(db, telegram)
-    expect(telegram.sent[0]).toBe('5 mil vistas\nMarca: Freeleads\nRed: Instagram\nVistas: 7123 · Guardados: 12 · Compartidos: sin dato\nhttps://ig/1')
+    expect(telegram.sent[0]).toBe('🚀 ¡5 mil vistas!\nEstá conectando con la gente.\n\nFreeleads en Instagram (@free)\n📅 Publicada el 21 de octubre de 2026\n👀 7,123 vistas · 🔖 12 guardados\nhttps://ig/1')
   })
 
   it('comentario: autor, texto y enlace a la bandeja; texto que parece formato va tal cual', async () => {
     const { db, notified } = fakeDb({ comments: [comment('c1', 'a', { text: '<b>*hola*</b>', author_name: null })] })
     const telegram = telegramOk()
     await run(db, telegram)
-    expect(telegram.sent[0]).toBe('Comentario nuevo\nMarca: Freeleads\nRed: Instagram\nDe: Sin nombre\n<b>*hola*</b>\nhttps://panel.test/bandeja')
+    expect(telegram.sent[0]).toBe('💬 Alguien comentó\nFreeleads en Instagram\n<b>*hola*</b>\nhttps://panel.test/bandeja')
     expect(notified).toEqual(['c1'])
   })
 
@@ -166,7 +166,7 @@ describe('mensajes', () => {
     const { db } = fakeDb({ reconnects: [reconnect()] })
     const telegram = telegramOk()
     await run(db, telegram)
-    expect(telegram.sent[0]).toBe('Reconecta esta cuenta\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nhttps://panel.test/brands')
+    expect(telegram.sent[0]).toBe('🔌 Hay que reconectar esta cuenta\nFreeleads en Instagram (@free)\nhttps://panel.test/brands')
   })
 })
 
@@ -180,7 +180,7 @@ describe('comentarios en lote', () => {
     const six = fakeDb({ comments: ['1', '2', '3', '4', '5', '6'].map((i) => comment(i)) })
     const b = telegramOk()
     await run(six.db, b)
-    expect(b.sent).toEqual(['6 comentarios nuevos\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nhttps://panel.test/bandeja'])
+    expect(b.sent).toEqual(['💬 ¡6 comentarios nuevos!\nFreeleads en Instagram (@free)\nhttps://panel.test/bandeja'])
     expect(six.notified).toHaveLength(6)
     expect([...six.claimed]).toHaveLength(6)
   })
@@ -273,7 +273,7 @@ describe('tope por corrida', () => {
     const a = telegramOk()
     await run(state.db, a)
     expect(a.sent).toHaveLength(20)
-    expect(a.sent[0]).toContain('Reconecta')
+    expect(a.sent[0]).toContain('reconectar')
     const b = telegramOk()
     await run(state.db, b)
     expect(b.sent).toHaveLength(6)
