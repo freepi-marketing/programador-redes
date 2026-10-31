@@ -9,6 +9,9 @@ export { FACEBOOK_FORMATS, INSTAGRAM_FORMATS, TIKTOK_FORMATS, validateFacebook, 
 export { DEFAULT_TIKTOK_OPTIONS, TIKTOK_PRIVACY, readTikTokOptions } from './tiktok/rules'
 export type { TikTokOptions, TikTokPrivacy } from './tiktok/rules'
 
+/** La documentación oficial revisada no da estos topes: son conservadores y la red tiene la última palabra. */
+export const COMMENT_TEXT_LIMIT: Record<Exclude<Network, 'youtube'>, number> = { instagram: 2200, facebook: 8000, tiktok: 150 }
+
 export const FORMATS_BY_NETWORK: Record<Network, readonly Format[]> = {
   instagram: INSTAGRAM_FORMATS,
   facebook: FACEBOOK_FORMATS,

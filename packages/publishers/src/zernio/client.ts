@@ -57,6 +57,24 @@ export interface ZernioAnalytics {
   pagination?: { pages?: number }
 }
 
+export interface ZernioCommentedPost {
+  id: string
+  accountId?: string
+  content?: string | null
+  picture?: string | null
+  permalink?: string | null
+  createdTime: string
+  commentCount?: unknown
+}
+
+export interface ZernioInboxComment {
+  id: string
+  message?: string | null
+  createdTime: string
+  from?: { name?: string; username?: string; isOwner?: boolean } | null
+  replies?: ZernioInboxComment[]
+}
+
 const TIMEOUT_MS = 30_000
 const CREATE_TIMEOUT_MS = 300_000 // publishNow responde cuando la red terminó de recibir el video
 
@@ -121,6 +139,21 @@ export function createZernioClient(apiKey: string, opts: { baseUrl?: string; tim
       const params = new URLSearchParams({ accountIds: accountId, fromDate })
       const { data } = await request<{ stats?: Record<string, { date?: string; followers?: unknown }[]> } | null>('GET', `/accounts/follower-stats?${params}`)
       return data?.stats?.[accountId] ?? []
+    },
+    async listCommentedPosts(query: { platform: string; accountId: string; since: string; limit: number }): Promise<ZernioCommentedPost[]> {
+      const params = new URLSearchParams({ platform: query.platform, accountId: query.accountId, since: query.since, limit: String(query.limit) })
+      const { data } = await request<{ data?: ZernioCommentedPost[] } | null>('GET', `/inbox/comments?${params}`)
+      return data?.data ?? []
+    },
+    async listPostComments(postId: string, accountId: string, limit: number): Promise<ZernioInboxComment[]> {
+      const params = new URLSearchParams({ accountId, limit: String(limit) })
+      const { data } = await request<{ comments?: ZernioInboxComment[] } | null>('GET', `/inbox/comments/${encodeURIComponent(postId)}?${params}`)
+      return data?.comments ?? []
+    },
+    /** La forma de la respuesta no está en la documentación revisada: se aceptan las variantes y si no hay id, null. */
+    async replyToComment(postId: string, body: { accountId: string; commentId: string; message: string }, idempotencyKey: string): Promise<string | null> {
+      const { data } = await request<{ data?: { commentId?: string; id?: string }; commentId?: string; id?: string } | null>('POST', `/inbox/comments/${encodeURIComponent(postId)}`, body, { 'Idempotency-Key': idempotencyKey })
+      return data?.data?.commentId ?? data?.data?.id ?? data?.commentId ?? data?.id ?? null
     },
   }
 }
