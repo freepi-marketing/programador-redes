@@ -1,12 +1,14 @@
 import { notFound } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
 import { Badge, BrandDot, Card, PageHeader, StatusBadge, Tag } from '@/components/ui'
+import { notionContext } from '@/lib/notion/mapping'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
 import { isEditable } from '@/lib/posts/status'
 import { loadTargetStats } from '@/lib/stats/queries'
 import { utcToBrandLocal } from '@/lib/time'
 import { CopyLink } from '../copy-link'
+import { NotionPiece } from '../notion-piece'
 import { PostActions, TargetActions } from './post-actions'
 import { TargetStats } from './target-stats'
 
@@ -21,6 +23,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
   const accountById = new Map(accounts.map((a) => [a.id, a]))
   const statuses = targets.map((t) => t.status)
   const editable = isEditable(targets)
+  const notion = notionContext(post)
 
   return (
     <div className="space-y-6">
@@ -33,6 +36,8 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
             : 'Sin fecha'
         }
       />
+
+      {notion && <NotionPiece notion={notion} />}
 
       <PostActions
         postId={postId}

@@ -23,7 +23,7 @@ export interface TargetRow {
   published_at: string | null
   external_id: string | null
 }
-export interface PostRow { id: string; brand_id: string; base_caption: string; scheduled_at: string | null; source: 'panel' | 'claude'; campaign_id: string | null }
+export interface PostRow { id: string; brand_id: string; base_caption: string; scheduled_at: string | null; source: 'panel' | 'claude'; campaign_id: string | null; title: string | null; notion_page_id: string | null }
 
 async function signedThumbs(paths: (string | null)[]) {
   const storage = mediaStorage()
@@ -150,7 +150,7 @@ export interface PostBundle {
 
 export async function loadPost(postId: string): Promise<PostBundle | null> {
   const supabase = await createClient()
-  const { data: post } = await supabase.from('posts').select('id, brand_id, base_caption, scheduled_at, source, campaign_id').eq('id', postId).maybeSingle()
+  const { data: post } = await supabase.from('posts').select('id, brand_id, base_caption, scheduled_at, source, campaign_id, title, notion_page_id').eq('id', postId).maybeSingle()
   if (!post) return null
   const [brand, targets, accounts] = await Promise.all([
     loadBrand(post.brand_id),
@@ -187,6 +187,8 @@ export interface CalendarItem {
   brand: BrandLite
   scheduledAt: string
   caption: string
+  /** Nombre de la pieza de Notion; las tarjetas lo muestran si no hay texto. */
+  title: string | null
   thumbUrl: string | null
   targets: { network: Network; format: Format; status: TargetStatus; accountName: string }[]
 }
@@ -196,7 +198,7 @@ export async function loadCalendar(fromIso: string, toIso: string, brandId?: str
   const supabase = await createClient()
   let query = supabase
     .from('posts')
-    .select('id, brand_id, base_caption, scheduled_at')
+    .select('id, brand_id, base_caption, scheduled_at, title')
     .gte('scheduled_at', fromIso)
     .lt('scheduled_at', toIso)
     .order('scheduled_at')
@@ -220,6 +222,7 @@ export async function loadCalendar(fromIso: string, toIso: string, brandId?: str
     brand: brandById.get(p.brand_id)!,
     scheduledAt: p.scheduled_at!,
     caption: p.base_caption,
+    title: p.title,
     thumbUrl: thumbs.get(firstTargetOf.get(p.id) ?? '') ?? null,
     targets: (targets ?? [])
       .filter((t) => t.post_id === p.id)
@@ -264,7 +267,7 @@ export interface BoardColumnData {
 
 const BOARD_LIMIT = 50
 /** Publicación y cuenta embebidas (a uno): una consulta por columna, sin listas de ids en la URL. */
-const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at), social_accounts!inner(network, display_name)'
+const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at, title), social_accounts!inner(network, display_name)'
 
 interface BoardRow {
   permalink: string | null
@@ -275,7 +278,7 @@ interface BoardRow {
   status: TargetStatus
   last_error: string | null
   published_at: string | null
-  posts: { base_caption: string; scheduled_at: string | null } | null
+  posts: { base_caption: string; scheduled_at: string | null; title: string | null } | null
   social_accounts: { network: Network; display_name: string } | null
 }
 
@@ -323,7 +326,7 @@ export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData
         status: t.status,
         scheduledAt: t.posts.scheduled_at,
         lastError: t.last_error,
-        caption: t.posts.base_caption,
+        caption: t.posts.base_caption || (t.posts.title ?? ''),
         publishedAt: t.published_at,
         permalink: t.permalink,
         thumbUrl: null,

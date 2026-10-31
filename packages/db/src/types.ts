@@ -197,14 +197,14 @@ isOneToOne: false
                   ]
                 },"brands": {
                   Row: {
-                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"timezone": string
+                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"timezone"?: string
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"timezone"?: string
                   }
                   Update: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"timezone"?: string
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"timezone"?: string
                   }
                   Relationships: [
                     
@@ -401,14 +401,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"campaign_id": string | null,"created_at": string,"created_by": string | null,"id": string,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"updated_at": string
+                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"campaign_id": string | null,"created_at": string,"created_by": string | null,"id": string,"notion_page_id": string | null,"notion_synced_at": string | null,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"title": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notion_page_id"?: string | null,"notion_synced_at"?: string | null,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"title"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"updated_at"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notion_page_id"?: string | null,"notion_synced_at"?: string | null,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"title"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -569,6 +569,9 @@ isOneToOne: true
       } },
 "extend_lease":
 { Args: { "p_lease"?: string,"p_lease_token": string,"p_target_id": string }; Returns: boolean
+                           },
+"import_notion_draft":
+{ Args: { "p_base_caption": string,"p_brand_id": string,"p_notion_page_id": string,"p_scheduled_at": string,"p_targets": Json,"p_title": string }; Returns: string
                            },
 "is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean

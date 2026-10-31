@@ -16,6 +16,8 @@ const schema = z.object({
   INSTAGRAM_REDIRECT_BASE: z.string().url().optional(),
   /** Llave de API de Zernio para TikTok; sin ella no aparece "Conectar TikTok". */
   ZERNIO_API_KEY: z.string().min(1).optional(),
+  /** Token de lectura de la integración de Notion; sin él no aparece "Traer de Notion". */
+  NOTION_TOKEN: z.string().min(1).optional(),
   OAUTH_STATE_SECRET: z.string().min(32),
   R2_ACCOUNT_ID: z.string().min(1),
   R2_ACCESS_KEY_ID: z.string().min(1),

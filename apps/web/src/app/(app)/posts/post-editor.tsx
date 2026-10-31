@@ -7,6 +7,7 @@ import { DEFAULT_TIKTOK_OPTIONS, type Format, type Issue, type Network, type Tik
 import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
+import type { NotionContext } from '@/lib/notion/mapping'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { separateTimes, separateType } from '@/lib/posts/separate'
 import { groupIssues } from '@/lib/posts/issues'
@@ -17,6 +18,7 @@ import { cn } from '@/lib/ui/cn'
 import { AccountPicker } from './account-picker'
 import { publishNow, savePost, saveSeparatePosts, type SaveInput } from './actions'
 import { MediaStrip } from './media-strip'
+import { NotionPiece } from './notion-piece'
 import { refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
 import { UPLOAD_ACCEPT, useDirectUpload } from './use-direct-upload'
@@ -29,6 +31,8 @@ export interface EditorInitial {
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string }[]
   tiktok?: TikTokOptions
+  /** Pieza de Notion de la que viene: solo contexto, no se edita. */
+  notion?: NotionContext | null
 }
 
 const CAPTION_LIMIT: Record<Network, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000 }
@@ -246,6 +250,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_380px] lg:overflow-hidden">
         <div className="space-y-5 p-4 lg:overflow-y-auto">
+          {initial.notion && <NotionPiece notion={initial.notion} />}
           <section className="space-y-2">
             <h3 className="eyebrow">Cuentas</h3>
             {publishable.length === 0 && <Notice tone="active">Esta marca no tiene cuentas de Instagram, Facebook o TikTok conectadas.</Notice>}

@@ -5,7 +5,10 @@ import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, tiktokOp
 import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
 import { activityToForm, adToForm, campaignToForm, newActivityForm, newAdForm, newCampaignForm } from '@/lib/planning/form-values'
 import { loadActivity, loadAd, loadAdAccountOptions, loadLinkedAds, loadCampaign, loadCampaignOptions, loadPlanning, loadTeam } from '@/lib/planning/queries'
+import { notionToken } from '@/lib/notion/config'
+import { notionContext } from '@/lib/notion/mapping'
 import { isEditable } from '@/lib/posts/status'
+import { createClient } from '@/lib/supabase/server'
 import { dayKeyInTz, monthGrid, shiftDay, TEAM_TZ, utcToBrandLocal, weekDays } from '@/lib/time'
 import { ActivityModal } from '../planning/activity-modal'
 import { AdModal } from '../planning/ad-modal'
@@ -13,6 +16,7 @@ import { CampaignModal } from '../planning/campaign-modal'
 import { BrandPickerModal } from './brand-picker-modal'
 import { CalendarGrid } from './calendar-grid'
 import { CreateChooserModal } from './create-chooser-modal'
+import { NotionImportButton } from './notion-import-button'
 import { PostModal } from './post-modal'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -34,6 +38,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const toIso = `${shiftDay(days[days.length - 1], 2)}T00:00:00Z`
 
   const layers = parseLayers(capas)
+  let canImportNotion = false
+  if (brandId && notionToken()) {
+    const { data } = await (await createClient()).from('brands').select('notion_calendar_id').eq('id', brandId).maybeSingle()
+    canImportNotion = Boolean(data?.notion_calendar_id)
+  }
   const [items, planning] = await Promise.all([
     layers.includes('pub') ? loadCalendar(fromIso, toIso, brandId) : Promise.resolve([]),
     loadPlanning({
@@ -74,6 +83,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             mediaIds: bundle.mediaIds,
             targets: bundle.targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '' })),
             tiktok: tiktokOptionsOf(bundle),
+            notion: notionContext(bundle.post),
           }}
         />
       )
@@ -206,6 +216,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </ButtonLink>
         ))}
       </nav>
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <nav aria-label="Capas" className="flex flex-wrap gap-1.5">
         {LAYERS.map((layer: Layer) => {
           const Icon = { pub: Send, act: CalendarClock, camp: Flag, ads: Megaphone }[layer]
@@ -217,6 +228,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           )
         })}
       </nav>
+      {canImportNotion && brandId && <NotionImportButton key={brandId} brandId={brandId} />}
+      </div>
       <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} />
       {modal}
     </div>

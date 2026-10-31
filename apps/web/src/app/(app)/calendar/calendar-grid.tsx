@@ -113,13 +113,13 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
                         onDragStart={() => setDragging(item.postId)}
                         onDragEnd={() => setDragging(null)}
                         className={cn('relative block overflow-hidden rounded-ctrl border border-line bg-surface-2 px-1.5 pb-1 pt-1.5 hover:border-line-strong', movable && 'cursor-grab active:cursor-grabbing')}
-                        title={item.caption}
+                        title={item.caption || item.title || undefined}
                       >
                         <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.brand.color }} />
                         <div className="flex items-center gap-1.5">
                           {item.thumbUrl && <img src={item.thumbUrl} alt="" draggable={false} className="size-6 shrink-0 rounded-badge object-cover" />}
                           <span className="font-mono text-meta text-fg">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
-                          <span className="truncate text-meta text-fg-2">{item.caption || item.brand.name}</span>
+                          <span className="truncate text-meta text-fg-2">{item.caption || item.title || item.brand.name}</span>
                         </div>
                         <div className="mt-1 flex flex-wrap gap-0.5">
                           {item.targets.map((t, i) => (

@@ -58,7 +58,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       kind: 'post' as const,
       key: `p-${i.postId}`,
       startsAt: i.scheduledAt,
-      title: i.caption || i.brand.name,
+      title: i.caption || i.title || i.brand.name,
       color: i.brand.color,
       href: i.targets.every((t) => MOVABLE.includes(t.status)) ? `/calendar?editar=${i.postId}` : `/posts/${i.postId}`,
       tz: i.brand.timezone,
