@@ -17,6 +17,7 @@ import { validatePost } from '@/lib/posts/validate'
 import { cn } from '@/lib/ui/cn'
 import { AccountPicker } from './account-picker'
 import { publishNow, savePost, saveSeparatePosts, type SaveInput } from './actions'
+import { guardLostResponse, NEEDS_APPROVAL_NOW } from '@/lib/posts/status'
 import { MediaStrip } from './media-strip'
 import { NotionPiece } from './notion-piece'
 import { refreshMedia } from './media-actions'
@@ -33,6 +34,8 @@ export interface EditorInitial {
   tiktok?: TikTokOptions
   /** Pieza de Notion de la que viene: solo contexto, no se edita. */
   notion?: NotionContext | null
+  /** Por aprobar: "Publicar ahora" vencería sin salir. */
+  needsApproval?: boolean
 }
 
 const CAPTION_LIMIT: Record<Network, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000 }
@@ -184,6 +187,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       ;[next[i], next[j]] = [next[j], next[i]]
       return next
     })
+  const [lostResponse, setLostResponse] = useState(false)
   const reorderMedia = (dragged: string, target: string) =>
     setMediaIds((prev) => {
       const without = prev.filter((m) => m !== dragged)
@@ -192,6 +196,8 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
     })
 
   function submit(intent: 'draft' | 'schedule' | 'now') {
+    if (lostResponse && !confirm('Puede que lo anterior ya se haya guardado. ¿Ya revisaste el calendario?')) return
+    setLostResponse(false)
     if (intent === 'now' && !confirm(`¿Publicar ahora en ${enabledTargets.length === 1 ? 'esta cuenta' : `estas ${enabledTargets.length} cuentas`}? Sale en un par de minutos.`)) return
     setMessage(null)
     setServerIssues({})
@@ -214,7 +220,12 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         targets: targetsFor(batch.contentType).map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
       }))
       startTransition(async () => {
-        const result = await saveSeparatePosts(inputs, intent === 'now' ? 'schedule' : intent)
+        const result = await guardLostResponse(() => saveSeparatePosts(inputs, intent === 'now' ? 'schedule' : intent))
+        if ('lost' in result) {
+          setMessage(result.error)
+          setLostResponse(true)
+          return
+        }
         if (result.ok) {
           if (onSaved) onSaved(result.postIds[0])
           else router.push('/calendar')
@@ -231,7 +242,12 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       return
     }
     startTransition(async () => {
-      const result = intent === 'now' ? await publishNow(input) : await savePost(input, intent)
+      const result = await guardLostResponse(() => (intent === 'now' ? publishNow(input) : savePost(input, intent)))
+      if ('lost' in result) {
+        setMessage(result.error)
+        setLostResponse(true)
+        return
+      }
       if (result.ok) {
         if (onSaved) onSaved(result.postId)
         else router.push(`/posts/${result.postId}`)
@@ -479,7 +495,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
             <Save aria-hidden />{isSeparate ? `Guardar ${selectedMedia.length} borradores` : 'Guardar borrador'}
           </Button>
           {!isSeparate && (
-            <Button disabled={pending || busy || hasErrors || enabledTargets.length === 0} onClick={() => submit('now')}>
+            <Button disabled={pending || busy || hasErrors || enabledTargets.length === 0 || initial.needsApproval} title={initial.needsApproval ? NEEDS_APPROVAL_NOW : undefined} onClick={() => submit('now')}>
               <Rocket aria-hidden />Publicar ahora
             </Button>
           )}
@@ -488,6 +504,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
           </Button>
         </div>
         {message && <Notice className="w-full">{message}</Notice>}
+        {initial.needsApproval && !isSeparate && <p className="w-full text-right text-meta text-muted">{NEEDS_APPROVAL_NOW}</p>}
         {!message && hasErrors && enabledTargets.length > 0 && <p className="w-full text-right text-meta text-muted">Corrige los avisos en rojo para poder programar.</p>}
       </footer>
     </div>

@@ -67,5 +67,5 @@ export async function readInstagramStats(graph: GraphClient, igId: string, token
     days.push({ day, views: num(values.get('views')), reach: num(values.get('reach')), interactions: num(values.get('total_interactions')) })
   }
 
-  return { posts, followers, days, warnings: [...reader.warnings] }
+  return { posts, followers, days, warnings: [...reader.warnings], ...reader.quota() }
 }

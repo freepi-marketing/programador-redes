@@ -7,12 +7,14 @@ import { Button, Notice, Textarea } from '@/components/ui'
 import { markCommentRead, sendCommentReply } from './actions'
 
 /** Responder y marcar como leído. Nada sale sin el clic de una persona. */
-export function CommentActions({ commentId, isNew, limit }: { commentId: string; isNew: boolean; limit: number }) {
+export function CommentActions({ commentId, isNew, answered, limit }: { commentId: string; isNew: boolean; answered: boolean; limit: number }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [verify, setVerify] = useState(false)
+  // Otra pestaña pudo responder aunque esta no lo muestre: el servidor avisa y aquí se confirma.
+  const [again, setAgain] = useState(answered)
   const [notice, setNotice] = useState<string | null>(null)
   const [pending, start] = useTransition()
   // El estado tarda un render: la referencia frena un doble clic antes de que se deshabilite el botón.
@@ -23,12 +25,13 @@ export function CommentActions({ commentId, isNew, limit }: { commentId: string;
 
   function send() {
     if (sending.current || !length || tooLong) return
+    if (again && !confirm('Este comentario ya tiene respuesta. ¿Publicar otra respuesta?')) return
     sending.current = true
     setError(null)
     setNotice(null)
     start(async () => {
       try {
-        const result = await sendCommentReply(commentId, text)
+        const result = await sendCommentReply(commentId, text, again)
         if (result.ok) {
           setText('')
           setOpen(false)
@@ -38,6 +41,7 @@ export function CommentActions({ commentId, isNew, limit }: { commentId: string;
         } else {
           setError(result.error)
           setVerify(Boolean(result.verify))
+          if (result.alreadyAnswered) setAgain(true)
         }
       } catch {
         // Si la acción misma no responde, tampoco se sabe si salió.
@@ -61,7 +65,7 @@ export function CommentActions({ commentId, isNew, limit }: { commentId: string;
   return (
     <div className="mt-1.5 space-y-2">
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}><Reply aria-hidden />Responder</Button>
+        <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}><Reply aria-hidden />{again ? 'Responder otra vez' : 'Responder'}</Button>
         {isNew && <Button size="sm" variant="ghost" disabled={pending} onClick={markRead}><Check aria-hidden />Marcar como leído</Button>}
       </div>
       {open && (
@@ -70,7 +74,7 @@ export function CommentActions({ commentId, isNew, limit }: { commentId: string;
           <div className="flex items-center justify-between gap-2">
             <span className={tooLong ? 'text-meta text-danger-text' : 'text-meta text-muted'}>{length}/{limit}</span>
             <Button size="sm" variant="primary" disabled={pending || !length || tooLong} onClick={send}>
-              <Send aria-hidden />{pending ? 'Enviando…' : verify ? 'Ya revisé, enviar de nuevo' : 'Enviar respuesta'}
+              <Send aria-hidden />{pending ? 'Enviando…' : verify ? 'Ya revisé, enviar de nuevo' : again ? 'Responder otra vez' : 'Enviar respuesta'}
             </Button>
           </div>
         </div>

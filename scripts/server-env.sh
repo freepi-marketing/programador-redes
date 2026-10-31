@@ -58,6 +58,8 @@ R2_ACCESS_KEY_ID=$R2_KEY
 R2_SECRET_ACCESS_KEY=$R2_SECRET
 R2_BUCKET=$BUCKET
 EOT
+# Las llaves de Zernio y Notion se agregan a mano en el servidor: reescribir este archivo no debe borrarlas.
+ssh "deploy@$IP" 'grep -E "^(ZERNIO_API_KEY|NOTION_TOKEN)=" /opt/programador/env/web.env 2>/dev/null || true' >> "$tmp/web.env"
 # Los avisos se configuran con scripts/telegram-key.sh: reescribir este archivo no debe apagarlos.
 ssh "deploy@$IP" 'grep -E "^TELEGRAM_(BOT_TOKEN|CHAT_ID)=" /opt/programador/env/worker.env 2>/dev/null || true' >> "$tmp/worker.env"
 cat > "$tmp/build.env" <<EOT

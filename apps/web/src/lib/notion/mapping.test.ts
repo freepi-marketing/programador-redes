@@ -138,9 +138,9 @@ describe('captionSections', () => {
     expect(captionSections([block('heading_2', 'Otra'), para('x')])).toEqual([[], []])
   })
 
-  it('termina en el siguiente encabezado de nivel igual o mayor o en un divisor', () => {
+  it('termina en cualquier encabezado o en un divisor', () => {
     expect(captionSections([block('heading_2', 'Caption final'), para('a'), block('heading_3', 'sub'), para('b'), block('heading_1', 'H1'), para('c')])[0].map((b) => b.id))
-      .toEqual(['paragraph-a', 'heading_3-sub', 'paragraph-b'])
+      .toEqual(['paragraph-a'])
     expect(captionSections([block('heading_2', 'Caption final'), para('a'), { id: 'd', type: 'divider', has_children: false }, para('notas')])[0].map((b) => b.id))
       .toEqual(['paragraph-a'])
   })

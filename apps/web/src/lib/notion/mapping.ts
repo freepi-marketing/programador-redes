@@ -104,12 +104,10 @@ const headingLevel = (block: NotionBlock) => {
 function section(blocks: NotionBlock[], name: string): NotionBlock[] {
   const start = blocks.findIndex((b) => headingLevel(b) !== null && normalize(blockRich(b)) === name)
   if (start < 0) return []
-  const level = headingLevel(blocks[start])!
   const result = blocks[start].has_children ? [blocks[start]] : []
   for (const block of blocks.slice(start + 1)) {
-    const other = headingLevel(block)
-    // Un divisor también cierra: mejor un caption corto que publicar notas internas.
-    if (block.type === 'divider' || (other !== null && other <= level)) break
+    // Cualquier encabezado o divisor cierra: mejor un caption corto que publicar notas internas.
+    if (block.type === 'divider' || headingLevel(block) !== null) break
     result.push(block)
   }
   return result

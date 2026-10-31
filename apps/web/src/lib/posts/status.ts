@@ -46,3 +46,20 @@ export function schedulesOnMove(targets: { status: TargetStatus }[]): boolean {
 export function needsAttention(status: string): boolean {
   return ['needs_review', 'failed', 'expired', 'paused', 'pending_approval'].includes(status)
 }
+
+/** Lo que trajo Claude en una marca sin auto-aprobar se queda por aprobar: "ya" vencería sin salir. */
+export function needsApproval(source: string | null | undefined, autoApprove: boolean | null | undefined): boolean {
+  return source === 'claude' && !autoApprove
+}
+
+export const NEEDS_APPROVAL_NOW = 'Esta publicación la creó Claude y la marca pide aprobarla: prográmala con tiempo y apruébala en Pendientes.'
+export const LOST_RESPONSE = 'No sabemos si se guardó; revisa el calendario antes de reintentar.'
+
+/** Si la acción no responde pudo haberse guardado: no se confunde con un error normal. */
+export async function guardLostResponse<T>(action: () => Promise<T>): Promise<T | { ok: false; error: string; lost: true }> {
+  try {
+    return await action()
+  } catch {
+    return { ok: false, error: LOST_RESPONSE, lost: true }
+  }
+}

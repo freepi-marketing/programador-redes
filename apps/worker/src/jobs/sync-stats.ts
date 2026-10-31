@@ -1,6 +1,7 @@
 import { readSecret, type Db, type Json } from '@programador/db'
 import {
   createZernioClient,
+  isMetaRateLimit,
   isMetaTokenError,
   localDay,
   readFacebookStats,
@@ -25,6 +26,7 @@ const OLD_POSTS_REFRESH_MS = 86_400_000
 const FRESH_STALE_MS = 3_600_000
 const FRESH_POST_MS = 48 * 3_600_000
 const FRESH_LOOKBACK_DAYS = 3
+const QUOTA_PAUSE_MS = 60 * 60_000
 const TOKEN_REJECTED = 'Meta rechazó el token; reconecta la cuenta'
 const ACCOUNTS_PER_RUN = 10
 const MAX_ERROR_LENGTH = 1000
@@ -145,7 +147,7 @@ const errorMessage = (err: unknown): string => {
   return typeof message === 'string' ? message : 'Error desconocido'
 }
 
-async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, account: StatsAccount, token: string, full: boolean, now: Date): Promise<string | null> {
+async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, account: StatsAccount, token: string, full: boolean, now: Date): Promise<{ warnings: string | null; quotaHigh: boolean }> {
   const reader = readers[account.network as keyof StatsReaders]
   if (!reader) throw new Error(`Red sin lector de estadísticas: ${account.network}`)
   const timeZone = account.brands?.timezone ?? 'UTC'
@@ -154,7 +156,7 @@ async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, a
   const stats = await reader(account, token, startOfLocalDay(shiftDay(window.today, -back), timeZone), window)
   await savePosts(db, account, stats.posts, now)
   await saveDays(db, account, stats, window.today)
-  return stats.warnings.length ? stats.warnings.join('; ') : null
+  return { warnings: stats.warnings.length ? stats.warnings.join('; ') : null, quotaHigh: stats.quotaHigh === true }
 }
 
 /** Cuentas con algo publicado en 48 horas: lo salido de Planner aún puede no estar en post_stats. */
@@ -180,6 +182,7 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
     .from('social_accounts')
     .select('id, brand_id, network, external_id, meta, access_token_secret_id, stats_full_synced_at, brands(timezone)')
     .eq('status', 'active')
+    .or(`quota_high_until.is.null,quota_high_until.lt.${now.toISOString()}`)
     .or(due.join(','))
     .order('stats_synced_at', { ascending: true, nullsFirst: true })
     .limit(ACCOUNTS_PER_RUN)
@@ -189,13 +192,17 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
     let statsError: string | null = null
     let reconnect = false
     let token: string | null = null
+    let quotaHigh = false
     const full = !account.stats_full_synced_at || Date.parse(account.stats_full_synced_at) < now.getTime() - STALE_MS
     try {
       token = account.access_token_secret_id ? await readSecret(db, account.access_token_secret_id) : null
       if (!token) throw new Error('No hay token guardado para la cuenta.')
-      statsError = await syncAccount({ db, readers }, account, token, full, now)
+      const read = await syncAccount({ db, readers }, account, token, full, now)
+      statsError = read.warnings
+      quotaHigh = read.quotaHigh
     } catch (err) {
       reconnect = isMetaTokenError(err)
+      quotaHigh = isMetaRateLimit(err)
       statsError = reconnect ? TOKEN_REJECTED : errorMessage(err)
       console.error(`[sync-stats] ${account.id}:`, sanitize(statsError, token))
     }
@@ -205,6 +212,7 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
         stats_synced_at: now.toISOString(),
         ...(full ? { stats_full_synced_at: now.toISOString() } : {}),
         stats_error: statsError === null ? null : sanitize(statsError, token).slice(0, MAX_ERROR_LENGTH),
+        ...(quotaHigh ? { quota_high_until: new Date(now.getTime() + QUOTA_PAUSE_MS).toISOString() } : {}),
       })
       .eq('id', account.id)
     if (updateError) console.error(`[sync-stats] ${account.id}:`, updateError.message)

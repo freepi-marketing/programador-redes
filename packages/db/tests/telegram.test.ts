@@ -9,7 +9,7 @@ const prepare = async () => {
 }
 
 async function account(extra: Record<string, unknown> = {}, external = randomUUID()) {
-  const { data: brand } = await admin.from('brands').insert({ name: `T ${randomUUID().slice(0, 8)}` }).select('id, name').single()
+  const { data: brand } = await admin.from('brands').insert({ name: `Prueba T ${randomUUID().slice(0, 8)}` }).select('id, name').single()
   const { data, error } = await admin
     .from('social_accounts')
     .insert({ brand_id: brand!.id, network: 'tiktok', external_id: external, display_name: '@t', stats_synced_at: new Date().toISOString(), ...extra })
@@ -164,6 +164,20 @@ describe('cuenta recién conectada', () => {
     await stat(acc, 'vieja', 800)
     await prepare()
     expect(await pendingMilestones(acc.external_id)).toEqual([])
+  })
+})
+
+describe('base de hitos con lectura parcial', () => {
+  it('con avisos no se fija: lo que traiga la lectura limpia entra callado', async () => {
+    const acc = await account({ stats_error: 'Meta rechazó una métrica' })
+    await stat(acc, 'parcial', 800)
+    await prepare()
+    await admin.from('social_accounts').update({ stats_error: null }).eq('id', acc.id)
+    await stat(acc, 'faltaba', 1200)
+    await prepare()
+    expect(await pendingMilestones(acc.external_id)).toEqual([])
+    await stat(acc, 'nueva', 5000)
+    expect((await pendingMilestones(acc.external_id)).map((m) => m.threshold)).toEqual([5000])
   })
 })
 

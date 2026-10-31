@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { Card, PageHeader } from '@/components/ui'
 import { loadCampaignOptions } from '@/lib/planning/queries'
-import { loadLibrary, loadPost, tiktokOptionsOf } from '@/lib/posts/queries'
+import { loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf } from '@/lib/posts/queries'
 import { notionContext } from '@/lib/notion/mapping'
 import { isEditable } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
@@ -31,6 +31,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
           targets: bundle.targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '' })),
           tiktok: tiktokOptionsOf(bundle),
           notion: notionContext(bundle.post),
+          needsApproval: await postNeedsApproval(postId),
         }}
       />
       </Card>

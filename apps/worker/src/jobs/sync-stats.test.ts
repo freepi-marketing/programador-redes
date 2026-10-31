@@ -67,6 +67,45 @@ const readers = (over: Partial<StatsReaders> = {}): StatsReaders => ({
   ...over,
 })
 
+describe('syncStats: cuota alta compartida', () => {
+  const inAnHour = '2026-11-01T16:00:00.000Z'
+  it('no elige cuentas con la cuota alta vigente', async () => {
+    const ors: string[] = []
+    const { db } = fakeDb([])
+    const from = db.from.bind(db)
+    ;(db as unknown as { from: unknown }).from = (table: string) => {
+      const q = from(table as never) as unknown as { select: (...a: unknown[]) => Record<string, unknown> }
+      if (table !== 'social_accounts') return q
+      return { ...q, select: (...a: unknown[]) => {
+        const chain = q.select(...a) as { or: (v: string) => unknown }
+        const or = chain.or
+        chain.or = (v: string) => { ors.push(v); return or(v) }
+        return chain
+      } }
+    }
+    await syncStats({ db, readers: readers() }, now)
+    expect(ors[0]).toBe('quota_high_until.is.null,quota_high_until.lt.2026-11-01T15:00:00.000Z')
+  })
+
+  it('guarda una hora si el lector avisó uso alto', async () => {
+    const { db, updates } = fakeDb([acc('a')])
+    await syncStats({ db, readers: readers({ instagram: async () => result({ quotaHigh: true }) }) }, now)
+    expect(updates.find((u) => u.id === 'a')!.value.quota_high_until).toBe(inAnHour)
+  })
+
+  it('guarda una hora con un límite de Meta', async () => {
+    const { db, updates } = fakeDb([acc('a')])
+    await syncStats({ db, readers: readers({ instagram: async () => { throw new GraphError('x', 400, 80002) } }) }, now)
+    expect(updates.find((u) => u.id === 'a')!.value.quota_high_until).toBe(inAnHour)
+  })
+
+  it('sin aviso no la toca', async () => {
+    const { db, updates } = fakeDb([acc('a')])
+    await syncStats({ db, readers: readers() }, now)
+    expect(updates.find((u) => u.id === 'a')!.value).not.toHaveProperty('quota_high_until')
+  })
+})
+
 describe('syncStats', () => {
   it('elige hasta 10 activas, sin sincronizar o de hace más de 3 horas, la más vieja primero', async () => {
     const { db, selection } = fakeDb([])

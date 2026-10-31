@@ -48,6 +48,7 @@ export function createInsightsReader(graph: GraphClient, token: string, window: 
   const warnings = new Set<string>()
   const deadPaths = new Set<string>()
   let halted = false
+  let quotaHigh = false
   let networkFailures = 0
   let perPostCalls = 0
 
@@ -56,6 +57,7 @@ export function createInsightsReader(graph: GraphClient, token: string, window: 
   const call: CallOptions = {
     onResponse: (res) => {
       const usage = businessUsage(res.headers.get('x-business-use-case-usage'))
+      if (usage > USAGE_LIMIT) quotaHigh = true
       if (usage > USAGE_LIMIT && !halted) {
         halted = true
         warn(`Meta va al ${usage}% de la cuota de la cuenta; se omite el resto de esta lectura.`)
@@ -69,6 +71,7 @@ export function createInsightsReader(graph: GraphClient, token: string, window: 
       networkFailures = 0
       return result
     } catch (err) {
+      if (isMetaRateLimit(err)) quotaHigh = true
       if (isAmbiguousMetaError(err) && !isMetaRateLimit(err)) {
         networkFailures++
         if (networkFailures >= MAX_NETWORK_FAILURES && !halted) {
@@ -197,7 +200,7 @@ export function createInsightsReader(graph: GraphClient, token: string, window: 
     }
   }
 
-  return { rows, perPost, listWithInsights, followers, warnings }
+  return { rows, perPost, listWithInsights, followers, warnings, quota: () => (quotaHigh ? { quotaHigh: true } : {}) }
 }
 
 export const unix = (date: Date) => Math.floor(date.getTime() / 1000)

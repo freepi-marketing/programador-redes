@@ -113,3 +113,44 @@ describe('summaryText', () => {
     expect(summaryText({ ...base, created: 1 })).toBe('1 nueva, 0 actualizadas, 0 omitidas.')
   })
 })
+
+describe('fecha movida al pasado', () => {
+  const draft = (id: string, title: string | null = null) => ({ pageId: id, title })
+  const run = (pages: NotionPage[], linked: { pageId: string; title: string | null }[], remote: Record<string, NotionPage | Error>) => {
+    const client = {
+      resolveDataSource: async () => 'ds',
+      queryPieces: async () => pages,
+      pageCaption: async () => '',
+      getPage: vi.fn(async (id: string) => {
+        const page = remote[id]
+        if (!page || page instanceof Error) throw page ?? new Error('x')
+        return page
+      }),
+    }
+    return { client, summary: importCalendar({ client, databaseId: 'db', accounts, timezone: tz, now, save: async () => 'unchanged', linkedDrafts: async () => linked }) }
+  }
+
+  it('nombra el borrador y lo dice en el resultado', async () => {
+    const { summary } = run([], [draft('a')], { a: piece('a', '2026-10-01', { title: 'Reel de octubre' }) })
+    const done = await summary
+    expect(done.pastDate).toEqual(['Reel de octubre'])
+    expect(summaryText(done)).toContain('Revisa 1 borrador con fecha pasada en Notion')
+    expect(summaryText(done)).toContain('Reel de octubre')
+  })
+
+  it('no abre lo que sigue por salir ni avisa de lo publicado o sin fecha', async () => {
+    const { client, summary } = run([piece('hoy', '2026-11-06')], [draft('hoy'), draft('pub'), draft('sin')], {
+      pub: piece('pub', '2026-10-01', { estado: '📤 Publicado' }),
+      sin: piece('sin', null),
+    })
+    expect((await summary).pastDate).toEqual([])
+    expect(client.getPage).not.toHaveBeenCalledWith('hoy')
+  })
+
+  it('una pieza que no se puede leer no rompe el resultado', async () => {
+    const { summary } = run([], [draft('rota')], { rota: new Error('no') })
+    const done = await summary
+    expect(done.pastDate).toEqual([])
+    expect(done.failure).toBeUndefined()
+  })
+})

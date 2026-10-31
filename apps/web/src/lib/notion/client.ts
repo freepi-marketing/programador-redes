@@ -125,6 +125,10 @@ export function createNotionClient({ token, fetch: doFetch = fetch, sleep = (ms)
       return pages
     },
 
+    async getPage(pageId: string): Promise<NotionPage> {
+      return request<NotionPage>('GET', `/pages/${encodeURIComponent(pageId)}`)
+    },
+
     /** Caption final; si no tiene texto, el de SEO; si tampoco, vacío. */
     async pageCaption(pageId: string): Promise<string> {
       for (const blocks of captionSections(await listBlocks(pageId))) {

@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { BOARD_COLUMNS, sortBoardItems, statusesOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
-import type { TargetStatus } from './status'
+import { needsApproval, type TargetStatus } from './status'
 
 export interface BrandLite { id: string; name: string; color: string; timezone: string }
 export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string; avatar_url: string | null }
@@ -52,6 +52,12 @@ export async function loadBrand(brandId: string): Promise<BrandLite | null> {
   const supabase = await createClient()
   const { data } = await supabase.from('brands').select('id, name, color, timezone').eq('id', brandId).maybeSingle()
   return data
+}
+
+export async function postNeedsApproval(postId: string): Promise<boolean> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('posts').select('source, brands(auto_approve_claude)').eq('id', postId).maybeSingle()
+  return needsApproval(data?.source, data?.brands?.auto_approve_claude)
 }
 
 export async function loadBrands(): Promise<BrandLite[]> {

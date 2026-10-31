@@ -37,6 +37,8 @@ export interface AccountStats {
   days: AccountDay[]
   history?: { day: string; followers: number }[]
   warnings: string[]
+  /** Meta avisó uso alto o pidió esperar: conviene no leer esta cuenta por un rato. */
+  quotaHigh?: boolean
 }
 
 export const MAX_POSTS_PER_ACCOUNT = 100

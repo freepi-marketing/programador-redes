@@ -17,6 +17,7 @@ import {
 import { isInstagramLogin } from '../publish/route-instagram'
 
 const STALE_MS = 15 * 60_000
+const QUOTA_PAUSE_MS = 60 * 60_000
 const ACCOUNTS_PER_RUN = 10
 const LOOKBACK_MS = 30 * 86_400_000
 const BACKFILL_MS = 14 * 86_400_000
@@ -42,6 +43,8 @@ export interface CommentsAccount {
   meta: unknown
   access_token_secret_id: string | null
   comments_synced_at: string | null
+  created_at: string
+  quota_high_until: string | null
 }
 
 export type CommentReaders = (account: Pick<CommentsAccount, 'network' | 'external_id' | 'display_name' | 'meta'> & { id?: string }, token: string) => CommentsReader
@@ -139,20 +142,21 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
   if (!unique.length) return []
   const { data, error } = await db
     .from('comment_posts')
-    .select('external_post_id, seen_count')
+    .select('external_post_id, seen_count, comments_read_at')
     .eq('social_account_id', account.id)
     .in('external_post_id', unique.map((p) => p.externalId))
   if (error) throw error
-  const seen = new Map((data ?? []).map((row) => [row.external_post_id, row.seen_count]))
+  const seen = new Map((data ?? []).map((row) => [row.external_post_id, row]))
 
   const pending: { post: CommentPost; firstRead: boolean }[] = []
   const rows = unique.map((post) => {
-    const before = seen.get(post.externalId) ?? null
+    const known = seen.get(post.externalId)
+    const before = known?.seen_count ?? null
     const count = post.commentCount
     const tooOld = now.getTime() - Date.parse(post.publishedAt) > BACKFILL_MS
     // Nunca leída: sin comentarios o fuera del llenado inicial, basta anotar el conteo.
     const onlyNote = before === null && count !== null && (count === 0 || tooOld)
-    if (count !== null && count !== before && !onlyNote) pending.push({ post, firstRead: before === null })
+    if (count !== null && count !== before && !onlyNote) pending.push({ post, firstRead: !known?.comments_read_at })
     return {
       social_account_id: account.id,
       brand_id: account.brand_id,
@@ -192,7 +196,7 @@ async function syncAccount({ db, sleep }: Required<Pick<Deps, 'db' | 'sleep'>>, 
       continue
     }
     await saveComments(db, account, post.externalId, comments, firstRead, now)
-    const { error } = await db.from('comment_posts').update({ seen_count: post.commentCount }).eq('social_account_id', account.id).eq('external_post_id', post.externalId)
+    const { error } = await db.from('comment_posts').update({ seen_count: post.commentCount, comments_read_at: now.toISOString() }).eq('social_account_id', account.id).eq('external_post_id', post.externalId)
     if (error) throw error
   }
   if (reader.overQuota() && !notes.includes(META_OVER_QUOTA)) notes.push(META_OVER_QUOTA)
@@ -203,12 +207,12 @@ async function syncAccount({ db, sleep }: Required<Pick<Deps, 'db' | 'sleep'>>, 
 export async function syncComments({ db, readers, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }: Deps, now = new Date()): Promise<void> {
   const { data, error } = await db
     .from('social_accounts')
-    .select('id, brand_id, network, external_id, display_name, meta, access_token_secret_id, comments_synced_at')
+    .select('id, brand_id, network, external_id, display_name, meta, access_token_secret_id, comments_synced_at, created_at, quota_high_until')
     .eq('status', 'active')
     .in('network', [...NETWORKS])
   if (error) throw error
 
-  // Una cuenta en dos marcas se lee una vez, siempre por la fila de id menor.
+  // Una cuenta en dos marcas se lee una vez, por la fila más vieja: una fila nueva no cambia cuál es y no duplica lo leído.
   const groups = new Map<string, CommentsAccount[]>()
   for (const account of (data ?? []) as CommentsAccount[]) {
     const key = `${account.network}:${account.external_id}`
@@ -216,8 +220,9 @@ export async function syncComments({ db, readers, sleep = (ms) => new Promise((r
   }
   const staleBefore = now.getTime() - STALE_MS
   const due = [...groups.values()]
-    .map((group) => ({ canonical: [...group].sort((a, b) => a.id.localeCompare(b.id))[0]!, ids: group.map((a) => a.id) }))
+    .map((group) => ({ canonical: [...group].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))[0]!, ids: group.map((a) => a.id) }))
     .filter(({ canonical }) => !canonical.comments_synced_at || Date.parse(canonical.comments_synced_at) < staleBefore)
+    .filter(({ canonical }) => !canonical.quota_high_until || Date.parse(canonical.quota_high_until) <= now.getTime())
     .sort((a, b) => (a.canonical.comments_synced_at ? Date.parse(a.canonical.comments_synced_at) : 0) - (b.canonical.comments_synced_at ? Date.parse(b.canonical.comments_synced_at) : 0))
     .slice(0, ACCOUNTS_PER_RUN)
 
@@ -225,18 +230,29 @@ export async function syncComments({ db, readers, sleep = (ms) => new Promise((r
     let commentsError: string | null = null
     let reconnect = false
     let token: string | null = null
+    let quotaHigh = false
     try {
       token = account.access_token_secret_id ? await readSecret(db, account.access_token_secret_id) : null
       if (!token) throw new Error('No hay token guardado para la cuenta.')
-      commentsError = await syncAccount({ db, sleep }, account, readers(account, token), now)
+      const reader = readers(account, token)
+      try {
+        commentsError = await syncAccount({ db, sleep }, account, reader, now)
+      } finally {
+        quotaHigh = reader.overQuota()
+      }
     } catch (err) {
       reconnect = isMetaTokenError(err)
+      quotaHigh ||= isMetaRateLimit(err)
       commentsError = accountError(err)
       console.error(`[sync-comments] ${account.id}:`, sanitize(commentsError, token))
     }
     const { error: updateError } = await db
       .from('social_accounts')
-      .update({ comments_synced_at: now.toISOString(), comments_error: commentsError === null ? null : sanitize(commentsError, token).slice(0, MAX_ERROR_LENGTH) })
+      .update({
+        comments_synced_at: now.toISOString(),
+        comments_error: commentsError === null ? null : sanitize(commentsError, token).slice(0, MAX_ERROR_LENGTH),
+        ...(quotaHigh ? { quota_high_until: new Date(now.getTime() + QUOTA_PAUSE_MS).toISOString() } : {}),
+      })
       .in('id', ids)
     if (updateError) console.error(`[sync-comments] ${account.id}:`, updateError.message)
     if (reconnect && account.access_token_secret_id) {

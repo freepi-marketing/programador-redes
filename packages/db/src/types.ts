@@ -269,14 +269,14 @@ isOneToOne: false
                   ]
                 },"comment_posts": {
                   Row: {
-                    "brand_id": string,"caption": string,"external_post_id": string,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
+                    "brand_id": string,"caption": string,"comments_read_at": string | null,"external_post_id": string,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"caption"?: string,"external_post_id": string,"permalink"?: string | null,"published_at": string,"seen_count"?: number | null,"social_account_id": string,"thumbnail_url"?: string | null
+                    "brand_id": string,"caption"?: string,"comments_read_at"?: string | null,"external_post_id": string,"permalink"?: string | null,"published_at": string,"seen_count"?: number | null,"social_account_id": string,"thumbnail_url"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"caption"?: string,"external_post_id"?: string,"permalink"?: string | null,"published_at"?: string,"seen_count"?: number | null,"social_account_id"?: string,"thumbnail_url"?: string | null
+                    "brand_id"?: string,"caption"?: string,"comments_read_at"?: string | null,"external_post_id"?: string,"permalink"?: string | null,"published_at"?: string,"seen_count"?: number | null,"social_account_id"?: string,"thumbnail_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -513,14 +513,14 @@ isOneToOne: false
                   ]
                 },"social_accounts": {
                   Row: {
-                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"comments_error": string | null,"comments_synced_at": string | null,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_full_synced_at": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
+                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"comments_error": string | null,"comments_synced_at": string | null,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"quota_high_until": string | null,"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_full_synced_at": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_full_synced_at"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"quota_high_until"?: string | null,"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_full_synced_at"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_full_synced_at"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"quota_high_until"?: string | null,"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_full_synced_at"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -636,6 +636,9 @@ isOneToOne: true
 { Args: { "p_lease"?: string,"p_limit": number,"p_max_attempts"?: number }; Returns: {
               "id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_attempts": number,"size_bytes": number,"storage_path": string
             }[]
+                           },
+"count_new_comments":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "expire_overdue_targets":
 { Args: { "p_grace"?: string,"p_retry_window"?: string }; Returns: {

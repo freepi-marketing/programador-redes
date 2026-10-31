@@ -10,8 +10,8 @@ const NETWORKS = ['instagram', 'facebook', 'tiktok'] as const
 
 export async function countNewComments(): Promise<number> {
   const supabase = await createClient()
-  const { count } = await supabase.from('post_comments').select('id', { count: 'exact', head: true }).eq('status', 'new').eq('is_own', false)
-  return count ?? 0
+  const { data } = await supabase.rpc('count_new_comments')
+  return Number(data ?? 0)
 }
 
 export interface InboxAccount {

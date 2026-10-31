@@ -4,8 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { readTikTokOptions, type Format, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride, validatePost } from '@/lib/posts/validate'
-import { loadAccounts, loadBrand, loadLibrary, loadPost, type BrandLite } from '@/lib/posts/queries'
-import { isEditable, schedulesOnMove } from '@/lib/posts/status'
+import { loadAccounts, loadBrand, loadLibrary, loadPost, postNeedsApproval, type BrandLite } from '@/lib/posts/queries'
+import { isEditable, NEEDS_APPROVAL_NOW, schedulesOnMove } from '@/lib/posts/status'
 import { brandLocalToUtc, dayKeyInTz, publishNowLocal, timeInTz } from '@/lib/time'
 import { createClient } from '@/lib/supabase/server'
 
@@ -122,6 +122,7 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
 export async function publishNow(input: SaveInput): Promise<ActionResult> {
   const brand = await loadBrand(input.brandId)
   if (!brand) return { ok: false, error: 'Marca no encontrada.' }
+  if (input.postId && await postNeedsApproval(input.postId)) return { ok: false, error: NEEDS_APPROVAL_NOW, postId: input.postId }
   return savePost({ ...input, scheduledLocal: publishNowLocal(new Date(), brand.timezone) }, 'schedule')
 }
 

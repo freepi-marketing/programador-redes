@@ -28,6 +28,18 @@ export async function importFromNotion(brandId: string): Promise<NotionImportRes
     accounts: accounts ?? [],
     timezone: brand.timezone,
     now: new Date(),
+    linkedDrafts: async () => {
+      const { data, error } = await supabase
+        .from('posts')
+        .select('title, notion_page_id, post_targets(status)')
+        .eq('brand_id', brandId)
+        .not('notion_page_id', 'is', null)
+        .gte('scheduled_at', new Date().toISOString())
+      if (error) throw error
+      return (data ?? [])
+        .filter((p) => p.post_targets.every((t) => t.status === 'draft'))
+        .map((p) => ({ pageId: p.notion_page_id!, title: p.title }))
+    },
     save: async ({ pageId, title, caption, scheduledAt, targets }) => {
       const { data, error } = await supabase.rpc('import_notion_draft', {
         p_brand_id: brandId,

@@ -34,7 +34,7 @@ function fakeDb(over: { comment?: Row; account?: Row; secret?: string | null; cl
             log.push('claim')
             if (over.claimed) return resolve({ data: [], error: null })
             Object.assign(comment, change)
-            return resolve({ data: [{ id: 'c' }], error: null })
+            return resolve({ data: [{ id: 'c', status: comment.status }], error: null })
           }
           log.push(change && 'status' in change ? 'answered' : 'release')
           if (over.saveError && change && 'status' in change) return resolve({ data: null, error: { message: 'x' } })
@@ -50,7 +50,7 @@ function fakeDb(over: { comment?: Row; account?: Row; secret?: string | null; cl
 }
 
 const send = (impl: ReplySender = vi.fn(async () => ({ externalId: 'nuevo' }))) => vi.fn(impl)
-const reply = (fake: ReturnType<typeof fakeDb>, s: ReplySender, text = '  Gracias  ') => replyToComment({ service: fake.db, send: s, now }, { commentId: 'c', text, userId: 'user' })
+const reply = (fake: ReturnType<typeof fakeDb>, s: ReplySender, text = '  Gracias  ', allowAgain = false) => replyToComment({ service: fake.db, send: s, now }, { commentId: 'c', text, userId: 'user', allowAgain })
 
 describe('replyToComment', () => {
   it('envía con el token del servidor, guarda la respuesta y marca el comentario', async () => {
@@ -61,6 +61,21 @@ describe('replyToComment', () => {
     expect(fake.inserted[0]).toMatchObject({ social_account_id: 'acc', brand_id: 'brand', external_comment_id: 'nuevo', external_post_id: 'post', parent_external_id: 'ext-c', author_name: 'Marca', text: 'Gracias', is_own: true, status: 'read', notified_at: now.toISOString(), replied_by: 'user' })
     expect(fake.comment).toMatchObject({ status: 'answered', replied_by: 'user', replied_at: now.toISOString(), reply_claimed_at: null })
     expect(fake.log).toEqual(['claim', 'own', 'answered'])
+  })
+
+  it('ya respondido: no sale una segunda respuesta pública y libera la reserva', async () => {
+    const fake = fakeDb({ comment: { status: 'answered' } })
+    const s = send()
+    expect(await reply(fake, s)).toMatchObject({ ok: false, alreadyAnswered: true, error: expect.stringMatching(/Ya se respondió/) })
+    expect(s).not.toHaveBeenCalled()
+    expect(fake.comment.reply_claimed_at).toBeNull()
+  })
+
+  it('ya respondido, con la confirmación explícita: sí sale', async () => {
+    const fake = fakeDb({ comment: { status: 'answered' } })
+    const s = send()
+    expect(await reply(fake, s, 'Otra', true)).toEqual({ ok: true })
+    expect(s).toHaveBeenCalledTimes(1)
   })
 
   it('en Instagram responder a una respuesta va al comentario principal', async () => {

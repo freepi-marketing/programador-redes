@@ -11,12 +11,12 @@ function refresh() {
   revalidatePath('/', 'layout')
 }
 
-export async function sendCommentReply(commentId: string, text: string): Promise<ReplyResult> {
+export async function sendCommentReply(commentId: string, text: string, allowAgain = false): Promise<ReplyResult> {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   const { data: isMember } = await supabase.rpc('is_team_member')
   if (!user || !isMember) return { ok: false, error: 'No tienes acceso a la bandeja.' }
-  const result = await replyToComment({ service: createService(), send: sendReply }, { commentId, text, userId: user.id })
+  const result = await replyToComment({ service: createService(), send: sendReply }, { commentId, text, userId: user.id, allowAgain })
   if (result.ok) refresh()
   return result
 }

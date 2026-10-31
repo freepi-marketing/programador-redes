@@ -49,7 +49,7 @@ function fakeDb(tables: { social_accounts?: Row[]; comment_posts?: Row[]; post_c
   return { db: db as unknown as Db, data, inserts, secretReads }
 }
 
-const acc = (id: string, extra: Row = {}): Row => ({ id, brand_id: `b-${id}`, network: 'instagram', external_id: `ext-${id}`, display_name: '@marca', meta: {}, status: 'active', access_token_secret_id: `s-${id}`, comments_synced_at: ago(1), comments_error: null, ...extra })
+const acc = (id: string, extra: Row = {}): Row => ({ id, brand_id: `b-${id}`, network: 'instagram', external_id: `ext-${id}`, display_name: '@marca', meta: {}, status: 'active', access_token_secret_id: `s-${id}`, comments_synced_at: ago(1), comments_error: null, created_at: '2026-01-01T00:00:00Z', quota_high_until: null, ...extra })
 const post = (id: string, commentCount: number | null, hoursOld = 24, extra: Partial<CommentPost> = {}): CommentPost => ({ externalId: id, publishedAt: ago(hoursOld), caption: 'Hola', permalink: `https://ig/${id}`, thumbnailUrl: null, commentCount, ...extra })
 const comment = (id: string, hoursOld = 1, extra: Partial<RemoteComment> = {}): RemoteComment => ({ externalId: id, parentExternalId: null, authorName: 'ana', text: `texto-${id}`, commentedAt: ago(hoursOld), isOwn: false, ...extra })
 
@@ -95,6 +95,14 @@ describe('syncComments: selección', () => {
     expect(secretReads).toEqual(['s-a'])
     expect(data.post_comments!.map((c) => c.social_account_id)).toEqual(['a'])
     expect(data.social_accounts!.every((a) => a.comments_synced_at === now.toISOString())).toBe(true)
+  })
+
+  it('una fila nueva con id menor no cambia cuál se lee', async () => {
+    const old = acc('z', { network: 'tiktok', external_id: 'zacc', created_at: '2026-01-01T00:00:00Z' })
+    const fresh = acc('a', { network: 'tiktok', external_id: 'zacc', created_at: '2026-10-01T00:00:00Z' })
+    const { db, data } = fakeDb({ social_accounts: [fresh, old] })
+    await run(db, reader([post('v1', 1)], { v1: [comment('c1')] }))
+    expect(data.post_comments!.map((c) => c.social_account_id)).toEqual(['z'])
   })
 
   it('misma red e id en otra red no se confunden', async () => {
@@ -176,11 +184,68 @@ describe('syncComments: cuota', () => {
   })
 })
 
+describe('syncComments: cuota alta compartida', () => {
+  const until = (hours: number) => new Date(now.getTime() + hours * 3_600_000).toISOString()
+
+  it('no lee mientras dure; al vencer, sí', async () => {
+    const r = reader([])
+    const { db } = fakeDb({ social_accounts: [acc('a', { quota_high_until: until(1) })] })
+    await run(db, r)
+    expect(r.listPosts).not.toHaveBeenCalled()
+    const later = reader([])
+    await run(fakeDb({ social_accounts: [acc('a', { quota_high_until: until(-1) })] }).db, later)
+    expect(later.listPosts).toHaveBeenCalled()
+  })
+
+  it('un límite de Meta la guarda por una hora, también en la otra fila de la cuenta', async () => {
+    const r = reader([])
+    ;(r.listPosts as ReturnType<typeof vi.fn>).mockRejectedValue(graphError(4))
+    const { db, data } = fakeDb({ social_accounts: [acc('a', { external_id: 'x' }), acc('b', { external_id: 'x' })] })
+    await run(db, r)
+    expect(data.social_accounts!.map((a) => a.quota_high_until)).toEqual([until(1), until(1)])
+  })
+
+  it('el uso sobre 75 % la guarda aunque la lectura termine bien', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, reader([], {}, () => true))
+    expect(data.social_accounts![0]!.quota_high_until).toBe(until(1))
+  })
+
+  it('sin aviso no se escribe', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, reader([]))
+    expect(data.social_accounts![0]!.quota_high_until).toBeNull()
+  })
+})
+
+describe('syncComments: publicación solo anotada', () => {
+  it('su primer comentario nuevo no trae lo viejo como nuevo ni como aviso', async () => {
+    const fake = fakeDb({ social_accounts: [acc('a')] })
+    await run(fake.db, reader([post('p1', 9, 20 * 24)]))
+    const noted = fake.data.comment_posts![0]!
+    expect(noted).toMatchObject({ seen_count: 9 })
+    expect(noted.comments_read_at ?? null).toBeNull()
+
+    const due = () => { fake.data.social_accounts![0]!.comments_synced_at = ago(1) }
+    due()
+    await run(fake.db, reader([post('p1', 10, 20 * 24)], { p1: [comment('viejo', 200), comment('reciente', 1)] }))
+    const [viejo, reciente] = fake.data.post_comments!
+    expect(viejo).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(reciente).toMatchObject({ status: 'new', notified_at: null })
+    expect(noted).toMatchObject({ seen_count: 10, comments_read_at: now.toISOString() })
+
+    // Ya leída: lo que aparezca después, aun viejo, es nuevo.
+    due()
+    await run(fake.db, reader([post('p1', 11, 20 * 24)], { p1: [comment('tardio', 200)] }))
+    expect(fake.data.post_comments!.at(-1)).toMatchObject({ status: 'new', notified_at: null })
+  })
+})
+
 describe('syncComments: guardar', () => {
   const save = async (comments: RemoteComment[], extra: { account?: Row; seen?: number | null; existing?: Row[] } = {}) => {
     const fake = fakeDb({
       social_accounts: [acc('a', extra.account)],
-      comment_posts: extra.seen === undefined ? [] : [{ social_account_id: 'a', external_post_id: 'p1', seen_count: extra.seen }],
+      comment_posts: extra.seen === undefined ? [] : [{ social_account_id: 'a', external_post_id: 'p1', seen_count: extra.seen, comments_read_at: ago(5) }],
       post_comments: extra.existing ?? [],
     })
     await run(fake.db, reader([post('p1', 99)], { p1: comments }))

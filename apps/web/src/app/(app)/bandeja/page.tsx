@@ -25,7 +25,7 @@ function Comment({ comment, network, now }: { comment: InboxComment; network: In
       </p>
       {/* Texto de terceros: siempre como texto. */}
       <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
-      {!comment.isOwn && limit && <CommentActions commentId={comment.id} isNew={comment.status === 'new'} limit={limit} />}
+      {!comment.isOwn && limit && <CommentActions commentId={comment.id} isNew={comment.status === 'new'} answered={comment.status === 'answered'} limit={limit} />}
     </div>
   )
 }

@@ -87,5 +87,5 @@ export async function readFacebookStats(graph: GraphClient, pageId: string, toke
     return { day, views: valueOf('page_media_view'), reach: null, interactions: valueOf('page_post_engagements') }
   })
 
-  return { posts, followers, days, warnings: [...reader.warnings] }
+  return { posts, followers, days, warnings: [...reader.warnings], ...reader.quota() }
 }

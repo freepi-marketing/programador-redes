@@ -76,6 +76,31 @@ describe('comentarios', () => {
     expect((await admin.from('post_comments').insert({ ...one.comment, external_comment_id: 'cruzado', brand_id: other.brand_id })).error).not.toBeNull()
   })
 
+  describe('una cuenta con dos filas', () => {
+    async function twin() {
+      const one = await setup()
+      const { data: acc } = await admin.from('social_accounts').select('network, external_id').eq('id', one.social_account_id).single()
+      const { data: brand } = await admin.from('brands').insert({ name: `Prueba ${randomUUID().slice(0, 8)}` }).select('id').single()
+      const { data: other } = await admin.from('social_accounts').insert({ brand_id: brand!.id, network: acc!.network, external_id: acc!.external_id, display_name: '@prueba' }).select('id').single()
+      const { data: copy } = await admin.from('post_comments').insert({ ...one.comment, social_account_id: other!.id, brand_id: brand!.id }).select('id').single()
+      return { one, copy: copy!.id }
+    }
+
+    it('el contador la cuenta una vez y leer alcanza a las dos', async () => {
+      const before = Number((await member.rpc('count_new_comments')).data)
+      const { one, copy } = await twin()
+      expect(Number((await member.rpc('count_new_comments')).data)).toBe(before + 1)
+      await member.rpc('mark_comment_read', { p_id: one.id })
+      expect(await status(one.id)).toBe('read')
+      expect(await status(copy)).toBe('read')
+    })
+  })
+
+  it('quien no es del equipo cuenta cero', async () => {
+    await setup()
+    expect(Number((await outsider.rpc('count_new_comments')).data)).toBe(0)
+  })
+
   it('el equipo ve el error de la cuenta pero no lo cambia', async () => {
     const { social_account_id } = await setup()
     await admin.from('social_accounts').update({ comments_error: 'sin permiso' }).eq('id', social_account_id)

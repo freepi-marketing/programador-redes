@@ -297,3 +297,16 @@ describe('readInstagramStats', () => {
     expect(stats.followers).toBe(9)
   })
 })
+
+describe('cuota alta', () => {
+  it('avisa con uso sobre 75 % y con un límite de Meta; sin eso, nada', async () => {
+    server.use(...account, http.get(`${G}/IG/media`, () => HttpResponse.json({ data: [] }, { headers: { 'x-business-use-case-usage': JSON.stringify({ a: [{ call_count: 90 }] }) } })))
+    expect((await read()).quotaHigh).toBe(true)
+    server.resetHandlers()
+    server.use(...account, http.get(`${G}/IG/media`, () => HttpResponse.json({ data: [] })))
+    expect(await read()).not.toHaveProperty('quotaHigh')
+    server.resetHandlers()
+    server.use(http.get(`${G}/IG/media`, () => HttpResponse.json({ data: [] })), http.get(`${G}/IG`, () => metaError(4)), http.get(`${G}/IG/insights`, () => HttpResponse.json({ data: [] })))
+    expect((await read()).quotaHigh).toBe(true)
+  })
+})

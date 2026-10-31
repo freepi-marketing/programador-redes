@@ -19,7 +19,7 @@ export interface ReplySendInput {
 }
 export type ReplySender = (input: ReplySendInput) => Promise<SentReply>
 
-export type ReplyResult = { ok: true; warning?: string } | { ok: false; error: string; verify?: boolean }
+export type ReplyResult = { ok: true; warning?: string } | { ok: false; error: string; verify?: boolean; alreadyAnswered?: boolean }
 
 const isMetaPermission = (err: unknown) => err instanceof GraphError && err.code !== undefined && (err.code === 10 || (err.code >= 200 && err.code < 300))
 const isAmbiguous = (err: unknown) => (err instanceof ZernioError ? err.status >= 500 : isAmbiguousMetaError(err))
@@ -27,7 +27,7 @@ const isAmbiguous = (err: unknown) => (err instanceof ZernioError ? err.status >
 /** Solo por acción de una persona; quien llama ya comprobó que es del equipo. */
 export async function replyToComment(
   { service, send, now = new Date() }: { service: Db; send: ReplySender; now?: Date },
-  { commentId, text: rawText, userId }: { commentId: string; text: string; userId: string },
+  { commentId, text: rawText, userId, allowAgain = false }: { commentId: string; text: string; userId: string; allowAgain?: boolean },
 ): Promise<ReplyResult> {
   const text = rawText.trim()
   if (!text) return { ok: false, error: 'Escribe la respuesta.' }
@@ -61,10 +61,15 @@ export async function replyToComment(
     .update({ reply_claimed_at: stamp })
     .eq('id', commentId)
     .or(`reply_claimed_at.is.null,reply_claimed_at.lt.${new Date(now.getTime() - CLAIM_MS).toISOString()}`)
-    .select('id')
+    .select('id, status')
   if (claimError) return { ok: false, error: 'No se pudo preparar el envío.' }
   if (!claimed?.length) return { ok: false, error: 'Esta respuesta se está enviando o espera revisión; intenta en un par de minutos.' }
   const release = () => service.from('post_comments').update({ reply_claimed_at: null }).eq('id', commentId)
+  // Se mira con la reserva puesta: otra pestaña pudo responder mientras esta tenía el texto abierto.
+  if (claimed[0]!.status === 'answered' && !allowAgain) {
+    await release()
+    return { ok: false, alreadyAnswered: true, error: 'Ya se respondió este comentario.' }
+  }
 
   // Instagram y TikTok cuelgan toda respuesta del comentario principal; Facebook admite responder a una respuesta.
   const targetId = network === 'facebook' ? comment.external_comment_id : comment.parent_external_id ?? comment.external_comment_id

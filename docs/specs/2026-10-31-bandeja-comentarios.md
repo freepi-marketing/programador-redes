@@ -28,10 +28,11 @@ La app sigue en modo Development de Meta: sin webhooks, se consulta.
 La cuota de lectura es la misma de publicar: primero no gastar.
 
 1. Cada 5 minutos, en segundo plano. Solo cuentas activas sin leer en 15 minutos, hasta 10 por corrida.
-2. Las filas con la misma red y `external_id` (una cuenta en dos marcas) se leen una vez: la de id menor es la canónica.
+2. Las filas con la misma red y `external_id` (una cuenta en dos marcas) se leen una vez: la más vieja es la canónica, y una fila nueva no la cambia.
 3. Por cuenta, una llamada: publicaciones de los últimos 30 días con su conteo.
 4. Solo se piden comentarios donde el conteo cambió, hasta 30 publicaciones por corrida, las más nuevas primero.
-5. Publicación nunca leída: con más de 14 días solo se anota el conteo; con 0 comentarios también.
+5. Publicación nunca leída: con más de 14 días solo se anota el conteo; con 0 comentarios también. Sigue sin leerse (`comments_read_at` null) hasta que se piden sus comentarios.
+6. Con uso de Meta sobre 75 % o un límite, `quota_high_until` pausa una hora las lecturas de estadísticas y comentarios; publicar no lo mira.
 
 Facebook usa `comments.filter(stream).summary(true).limit(0)` porque con `toplevel` el total no cuenta respuestas
 y una respuesta nueva pasaría sin verse. `comments_count` de Instagram ya las incluye.

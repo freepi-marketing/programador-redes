@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isEditable, needsAttention, schedulesOnMove, STATUS_LABEL, STATUS_TONE } from './status'
+import { isEditable, needsAttention, schedulesOnMove, STATUS_LABEL, STATUS_TONE, guardLostResponse, LOST_RESPONSE, needsApproval } from './status'
 
 describe('estados', () => {
   it('cada estado tiene un tono del sistema de diseño', () => {
@@ -35,5 +35,23 @@ describe('estados', () => {
     expect(schedulesOnMove([{ status: 'failed' }])).toBe(true)
     expect(schedulesOnMove([{ status: 'draft' }])).toBe(false)
     expect(schedulesOnMove([{ status: 'paused' }])).toBe(false)
+  })
+})
+
+describe('needsApproval', () => {
+  it('solo lo de Claude en una marca sin auto-aprobar', () => {
+    expect(needsApproval('claude', false)).toBe(true)
+    expect(needsApproval('claude', null)).toBe(true)
+    expect(needsApproval('claude', true)).toBe(false)
+    expect(needsApproval('panel', false)).toBe(false)
+    expect(needsApproval(undefined, undefined)).toBe(false)
+  })
+})
+
+describe('guardLostResponse', () => {
+  it('deja pasar la respuesta y convierte un fallo en aviso de duda', async () => {
+    expect(await guardLostResponse(async () => ({ ok: true }))).toEqual({ ok: true })
+    expect(await guardLostResponse(async () => { throw new Error('red') })).toEqual({ ok: false, lost: true, error: LOST_RESPONSE })
+    expect(LOST_RESPONSE).toMatch(/revisa el calendario antes de reintentar/)
   })
 })
