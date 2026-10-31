@@ -6,7 +6,7 @@ import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride, validatePost } from '@/lib/posts/validate'
 import { loadAccounts, loadBrand, loadLibrary, loadPost, type BrandLite } from '@/lib/posts/queries'
 import { isEditable, schedulesOnMove } from '@/lib/posts/status'
-import { brandLocalToUtc, dayKeyInTz, timeInTz } from '@/lib/time'
+import { brandLocalToUtc, dayKeyInTz, publishNowLocal, timeInTz } from '@/lib/time'
 import { createClient } from '@/lib/supabase/server'
 
 export interface SaveInput {
@@ -116,6 +116,13 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
     return { ok: false, error: `${intent === 'schedule' ? 'Se programó' : 'Se guardó'}, pero no se pudo ligar a la campaña.`, postId }
   }
   return { ok: true, postId }
+}
+
+/** Programa la publicación para salir en la siguiente vuelta del worker, con las mismas validaciones. */
+export async function publishNow(input: SaveInput): Promise<ActionResult> {
+  const brand = await loadBrand(input.brandId)
+  if (!brand) return { ok: false, error: 'Marca no encontrada.' }
+  return savePost({ ...input, scheduledLocal: publishNowLocal(new Date(), brand.timezone) }, 'schedule')
 }
 
 export type SeparateResult =

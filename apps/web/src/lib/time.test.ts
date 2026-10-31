@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { brandLocalToUtc, dayKeyInTz, monthGrid, shiftDay, timeInTz, utcToBrandLocal, weekDays } from './time'
+import { brandLocalToUtc, dayKeyInTz, monthGrid, publishNowLocal, shiftDay, timeInTz, utcToBrandLocal, weekDays } from './time'
 
 describe('zona de la marca ↔ UTC', () => {
+  it('publicar ahora queda siempre en el futuro, en la hora de la marca', () => {
+    const now = new Date('2026-10-31T16:00:59.000Z')
+    expect(publishNowLocal(now, 'America/Mexico_City')).toBe('2026-10-31T10:02')
+    expect(Date.parse(brandLocalToUtc(publishNowLocal(now, 'America/Mexico_City'), 'America/Mexico_City'))).toBeGreaterThan(now.getTime())
+  })
   it('convierte la hora local de la marca a UTC', () => {
     expect(new Date(brandLocalToUtc('2026-10-30T10:00', 'America/Mexico_City')).toISOString()).toBe('2026-10-30T16:00:00.000Z')
     expect(new Date(brandLocalToUtc('2026-07-01T10:00', 'Europe/Madrid')).toISOString()).toBe('2026-07-01T08:00:00.000Z')

@@ -17,6 +17,11 @@ export function utcToBrandLocal(iso: string, tz: string): string {
   return format(new TZDate(new Date(iso).getTime(), tz), "yyyy-MM-dd'T'HH:mm")
 }
 
+/** Hora local para "Publicar ahora": dentro de 1 a 2 minutos, porque la base no acepta programar en el pasado. */
+export function publishNowLocal(now: Date, tz: string): string {
+  return utcToBrandLocal(new Date(now.getTime() + 120_000).toISOString(), tz)
+}
+
 export function dayKeyInTz(iso: string, tz: string): string {
   return format(new TZDate(new Date(iso).getTime(), tz), 'yyyy-MM-dd')
 }

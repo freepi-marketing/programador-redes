@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CircleAlert, Images, Save, Send, TriangleAlert, Upload } from 'lucide-react'
+import { CalendarClock, CircleAlert, Images, Rocket, Save, Send, TriangleAlert, Upload } from 'lucide-react'
 import { DEFAULT_TIKTOK_OPTIONS, type Format, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
 import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
@@ -15,7 +15,7 @@ import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
 import { validatePost } from '@/lib/posts/validate'
 import { cn } from '@/lib/ui/cn'
 import { AccountPicker } from './account-picker'
-import { savePost, saveSeparatePosts, type SaveInput } from './actions'
+import { publishNow, savePost, saveSeparatePosts, type SaveInput } from './actions'
 import { MediaStrip } from './media-strip'
 import { refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
@@ -187,7 +187,8 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       return without
     })
 
-  function submit(intent: 'draft' | 'schedule') {
+  function submit(intent: 'draft' | 'schedule' | 'now') {
+    if (intent === 'now' && !confirm(`¿Publicar ahora en ${enabledTargets.length === 1 ? 'esta cuenta' : `estas ${enabledTargets.length} cuentas`}? Sale en un par de minutos.`)) return
     setMessage(null)
     setServerIssues({})
     const input: SaveInput = {
@@ -209,7 +210,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         targets: targetsFor(batch.contentType).map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
       }))
       startTransition(async () => {
-        const result = await saveSeparatePosts(inputs, intent)
+        const result = await saveSeparatePosts(inputs, intent === 'now' ? 'schedule' : intent)
         if (result.ok) {
           if (onSaved) onSaved(result.postIds[0])
           else router.push('/calendar')
@@ -226,7 +227,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       return
     }
     startTransition(async () => {
-      const result = await savePost(input, intent)
+      const result = intent === 'now' ? await publishNow(input) : await savePost(input, intent)
       if (result.ok) {
         if (onSaved) onSaved(result.postId)
         else router.push(`/posts/${result.postId}`)
@@ -472,6 +473,11 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
           <Button disabled={pending || busy} onClick={() => submit('draft')}>
             <Save aria-hidden />{isSeparate ? `Guardar ${selectedMedia.length} borradores` : 'Guardar borrador'}
           </Button>
+          {!isSeparate && (
+            <Button disabled={pending || busy || hasErrors || enabledTargets.length === 0} onClick={() => submit('now')}>
+              <Rocket aria-hidden />Publicar ahora
+            </Button>
+          )}
           <Button variant="primary" disabled={pending || busy || hasErrors || enabledTargets.length === 0 || !scheduledLocal} onClick={() => submit('schedule')}>
             <Send aria-hidden />{pending ? 'Guardando…' : isSeparate ? `Programar ${selectedMedia.length} publicaciones` : scheduledLocal ? `Programar ${shortLocal(scheduledLocal)}` : 'Programar'}
           </Button>
