@@ -327,6 +327,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"notifications_sent": {
+                  Row: {
+                    "entity": string,"kind": string,"sent_at": string,"threshold": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "entity": string,"kind": string,"sent_at"?: string,"threshold"?: number
+                  }
+                  Update: {
+                    "entity"?: string,"kind"?: string,"sent_at"?: string,"threshold"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"oauth_sessions": {
                   Row: {
                     "brand_id": string,"created_at": string,"created_by": string,"expires_at": string,"id": string,"network": Database["public"]['Enums']["network"],"user_token_expires_at": string | null,"user_token_secret_id": string
@@ -499,14 +513,14 @@ isOneToOne: false
                   ]
                 },"social_accounts": {
                   Row: {
-                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"comments_error": string | null,"comments_synced_at": string | null,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
+                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"comments_error": string | null,"comments_synced_at": string | null,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_full_synced_at": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_full_synced_at"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_full_synced_at"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -540,7 +554,39 @@ isOneToOne: true
                 }
           }
           Views: {
-            [_ in never]: never
+            "telegram_pending_comments": {
+                  Row: {
+                    "account": string,"author_name": string | null,"brand": string | null,"commented_at": string,"entity": string | null,"external_id": string,"id": string,"network": string | null,"text": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"telegram_pending_milestones": {
+                  Row: {
+                    "account": string,"brand": string | null,"entity": string | null,"external_id": string,"network": string | null,"permalink": string | null,"published_at": string,"saves": number | null,"shares": number | null,"threshold": number | null,"views": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"telegram_pending_reconnects": {
+                  Row: {
+                    "account": string,"brand": string | null,"entity": string | null,"external_id": string,"network": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"telegram_pending_targets": {
+                  Row: {
+                    "account": string,"brand": string,"entity": string | null,"kind": string | null,"last_error": string | null,"network": string | null,"permalink": string | null,"post_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                }
           }
           Functions: {
             "add_team_member":
@@ -693,6 +739,15 @@ isOneToOne: true
                            },
 "target_overdue":
 { Args: { "p_attempts": number,"p_checkpoint": Json,"p_due": string,"p_grace": string,"p_retry_window": string,"p_status": Database["public"]['Enums']["target_status"] }; Returns: boolean
+                           },
+"telegram_brands":
+{ Args: { "p_external_id": string,"p_network": Database["public"]['Enums']["network"] }; Returns: string
+                           },
+"telegram_milestone":
+{ Args: { "p_views": number }; Returns: number
+                           },
+"telegram_prepare":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "unschedule_post":
 { Args: { "p_post_id": string }; Returns: undefined

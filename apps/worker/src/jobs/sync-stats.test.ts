@@ -5,19 +5,24 @@ import { createStatsReaders, syncStats, type StatsReaders } from './sync-stats'
 
 const now = new Date('2026-11-01T15:00:00Z')
 
-type Acc = { id: string; brand_id: string; network: string; external_id: string; meta: object; access_token_secret_id: string | null; brands: { timezone: string } | null }
+type Acc = { id: string; brand_id: string; network: string; external_id: string; meta: object; access_token_secret_id: string | null; stats_full_synced_at?: string | null; brands: { timezone: string } | null }
 const acc = (id: string, network = 'instagram', extra: Partial<Acc> = {}): Acc => ({ id, brand_id: `b-${id}`, network, external_id: `ext-${id}`, meta: {}, access_token_secret_id: `s-${id}`, brands: { timezone: 'UTC' }, ...extra })
 
-function fakeDb(accounts: Acc[], existing: Record<string, unknown>[] = [], lastOldSync: string | null = null) {
+function fakeDb(accounts: Acc[], existing: Record<string, unknown>[] = [], lastOldSync: string | null = null, fresh: { stats?: string[]; targets?: string[] } = {}) {
   const selection: { or?: string; order?: unknown[]; limit?: number; status?: string } = {}
   const updates: { id: string; value: Record<string, unknown>; filters: [string, unknown][] }[] = []
   const upserts: { table: string; rows: Record<string, unknown>[]; onConflict?: string }[] = []
   const db = {
     from: (table: string) => ({
       select: () => {
+        if (table === 'post_targets') {
+          const q = { eq: () => q, gte: async () => ({ data: (fresh.targets ?? []).map((social_account_id) => ({ social_account_id })), error: null }) }
+          return q
+        }
         if (table === 'post_stats') {
           const q = {
             eq: () => q, lt: () => q, order: () => q,
+            gte: async () => ({ data: (fresh.stats ?? []).map((social_account_id) => ({ social_account_id })), error: null }),
             in: async () => ({ data: existing, error: null }),
             limit: async () => ({ data: lastOldSync ? [{ synced_at: lastOldSync }] : [], error: null }),
           }
@@ -67,9 +72,31 @@ describe('syncStats', () => {
     const { db, selection } = fakeDb([])
     await syncStats({ db, readers: readers() }, now)
     expect(selection.status).toBe('active')
-    expect(selection.or).toBe('stats_synced_at.is.null,stats_synced_at.lt.2026-11-01T12:00:00.000Z')
+    expect(selection.or).toBe('stats_synced_at.is.null,stats_full_synced_at.is.null,stats_full_synced_at.lt.2026-11-01T12:00:00.000Z')
     expect(selection.order).toEqual(['stats_synced_at', { ascending: true, nullsFirst: true }])
     expect(selection.limit).toBe(10)
+  })
+
+  it('con publicación de 48 horas (por lectura o por Planner), la cuenta entra cada hora', async () => {
+    const { db, selection } = fakeDb([], [], null, { stats: ['a', 'b'], targets: ['b', 'c'] })
+    await syncStats({ db, readers: readers() }, now)
+    expect(selection.or).toBe('stats_synced_at.is.null,stats_full_synced_at.is.null,stats_full_synced_at.lt.2026-11-01T12:00:00.000Z,and(id.in.(a,b,c),stats_synced_at.lt.2026-11-01T14:00:00.000Z)')
+  })
+
+  it('lectura corta: solo 3 días y sin mover la marca de la lectura normal', async () => {
+    const r = readers()
+    const { db, updates } = fakeDb([acc('a', 'instagram', { stats_full_synced_at: '2026-11-01T13:00:00.000Z' })], [], null, { stats: ['a'] })
+    await syncStats({ db, readers: r }, now)
+    expect((r.instagram as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toEqual(new Date('2026-10-29T00:00:00Z'))
+    expect(updates[0]!.value).toEqual({ stats_synced_at: now.toISOString(), stats_error: null })
+  })
+
+  it('pasadas 3 horas toca la lectura normal aunque haya publicación reciente', async () => {
+    const r = readers()
+    const { db, updates } = fakeDb([acc('a', 'instagram', { stats_full_synced_at: '2026-11-01T11:00:00.000Z' })], [], '2026-11-01T11:00:00Z', { stats: ['a'] })
+    await syncStats({ db, readers: r }, now)
+    expect((r.instagram as ReturnType<typeof vi.fn>).mock.calls[0]![2]).toEqual(new Date('2026-10-02T00:00:00Z'))
+    expect(updates[0]!.value).toMatchObject({ stats_full_synced_at: now.toISOString() })
   })
 
   it('llama al lector de cada red con su token y 90 días atrás', async () => {
@@ -128,7 +155,7 @@ describe('syncStats', () => {
       [{ social_account_id: 'a', brand_id: 'b-a', day: '2026-10-31', views: 0, interactions: 3 }],
       [{ social_account_id: 'a', brand_id: 'b-a', day: '2026-11-01', followers: 100 }],
     ])
-    expect(updates).toEqual([expect.objectContaining({ id: 'a', value: { stats_synced_at: now.toISOString(), stats_error: null } })])
+    expect(updates).toEqual([expect.objectContaining({ id: 'a', value: { stats_synced_at: now.toISOString(), stats_full_synced_at: now.toISOString(), stats_error: null } })])
   })
 
   it('un null nuevo no borra el último valor conocido; un 0 nuevo sí lo reemplaza', async () => {
@@ -171,7 +198,7 @@ describe('syncStats', () => {
   it('los avisos van a stats_error sin tocar status', async () => {
     const { db, updates } = fakeDb([acc('a')])
     await syncStats({ db, readers: readers({ instagram: async () => result({ warnings: ['uno', 'dos'] }) }) }, now)
-    expect(updates[0]!.value).toEqual({ stats_synced_at: now.toISOString(), stats_error: 'uno; dos' })
+    expect(updates[0]!.value).toEqual({ stats_synced_at: now.toISOString(), stats_full_synced_at: now.toISOString(), stats_error: 'uno; dos' })
   })
 
   it('un error de permiso no pausa la cuenta; la 190 sí', async () => {
@@ -181,10 +208,10 @@ describe('syncStats', () => {
       throw new GraphError('Session expired', 400, 190)
     })
     await syncStats({ db, readers: readers({ instagram: ig }) }, now)
-    expect(updates.filter((u) => u.id === 'a').map((u) => u.value)).toEqual([{ stats_synced_at: now.toISOString(), stats_error: 'Falta permiso' }])
+    expect(updates.filter((u) => u.id === 'a').map((u) => u.value)).toEqual([{ stats_synced_at: now.toISOString(), stats_full_synced_at: now.toISOString(), stats_error: 'Falta permiso' }])
     const b = updates.filter((u) => u.id === 'b')
     expect(b.map((u) => u.value)).toEqual([
-      { stats_synced_at: now.toISOString(), stats_error: 'Meta rechazó el token; reconecta la cuenta' },
+      { stats_synced_at: now.toISOString(), stats_full_synced_at: now.toISOString(), stats_error: 'Meta rechazó el token; reconecta la cuenta' },
       { status: 'needs_reconnect' },
     ])
     // Si la reconectaron mientras se leía, el token ya es otro y no se pausa.
@@ -194,7 +221,7 @@ describe('syncStats', () => {
   it.each([401, 403, 402])('Zernio %i va a stats_error, no a reconectar', async (status) => {
     const { db, updates } = fakeDb([acc('t', 'tiktok')])
     await syncStats({ db, readers: readers({ tiktok: async () => { throw new ZernioError('rechazada', status, null) } }) }, now)
-    expect(updates.map((u) => u.value)).toEqual([{ stats_synced_at: now.toISOString(), stats_error: 'rechazada' }])
+    expect(updates.map((u) => u.value)).toEqual([{ stats_synced_at: now.toISOString(), stats_full_synced_at: now.toISOString(), stats_error: 'rechazada' }])
   })
 
   it('una cuenta que falla no frena a la siguiente; sin token no llama a la red', async () => {

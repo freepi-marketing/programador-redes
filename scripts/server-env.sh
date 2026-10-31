@@ -50,6 +50,7 @@ EOT
 cat > "$tmp/worker.env" <<EOT
 SUPABASE_URL=$SB_URL
 SUPABASE_SERVICE_ROLE_KEY=$SB_SERVICE
+SITE_URL=https://$HOST
 META_APP_SECRET=$(val META_APP_SECRET)
 META_GRAPH_VERSION=$(val META_GRAPH_VERSION)
 R2_ACCOUNT_ID=$(val R2_ACCOUNT_ID)
@@ -57,6 +58,8 @@ R2_ACCESS_KEY_ID=$R2_KEY
 R2_SECRET_ACCESS_KEY=$R2_SECRET
 R2_BUCKET=$BUCKET
 EOT
+# Los avisos se configuran con scripts/telegram-key.sh: reescribir este archivo no debe apagarlos.
+ssh "deploy@$IP" 'grep -E "^TELEGRAM_(BOT_TOKEN|CHAT_ID)=" /opt/programador/env/worker.env 2>/dev/null || true' >> "$tmp/worker.env"
 cat > "$tmp/build.env" <<EOT
 NEXT_PUBLIC_SUPABASE_URL=$SB_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY=$SB_ANON

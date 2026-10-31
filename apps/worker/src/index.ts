@@ -2,6 +2,8 @@ import { createServiceClient } from '@programador/db'
 import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createTikTokPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
+import { createTelegram } from './notify/telegram'
+import { notifyTelegram } from './jobs/notify-telegram'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
@@ -34,6 +36,7 @@ const publishers = {
 const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
+const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
 
@@ -52,6 +55,9 @@ await runForever(
     { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
     // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
+    // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
+    // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
+    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL }))) }] : []),
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,

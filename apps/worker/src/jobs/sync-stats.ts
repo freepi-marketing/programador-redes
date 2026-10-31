@@ -21,6 +21,10 @@ const STALE_MS = 3 * 3_600_000
 const FULL_LOOKBACK_DAYS = 90
 const RECENT_LOOKBACK_DAYS = 30
 const OLD_POSTS_REFRESH_MS = 86_400_000
+// Una publicación reciente se lee cada hora, pero solo unos días: releer 30 cada hora triplicaría las llamadas.
+const FRESH_STALE_MS = 3_600_000
+const FRESH_POST_MS = 48 * 3_600_000
+const FRESH_LOOKBACK_DAYS = 3
 const TOKEN_REJECTED = 'Meta rechazó el token; reconecta la cuenta'
 const ACCOUNTS_PER_RUN = 10
 const MAX_ERROR_LENGTH = 1000
@@ -32,6 +36,7 @@ export interface StatsAccount {
   external_id: string
   meta: unknown
   access_token_secret_id: string | null
+  stats_full_synced_at?: string | null
   brands: { timezone: string } | null
 }
 
@@ -140,26 +145,42 @@ const errorMessage = (err: unknown): string => {
   return typeof message === 'string' ? message : 'Error desconocido'
 }
 
-async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, account: StatsAccount, token: string, now: Date): Promise<string | null> {
+async function syncAccount({ db, readers }: { db: Db; readers: StatsReaders }, account: StatsAccount, token: string, full: boolean, now: Date): Promise<string | null> {
   const reader = readers[account.network as keyof StatsReaders]
   if (!reader) throw new Error(`Red sin lector de estadísticas: ${account.network}`)
   const timeZone = account.brands?.timezone ?? 'UTC'
   const window = statsWindow(now, timeZone)
-  const back = await lookbackDays(db, account, window, timeZone, now)
+  const back = full ? await lookbackDays(db, account, window, timeZone, now) : FRESH_LOOKBACK_DAYS
   const stats = await reader(account, token, startOfLocalDay(shiftDay(window.today, -back), timeZone), window)
   await savePosts(db, account, stats.posts, now)
   await saveDays(db, account, stats, window.today)
   return stats.warnings.length ? stats.warnings.join('; ') : null
 }
 
+/** Cuentas con algo publicado en 48 horas: lo salido de Planner aún puede no estar en post_stats. */
+async function accountsWithFreshPosts(db: Db, now: Date): Promise<string[]> {
+  const since = new Date(now.getTime() - FRESH_POST_MS).toISOString()
+  const [stats, targets] = await Promise.all([
+    db.from('post_stats').select('social_account_id').gte('published_at', since),
+    db.from('post_targets').select('social_account_id').eq('status', 'published').gte('published_at', since),
+  ])
+  if (stats.error) throw stats.error
+  if (targets.error) throw targets.error
+  return [...new Set([...(stats.data ?? []), ...(targets.data ?? [])].map((r) => r.social_account_id))]
+}
+
 /** Trae métricas de las cuentas más atrasadas. Solo un token de Meta rechazado pide reconectar. */
 export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders }, now = new Date()): Promise<void> {
   const staleBefore = new Date(now.getTime() - STALE_MS).toISOString()
+  const fresh = await accountsWithFreshPosts(db, now)
+  const freshBefore = new Date(now.getTime() - FRESH_STALE_MS).toISOString()
+  const due = [`stats_synced_at.is.null`, `stats_full_synced_at.is.null`, `stats_full_synced_at.lt.${staleBefore}`]
+  if (fresh.length) due.push(`and(id.in.(${fresh.join(',')}),stats_synced_at.lt.${freshBefore})`)
   const { data, error } = await db
     .from('social_accounts')
-    .select('id, brand_id, network, external_id, meta, access_token_secret_id, brands(timezone)')
+    .select('id, brand_id, network, external_id, meta, access_token_secret_id, stats_full_synced_at, brands(timezone)')
     .eq('status', 'active')
-    .or(`stats_synced_at.is.null,stats_synced_at.lt.${staleBefore}`)
+    .or(due.join(','))
     .order('stats_synced_at', { ascending: true, nullsFirst: true })
     .limit(ACCOUNTS_PER_RUN)
   if (error) throw error
@@ -168,10 +189,11 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
     let statsError: string | null = null
     let reconnect = false
     let token: string | null = null
+    const full = !account.stats_full_synced_at || Date.parse(account.stats_full_synced_at) < now.getTime() - STALE_MS
     try {
       token = account.access_token_secret_id ? await readSecret(db, account.access_token_secret_id) : null
       if (!token) throw new Error('No hay token guardado para la cuenta.')
-      statsError = await syncAccount({ db, readers }, account, token, now)
+      statsError = await syncAccount({ db, readers }, account, token, full, now)
     } catch (err) {
       reconnect = isMetaTokenError(err)
       statsError = reconnect ? TOKEN_REJECTED : errorMessage(err)
@@ -179,7 +201,11 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
     }
     const { error: updateError } = await db
       .from('social_accounts')
-      .update({ stats_synced_at: now.toISOString(), stats_error: statsError === null ? null : sanitize(statsError, token).slice(0, MAX_ERROR_LENGTH) })
+      .update({
+        stats_synced_at: now.toISOString(),
+        ...(full ? { stats_full_synced_at: now.toISOString() } : {}),
+        stats_error: statsError === null ? null : sanitize(statsError, token).slice(0, MAX_ERROR_LENGTH),
+      })
       .eq('id', account.id)
     if (updateError) console.error(`[sync-stats] ${account.id}:`, updateError.message)
     if (reconnect && account.access_token_secret_id) {

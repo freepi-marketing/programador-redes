@@ -1,0 +1,281 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Db } from '@programador/db'
+import { TelegramError } from '../notify/telegram'
+import { notifyTelegram } from './notify-telegram'
+
+type Row = Record<string, unknown>
+type Pending = Partial<Record<'targets' | 'milestones' | 'comments' | 'reconnects', Row[]>>
+
+const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects' } as const
+const keyOf = (r: Row) => `${r.kind}|${r.entity}|${r.threshold}`
+
+/** Base falsa: las vistas se comportan como las reales, sin lo que ya tiene llave. */
+function fakeDb(pending: Pending, opts: { first?: boolean; claimed?: string[]; onPrepare?: () => void } = {}) {
+  const claimed = new Set(opts.claimed ?? [])
+  const notified: unknown[] = []
+  const log: string[] = []
+  const kindOf: Record<string, (r: Row) => string> = {
+    targets: (r) => `${r.kind}|${r.entity}|0`,
+    milestones: (r) => `milestone|${r.entity}|${r.threshold}`,
+    comments: (r) => `comment|${r.entity}|0`,
+    reconnects: (r) => `needs_reconnect|${r.entity}|0`,
+  }
+  const db = {
+    rpc: async (name: string) => {
+      log.push(`rpc:${name}`)
+      opts.onPrepare?.()
+      return { data: opts.first ?? false, error: null }
+    },
+    from(table: string) {
+      if (table in VIEW) {
+        const name = VIEW[table as keyof typeof VIEW]
+        const q = {
+          select: () => q,
+          order: () => q,
+          limit: async (n: number) => ({ data: (pending[name] ?? []).filter((r) => !claimed.has(kindOf[name]!(r))).slice(0, n), error: null }),
+        }
+        return q
+      }
+      if (table === 'notifications_sent') {
+        return {
+          upsert: (rows: Row[]) => ({
+            select: async () => {
+              const fresh = rows.filter((r) => !claimed.has(keyOf(r)))
+              for (const r of fresh) { claimed.add(keyOf(r)); log.push(`claim:${keyOf(r)}`) }
+              return { data: fresh, error: null }
+            },
+          }),
+          delete: () => {
+            const filters: Record<string, unknown> = {}
+            const q = {
+              eq(c: string, v: unknown) { filters[c] = v; return q },
+              in: async (_c: string, values: string[]) => {
+                for (const entity of values) { claimed.delete(`${filters.kind}|${entity}|${filters.threshold}`); log.push(`release:${entity}`) }
+                return { error: null }
+              },
+            }
+            return q
+          },
+        }
+      }
+      if (table === 'post_comments') {
+        return { update: () => ({ in: async (_c: string, ids: unknown[]) => { notified.push(...ids); return { error: null } } }) }
+      }
+      throw new Error(`tabla inesperada ${table}`)
+    },
+  }
+  return { db: db as unknown as Db, claimed, notified, log }
+}
+
+function telegramOk(fail?: (text: string, n: number) => TelegramError | null) {
+  const sent: string[] = []
+  let n = 0
+  return {
+    sent,
+    paused: vi.fn(() => false),
+    send: vi.fn(async (text: string) => {
+      const err = fail?.(text, ++n)
+      if (err) throw err
+      sent.push(text)
+    }),
+  }
+}
+
+const quiet = { error: vi.fn(), log: vi.fn() }
+const run = (db: Db, telegram: ReturnType<typeof telegramOk>, siteUrl: string | undefined = 'https://panel.test/') => notifyTelegram({ db, telegram, siteUrl, log: quiet })
+
+const base = { brand: 'Freeleads', network: 'instagram', account: '@free' }
+const published = (id = 't1', extra: Row = {}): Row => ({ ...base, kind: 'target_published', entity: id, post_id: 'p1', permalink: 'https://ig/1', last_error: null, ...extra })
+const failed = (id = 't2', extra: Row = {}): Row => ({ ...base, kind: 'target_failed', entity: id, post_id: 'p2', permalink: null, last_error: 'Meta dijo que no', ...extra })
+const milestone = (id = 'instagram:a:p1', extra: Row = {}): Row => ({ ...base, entity: id, threshold: 5000, views: 7123, saves: 12, shares: null, permalink: 'https://ig/1', external_id: 'a', ...extra })
+const comment = (id: string, external = 'a', extra: Row = {}): Row => ({ ...base, id, entity: `instagram:${external}:${id}`, external_id: external, author_name: 'ana', text: `texto-${id}`, commented_at: '2026-10-31T10:00:00Z', ...extra })
+const reconnect = (): Row => ({ ...base, entity: 'instagram:a', external_id: 'a' })
+
+describe('activación', () => {
+  it('la primera corrida prepara y no envía nada, aunque haya pendientes', async () => {
+    const { db, log } = fakeDb({ targets: [published()], comments: [comment('c1')] }, { first: true })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.send).not.toHaveBeenCalled()
+    expect(log).toEqual(['rpc:telegram_prepare'])
+  })
+
+  it('en pausa no toca la base', async () => {
+    const { db, log } = fakeDb({ targets: [published()] })
+    const telegram = telegramOk()
+    telegram.paused.mockReturnValue(true)
+    await run(db, telegram)
+    expect(log).toEqual([])
+    expect(telegram.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('mensajes', () => {
+  it('publicado: marca, red, cuenta y enlace', async () => {
+    const { db } = fakeDb({ targets: [published()] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toBe('Publicado\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nhttps://ig/1')
+  })
+
+  it('falló y revisar: con el error y enlace al panel; sin SITE_URL, sin enlace', async () => {
+    const { db } = fakeDb({ targets: [failed(), failed('t3', { kind: 'target_review', post_id: 'p3' })] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toBe('Falló la publicación\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nError: Meta dijo que no\nhttps://panel.test/posts/p2')
+    expect(telegram.sent[1]).toContain('Revisar: no se sabe si salió')
+
+    const sinSitio = fakeDb({ targets: [failed()] })
+    const otro = telegramOk()
+    await notifyTelegram({ db: sinSitio.db, telegram: otro, log: quiet })
+    expect(otro.sent[0]).not.toContain('http')
+  })
+
+  it('el error se limpia de tokens y se recorta', async () => {
+    const { db } = fakeDb({ targets: [failed('t2', { last_error: `https://g/x?access_token=abc123 ${'x'.repeat(900)}` })] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).not.toContain('abc123')
+    expect(telegram.sent[0]!.length).toBeLessThan(700)
+  })
+
+  it('hito: vistas legibles, guardados y compartidos', async () => {
+    const { db } = fakeDb({ milestones: [milestone()] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toBe('5 mil vistas\nMarca: Freeleads\nRed: Instagram\nVistas: 7123 · Guardados: 12 · Compartidos: sin dato\nhttps://ig/1')
+  })
+
+  it('comentario: autor, texto y enlace a la bandeja; texto que parece formato va tal cual', async () => {
+    const { db, notified } = fakeDb({ comments: [comment('c1', 'a', { text: '<b>*hola*</b>', author_name: null })] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toBe('Comentario nuevo\nMarca: Freeleads\nRed: Instagram\nDe: Sin nombre\n<b>*hola*</b>\nhttps://panel.test/bandeja')
+    expect(notified).toEqual(['c1'])
+  })
+
+  it('comentario largo se recorta; vacío no deja el mensaje raro', async () => {
+    const { db } = fakeDb({ comments: [comment('c1', 'a', { text: 'y'.repeat(2000) }), comment('c2', 'a', { text: '' })] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]!.length).toBeLessThan(700)
+    expect(telegram.sent[1]).toContain('(sin texto)')
+  })
+
+  it('reconectar', async () => {
+    const { db } = fakeDb({ reconnects: [reconnect()] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toBe('Reconecta esta cuenta\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nhttps://panel.test/brands')
+  })
+})
+
+describe('comentarios en lote', () => {
+  it('5 de una cuenta van uno por uno; 6 van en un resumen y quedan marcados', async () => {
+    const five = fakeDb({ comments: ['1', '2', '3', '4', '5'].map((i) => comment(i)) })
+    const a = telegramOk()
+    await run(five.db, a)
+    expect(a.sent).toHaveLength(5)
+
+    const six = fakeDb({ comments: ['1', '2', '3', '4', '5', '6'].map((i) => comment(i)) })
+    const b = telegramOk()
+    await run(six.db, b)
+    expect(b.sent).toEqual(['6 comentarios nuevos\nMarca: Freeleads\nRed: Instagram\nCuenta: @free\nhttps://panel.test/bandeja'])
+    expect(six.notified).toHaveLength(6)
+    expect([...six.claimed]).toHaveLength(6)
+  })
+
+  it('el lote se cuenta por cuenta', async () => {
+    const { db } = fakeDb({ comments: [...['1', '2', '3', '4', '5', '6'].map((i) => comment(i, 'a')), comment('7', 'b')] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent).toHaveLength(2)
+  })
+})
+
+describe('una sola vez', () => {
+  it('la llave se inserta antes de enviar', async () => {
+    const { db, log } = fakeDb({ targets: [published()] })
+    const order: string[] = []
+    const telegram = telegramOk()
+    telegram.send.mockImplementation(async () => { order.push(...log) })
+    await run(db, telegram)
+    expect(order).toContain('claim:target_published|t1|0')
+  })
+
+  it('reiniciar el worker no repite', async () => {
+    const state = fakeDb({ targets: [published()], milestones: [milestone()], comments: [comment('c1')], reconnects: [reconnect()] })
+    const first = telegramOk()
+    await run(state.db, first)
+    expect(first.sent).toHaveLength(4)
+    const afterRestart = telegramOk()
+    await run(state.db, afterRestart)
+    expect(afterRestart.send).not.toHaveBeenCalled()
+  })
+
+  it('un corte durante el envío pierde ese mensaje y no lo repite', async () => {
+    const state = fakeDb({ targets: [published()] })
+    const crash = telegramOk()
+    crash.send.mockImplementation(() => new Promise(() => {}))
+    void run(state.db, crash)
+    await vi.waitFor(() => expect(crash.send).toHaveBeenCalled())
+    const next = telegramOk()
+    await run(state.db, next)
+    expect(next.send).not.toHaveBeenCalled()
+  })
+
+  it('fallo claro: libera la llave, se detiene y sale en la siguiente corrida', async () => {
+    const state = fakeDb({ targets: [published('t1'), published('t2')] })
+    const bad = telegramOk(() => new TelegramError('caído', 'retry'))
+    await run(state.db, bad)
+    expect(bad.send).toHaveBeenCalledTimes(1)
+    expect([...state.claimed]).toEqual([])
+    const good = telegramOk()
+    await run(state.db, good)
+    expect(good.sent).toHaveLength(2)
+  })
+
+  it('fallo claro en un resumen libera todas las llaves y no marca', async () => {
+    const state = fakeDb({ comments: ['1', '2', '3', '4', '5', '6'].map((i) => comment(i)) })
+    await run(state.db, telegramOk(() => new TelegramError('caído', 'retry')))
+    expect([...state.claimed]).toEqual([])
+    expect(state.notified).toEqual([])
+  })
+
+  it('tiempo agotado: conserva la llave y se detiene', async () => {
+    const state = fakeDb({ targets: [published('t1'), published('t2')] })
+    const bad = telegramOk(() => new TelegramError('tiempo', 'ambiguous'))
+    await run(state.db, bad)
+    expect(bad.send).toHaveBeenCalledTimes(1)
+    expect([...state.claimed]).toEqual(['target_published|t1|0'])
+  })
+
+  it('mensaje rechazado: conserva la llave y sigue con el resto', async () => {
+    const state = fakeDb({ targets: [published('t1'), published('t2')] })
+    const telegram = telegramOk((_t, n) => (n === 1 ? new TelegramError('muy largo', 'bad_message') : null))
+    await run(state.db, telegram)
+    expect(telegram.sent).toHaveLength(1)
+    expect(state.claimed.size).toBe(2)
+  })
+
+  it('lo que Telegram no acepta no se propaga: la corrida termina sin lanzar', async () => {
+    const state = fakeDb({ targets: [published()] })
+    await expect(run(state.db, telegramOk(() => new TelegramError('caído', 'retry')))).resolves.toBeUndefined()
+  })
+})
+
+describe('tope por corrida', () => {
+  it('máximo 20; el resto sale después, primero lo urgente', async () => {
+    const state = fakeDb({
+      reconnects: [reconnect()],
+      targets: Array.from({ length: 25 }, (_, i) => published(`t${i}`)),
+    })
+    const a = telegramOk()
+    await run(state.db, a)
+    expect(a.sent).toHaveLength(20)
+    expect(a.sent[0]).toContain('Reconecta')
+    const b = telegramOk()
+    await run(state.db, b)
+    expect(b.sent).toHaveLength(6)
+  })
+})
