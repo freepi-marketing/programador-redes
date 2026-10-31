@@ -1,0 +1,344 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Db } from '@programador/db'
+import { GraphError, ZernioError, type CommentPost, type CommentsReader, type RemoteComment } from '@programador/publishers'
+import { createCommentReaders, syncComments } from './sync-comments'
+
+const now = new Date('2026-11-01T15:00:00Z')
+const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString()
+
+type Row = Record<string, unknown>
+
+function fakeDb(tables: { social_accounts?: Row[]; comment_posts?: Row[]; post_comments?: Row[] }) {
+  const data: Record<string, Row[]> = { social_accounts: [], comment_posts: [], post_comments: [], ...tables }
+  const inserts: { table: string; rows: Row[]; opts: Record<string, unknown> }[] = []
+  const secretReads: string[] = []
+  const conflictKey: Record<string, string[]> = {
+    comment_posts: ['social_account_id', 'external_post_id'],
+    post_comments: ['social_account_id', 'external_comment_id'],
+  }
+  const db = {
+    from(table: string) {
+      const filters: ((r: Row) => boolean)[] = []
+      let change: Row | null = null
+      const q = {
+        select: () => q,
+        eq(c: string, v: unknown) { filters.push((r) => r[c] === v); return q },
+        in(c: string, v: unknown[]) { filters.push((r) => v.includes(r[c])); return q },
+        update(value: Row) { change = value; return q },
+        async upsert(rows: Row | Row[], opts: Record<string, unknown>) {
+          const list = Array.isArray(rows) ? rows : [rows]
+          inserts.push({ table, rows: list, opts })
+          for (const row of list) {
+            const key = conflictKey[table]!
+            const existing = data[table]!.find((r) => key.every((k) => r[k] === row[k]))
+            if (!existing) data[table]!.push({ ...row })
+            else if (!opts.ignoreDuplicates) Object.assign(existing, row)
+          }
+          return { error: null }
+        },
+        then(resolve: (r: { data: Row[]; error: null }) => void) {
+          const rows = data[table]!.filter((r) => filters.every((f) => f(r)))
+          if (change) for (const r of rows) Object.assign(r, change)
+          resolve({ data: rows.map((r) => ({ ...r })), error: null })
+        },
+      }
+      return q
+    },
+    rpc: async (_name: string, args: { p_id: string }) => { secretReads.push(args.p_id); return { data: `token-${args.p_id}`, error: null } },
+  }
+  return { db: db as unknown as Db, data, inserts, secretReads }
+}
+
+const acc = (id: string, extra: Row = {}): Row => ({ id, brand_id: `b-${id}`, network: 'instagram', external_id: `ext-${id}`, display_name: '@marca', meta: {}, status: 'active', access_token_secret_id: `s-${id}`, comments_synced_at: ago(1), comments_error: null, ...extra })
+const post = (id: string, commentCount: number | null, hoursOld = 24, extra: Partial<CommentPost> = {}): CommentPost => ({ externalId: id, publishedAt: ago(hoursOld), caption: 'Hola', permalink: `https://ig/${id}`, thumbnailUrl: null, commentCount, ...extra })
+const comment = (id: string, hoursOld = 1, extra: Partial<RemoteComment> = {}): RemoteComment => ({ externalId: id, parentExternalId: null, authorName: 'ana', text: `texto-${id}`, commentedAt: ago(hoursOld), isOwn: false, ...extra })
+
+function reader(posts: CommentPost[], comments: Record<string, RemoteComment[] | Error> = {}, overQuota = () => false): CommentsReader {
+  return {
+    listPosts: vi.fn(async () => posts),
+    listComments: vi.fn(async (id: string) => {
+      const result = comments[id] ?? []
+      if (result instanceof Error) throw result
+      return result
+    }),
+    overQuota,
+  }
+}
+const run = (db: Db, r: CommentsReader | ((id: string) => CommentsReader)) => {
+  const readers = vi.fn((account: { id?: string }) => (typeof r === 'function' ? r(account.id!) : r))
+  return syncComments({ db, readers, sleep: async () => {} }, now).then(() => readers)
+}
+const graphError = (code: number) => new GraphError('fallo', 400, code)
+
+describe('syncComments: selección', () => {
+  it('solo activas sin leer en 15 minutos, hasta 10, las más atrasadas primero', async () => {
+    const fresh = acc('fresco', { comments_synced_at: ago(0.1) })
+    const paused = acc('pausada', { status: 'needs_reconnect', comments_synced_at: null })
+    const many = Array.from({ length: 12 }, (_, i) => acc(`a${String(i).padStart(2, '0')}`, { comments_synced_at: ago(i + 1) }))
+    const never = acc('nunca', { comments_synced_at: null })
+    const { db } = fakeDb({ social_accounts: [fresh, paused, ...many, never] })
+    const readers = await run(db, reader([]))
+    const ids = readers.mock.calls.map(([a]) => a.id)
+    expect(ids).toHaveLength(10)
+    expect(ids[0]).toBe('nunca')
+    expect(ids[1]).toBe('a11')
+    expect(ids).not.toContain('fresco')
+    expect(ids).not.toContain('pausada')
+  })
+
+  it('una cuenta en dos marcas se lee una vez, siempre por la misma fila', async () => {
+    const one = acc('a', { network: 'tiktok', external_id: 'zacc' })
+    const two = acc('b', { network: 'tiktok', external_id: 'zacc' })
+    const { db, data, secretReads } = fakeDb({ social_accounts: [two, one] })
+    const readers = await run(db, reader([post('v1', 1)], { v1: [comment('c1')] }))
+    expect(readers.mock.calls.map(([a]) => a.id)).toEqual(['a'])
+    expect(secretReads).toEqual(['s-a'])
+    expect(data.post_comments!.map((c) => c.social_account_id)).toEqual(['a'])
+    expect(data.social_accounts!.every((a) => a.comments_synced_at === now.toISOString())).toBe(true)
+  })
+
+  it('misma red e id en otra red no se confunden', async () => {
+    const { db } = fakeDb({ social_accounts: [acc('a', { external_id: 'x' }), acc('b', { external_id: 'x', network: 'facebook' })] })
+    const readers = await run(db, reader([]))
+    expect(readers.mock.calls).toHaveLength(2)
+  })
+})
+
+describe('syncComments: cuota', () => {
+  it('pide 30 días y solo comentarios donde el conteo cambió', async () => {
+    const r = reader([post('igual', 2), post('cambio', 3), post('sin-dato', null)], { cambio: [comment('c1')] })
+    const { db, data } = fakeDb({
+      social_accounts: [acc('a')],
+      comment_posts: [
+        { social_account_id: 'a', external_post_id: 'igual', seen_count: 2 },
+        { social_account_id: 'a', external_post_id: 'cambio', seen_count: 2 },
+        { social_account_id: 'a', external_post_id: 'sin-dato', seen_count: 5 },
+      ],
+    })
+    await run(db, r)
+    expect(r.listPosts).toHaveBeenCalledWith(new Date('2026-10-02T15:00:00Z'))
+    expect(r.listComments).toHaveBeenCalledTimes(1)
+    expect(r.listComments).toHaveBeenCalledWith('cambio')
+    const seen = Object.fromEntries(data.comment_posts!.map((p) => [p.external_post_id, p.seen_count]))
+    expect(seen).toEqual({ igual: 2, cambio: 3, 'sin-dato': 5 })
+  })
+
+  it('publicación nunca leída: sin comentarios o con más de 14 días solo anota el conteo', async () => {
+    const r = reader([post('vacia', 0), post('vieja', 9, 15 * 24), post('reciente', 2, 13 * 24)], { reciente: [comment('c1', 13 * 24)] })
+    const { db, data } = fakeDb({ social_accounts: [acc('a', { comments_synced_at: null })] })
+    await run(db, r)
+    expect(r.listComments).toHaveBeenCalledTimes(1)
+    expect(r.listComments).toHaveBeenCalledWith('reciente')
+    const seen = Object.fromEntries(data.comment_posts!.map((p) => [p.external_post_id, p.seen_count]))
+    expect(seen).toEqual({ vacia: 0, vieja: 9, reciente: 2 })
+  })
+
+  it('hasta 30 publicaciones por corrida, las más nuevas; el resto queda para la siguiente', async () => {
+    const posts = Array.from({ length: 35 }, (_, i) => post(`p${i}`, 1, 35 - i))
+    const r = reader(posts)
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    expect(r.listComments).toHaveBeenCalledTimes(30)
+    expect(r.listComments).toHaveBeenCalledWith('p34')
+    expect(r.listComments).not.toHaveBeenCalledWith('p0')
+    expect(data.comment_posts!.find((p) => p.external_post_id === 'p0')!.seen_count).toBeNull()
+  })
+
+  it('el límite de Meta detiene la cuenta, no reconecta, y sigue con las demás', async () => {
+    const limited = reader([post('p1', 1, 1), post('p2', 1, 2)], { p1: graphError(80002) })
+    const other = reader([post('o1', 1)], { o1: [comment('c1')] })
+    const { db, data } = fakeDb({ social_accounts: [acc('a', { comments_synced_at: ago(2) }), acc('b')] })
+    await run(db, (id) => (id === 'a' ? limited : other))
+    expect(limited.listComments).toHaveBeenCalledTimes(1)
+    const a = data.social_accounts!.find((x) => x.id === 'a')!
+    expect(a.status).toBe('active')
+    expect(a.comments_error).toMatch(/esperar/)
+    expect(a.comments_synced_at).toBe(now.toISOString())
+    expect(data.comment_posts!.find((p) => p.external_post_id === 'p1')!.seen_count).toBeNull()
+    expect(data.post_comments!.map((c) => c.external_comment_id)).toEqual(['c1'])
+  })
+
+  it('al pasar del uso permitido deja de pedir en esa cuenta', async () => {
+    let calls = 0
+    const r = reader([post('p1', 1, 1), post('p2', 1, 2), post('p3', 1, 3)], {}, () => calls > 0)
+    ;(r.listComments as ReturnType<typeof vi.fn>).mockImplementation(async () => { calls++; return [] })
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    expect(r.listComments).toHaveBeenCalledTimes(1)
+    expect(data.social_accounts![0]!.comments_error).toMatch(/cuota/)
+  })
+
+  it('pausa entre publicaciones, no antes de la primera', async () => {
+    const sleep = vi.fn(async () => {})
+    const { db } = fakeDb({ social_accounts: [acc('a')] })
+    await syncComments({ db, readers: () => reader([post('p1', 1), post('p2', 1)]), sleep }, now)
+    expect(sleep).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('syncComments: guardar', () => {
+  const save = async (comments: RemoteComment[], extra: { account?: Row; seen?: number | null; existing?: Row[] } = {}) => {
+    const fake = fakeDb({
+      social_accounts: [acc('a', extra.account)],
+      comment_posts: extra.seen === undefined ? [] : [{ social_account_id: 'a', external_post_id: 'p1', seen_count: extra.seen }],
+      post_comments: extra.existing ?? [],
+    })
+    await run(fake.db, reader([post('p1', 99)], { p1: comments }))
+    return fake
+  }
+
+  it('comentario normal: nuevo y sin avisar, con la marca y cuenta', async () => {
+    const { data } = await save([comment('c1', 1, { parentExternalId: 'c0' })], { seen: 0 })
+    expect(data.post_comments![0]).toMatchObject({ social_account_id: 'a', brand_id: 'b-a', external_post_id: 'p1', external_comment_id: 'c1', parent_external_id: 'c0', author_name: 'ana', status: 'new', is_own: false, notified_at: null, synced_at: now.toISOString() })
+  })
+
+  it('primer llenado de la cuenta: lo viejo leído, nada pendiente de avisar', async () => {
+    const { data } = await save([comment('viejo', 49), comment('reciente', 47)], { account: { comments_synced_at: null } })
+    const [viejo, reciente] = data.post_comments!
+    expect(viejo).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(reciente).toMatchObject({ status: 'new', notified_at: now.toISOString() })
+  })
+
+  it('publicación nueva con la cuenta ya sincronizada: lo reciente sí se avisará', async () => {
+    const { data } = await save([comment('viejo', 49), comment('reciente', 1)])
+    const [viejo, reciente] = data.post_comments!
+    expect(viejo).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(reciente).toMatchObject({ status: 'new', notified_at: null })
+  })
+
+  it('un comentario viejo que aparece en una publicación ya leída es nuevo', async () => {
+    const { data } = await save([comment('c1', 100)], { seen: 1 })
+    expect(data.post_comments![0]).toMatchObject({ status: 'new', notified_at: null })
+  })
+
+  it('lo propio entra leído y avisado', async () => {
+    const { data } = await save([comment('c1', 1, { isOwn: true })], { seen: 0 })
+    expect(data.post_comments![0]).toMatchObject({ is_own: true, status: 'read', notified_at: now.toISOString() })
+  })
+
+  it('releer no pisa el estado y sí actualiza un texto editado', async () => {
+    const existing = { social_account_id: 'a', external_comment_id: 'c1', text: 'antes', status: 'answered', replied_by: 'u1', notified_at: null }
+    const { data, inserts } = await save([comment('c1', 1, { text: 'después' }), comment('c2')], { seen: 0, existing: [existing] })
+    const c1 = data.post_comments!.find((c) => c.external_comment_id === 'c1')!
+    expect(c1).toMatchObject({ status: 'answered', replied_by: 'u1', text: 'después' })
+    const write = inserts.find((i) => i.table === 'post_comments')!
+    expect(write.opts).toEqual(expect.objectContaining({ ignoreDuplicates: true }))
+    expect(write.rows.map((r) => r.external_comment_id)).toEqual(['c2'])
+  })
+
+  it('no borra lo que la red ya no devuelve', async () => {
+    const existing = { social_account_id: 'a', external_comment_id: 'borrado', text: 'x', status: 'new' }
+    const { data } = await save([], { seen: 1, existing: [existing] })
+    expect(data.post_comments!.map((c) => c.external_comment_id)).toEqual(['borrado'])
+  })
+
+  it('guarda datos de la publicación y refresca miniatura sin perder el conteo', async () => {
+    const fake = fakeDb({
+      social_accounts: [acc('a')],
+      comment_posts: [{ social_account_id: 'a', external_post_id: 'p1', seen_count: 2, thumbnail_url: 'https://vieja' }],
+    })
+    await run(fake.db, reader([post('p1', 2, 24, { thumbnailUrl: 'https://nueva', caption: 'Nuevo' })]))
+    expect(fake.data.comment_posts![0]).toMatchObject({ seen_count: 2, thumbnail_url: 'https://nueva', caption: 'Nuevo', brand_id: 'b-a' })
+  })
+
+  it('descarta un enlace que no es web', async () => {
+    const fake = fakeDb({ social_accounts: [acc('a')] })
+    await run(fake.db, reader([post('p1', 0, 24, { permalink: 'javascript:alert(1)' })]))
+    expect(fake.data.comment_posts![0]!.permalink).toBeNull()
+  })
+})
+
+describe('syncComments: errores', () => {
+  it('token de Meta rechazado: pide reconectar solo con el token que falló', async () => {
+    const r = reader([])
+    ;(r.listPosts as ReturnType<typeof vi.fn>).mockRejectedValue(graphError(190))
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    const a = data.social_accounts![0]!
+    expect(a.status).toBe('needs_reconnect')
+    expect(a.comments_error).toMatch(/reconecta/)
+  })
+
+  it('si la reconectaron mientras se leía, no se pausa', async () => {
+    const r = reader([])
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    ;(r.listPosts as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      data.social_accounts![0]!.access_token_secret_id = 's-nuevo'
+      throw graphError(190)
+    })
+    await run(db, r)
+    expect(data.social_accounts![0]!.status).toBe('active')
+  })
+
+  it('falta de permiso: detiene la cuenta, no reconecta y no sigue pidiendo', async () => {
+    const r = reader([post('p1', 1, 1), post('p2', 1, 2)], { p1: graphError(200) })
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    expect(r.listComments).toHaveBeenCalledTimes(1)
+    expect(data.social_accounts![0]).toMatchObject({ status: 'active', comments_error: expect.stringContaining('fallo') })
+  })
+
+  it('una publicación que falla no frena las demás y se reintenta después', async () => {
+    const r = reader([post('p1', 1, 1), post('p2', 1, 2)], { p1: graphError(100), p2: [comment('c1')] })
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    expect(data.post_comments!).toHaveLength(1)
+    expect(data.comment_posts!.find((p) => p.external_post_id === 'p1')!.seen_count).toBeNull()
+    expect(data.social_accounts![0]!.comments_error).toMatch(/p1/)
+  })
+
+  it('tres fallas seguidas dejan la cuenta para la siguiente corrida', async () => {
+    const posts = [1, 2, 3, 4, 5].map((n) => post(`p${n}`, 1, n))
+    const r = reader(posts)
+    ;(r.listComments as ReturnType<typeof vi.fn>).mockRejectedValue(new GraphError('caído', 500))
+    const { db } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    expect(r.listComments).toHaveBeenCalledTimes(3)
+  })
+
+  it('Zernio sin acceso a la bandeja: aviso claro, sin reconectar', async () => {
+    const r = reader([])
+    ;(r.listPosts as ReturnType<typeof vi.fn>).mockRejectedValue(new ZernioError('x', 400, null, 'PLATFORM_LIMITATION'))
+    const { db, data } = fakeDb({ social_accounts: [acc('a', { network: 'tiktok' })] })
+    await run(db, r)
+    expect(data.social_accounts![0]).toMatchObject({ status: 'active', comments_error: expect.stringContaining('TikTok for Business') })
+  })
+
+  it('una corrida sin problemas limpia el error anterior', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a', { comments_error: 'antes' })] })
+    await run(db, reader([]))
+    expect(data.social_accounts![0]!.comments_error).toBeNull()
+  })
+
+  it('sin token no llama a la red', async () => {
+    const r = reader([])
+    const { db, data } = fakeDb({ social_accounts: [acc('a', { access_token_secret_id: null })] })
+    await run(db, r)
+    expect(r.listPosts).not.toHaveBeenCalled()
+    expect(data.social_accounts![0]).toMatchObject({ status: 'active', comments_error: expect.stringContaining('token') })
+  })
+
+  it('no registra tokens ni el texto de los comentarios', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = reader([post('p1', 1)], { p1: new GraphError('malo access_token=token-s-a y token-s-a', 500) })
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    await run(db, r)
+    const logged = JSON.stringify(log.mock.calls)
+    expect(logged).not.toContain('token-s-a')
+    expect(String(data.social_accounts![0]!.comments_error)).not.toContain('token-s-a')
+    log.mockRestore()
+  })
+})
+
+describe('createCommentReaders', () => {
+  const graph = {} as never
+  const direct = {} as never
+  it('elige lector por red; quita la arroba del usuario', () => {
+    const readers = createCommentReaders(graph, direct)
+    for (const network of ['instagram', 'facebook', 'tiktok']) {
+      const r = readers({ network, external_id: 'x', display_name: '@marca', meta: {} }, 'T')
+      expect(typeof r.listPosts).toBe('function')
+    }
+    expect(() => readers({ network: 'youtube', external_id: 'x', display_name: 'y', meta: {} }, 'T')).toThrow(/Red sin/)
+  })
+})

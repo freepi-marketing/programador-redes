@@ -7,6 +7,7 @@ import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
 import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
 import { syncAdInsights } from './jobs/sync-ad-insights'
+import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever } from './loop'
 import { publishDueTargets } from './publish/job'
@@ -31,6 +32,7 @@ const publishers = {
   tiktok: createTikTokPublisher(),
 }
 const statsReaders = createStatsReaders(graph, instagramGraph)
+const commentReaders = createCommentReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
@@ -46,6 +48,8 @@ await runForever(
     { name: 'purge-media', run: every(24 * 60 * 60_000, () => purgePublishedMedia(db, storage, 30)) },
     // En segundo plano: leer cien publicaciones por cuenta no debe retrasar lo programado.
     { name: 'sync-stats', run: every(10 * 60_000, inBackground('sync-stats', () => syncStats({ db, readers: statsReaders }))) },
+    // Revisa cada 5 minutos, pero cada cuenta se lee como máximo cada 15: la cuota es la misma de publicar.
+    { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
     // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
   ],
