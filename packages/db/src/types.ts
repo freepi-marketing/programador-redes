@@ -267,6 +267,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"comment_posts": {
+                  Row: {
+                    "brand_id": string,"caption": string,"external_post_id": string,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"caption"?: string,"external_post_id": string,"permalink"?: string | null,"published_at": string,"seen_count"?: number | null,"social_account_id": string,"thumbnail_url"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"caption"?: string,"external_post_id"?: string,"permalink"?: string | null,"published_at"?: string,"seen_count"?: number | null,"social_account_id"?: string,"thumbnail_url"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comment_posts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comment_posts_social_account_id_brand_id_fkey"
+      columns: ["social_account_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id","brand_id"]
+    }
+                  ]
                 },"media_assets": {
                   Row: {
                     "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"publish_mime": string | null,"publish_path": string | null,"publish_size_bytes": number | null,"purged_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"upload_id": string | null,"uploaded_at": string | null,"video_codec": string | null,"width": number | null
@@ -319,6 +345,32 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "brands"
       referencedColumns: ["id"]
+    }
+                  ]
+                },"post_comments": {
+                  Row: {
+                    "author_name": string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id": string,"is_own": boolean,"notified_at": string | null,"parent_external_id": string | null,"replied_at": string | null,"replied_by": string | null,"reply_claimed_at": string | null,"social_account_id": string,"status": string,"synced_at": string,"text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_name"?: string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id": string,"status"?: string,"synced_at"?: string,"text"?: string
+                  }
+                  Update: {
+                    "author_name"?: string | null,"brand_id"?: string,"commented_at"?: string,"external_comment_id"?: string,"external_post_id"?: string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id"?: string,"status"?: string,"synced_at"?: string,"text"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_comments_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "post_comments_social_account_id_brand_id_fkey"
+      columns: ["social_account_id","brand_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id","brand_id"]
     }
                   ]
                 },"post_stats": {
@@ -447,14 +499,14 @@ isOneToOne: false
                   ]
                 },"social_accounts": {
                   Row: {
-                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
+                    "access_token_secret_id": string | null,"avatar_url": string | null,"brand_id": string,"comments_error": string | null,"comments_synced_at": string | null,"created_at": string,"display_name": string,"external_id": string,"id": string,"meta": NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id": string | null,"scopes": (string)[],"stats_error": string | null,"stats_synced_at": string | null,"status": Database["public"]['Enums']["account_status"],"token_expires_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id": string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name": string,"external_id": string,"id"?: string,"meta"?: NonNullable<Json>,"network": Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
+                    "access_token_secret_id"?: string | null,"avatar_url"?: string | null,"brand_id"?: string,"comments_error"?: string | null,"comments_synced_at"?: string | null,"created_at"?: string,"display_name"?: string,"external_id"?: string,"id"?: string,"meta"?: NonNullable<Json>,"network"?: Database["public"]['Enums']["network"],"refresh_token_secret_id"?: string | null,"scopes"?: (string)[],"stats_error"?: string | null,"stats_synced_at"?: string | null,"status"?: Database["public"]['Enums']["account_status"],"token_expires_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -583,6 +635,9 @@ isOneToOne: true
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"email": string,"joined": boolean
             }[]
+                           },
+"mark_comment_read":
+{ Args: { "p_id": string }; Returns: undefined
                            },
 "media_storage_usage":
 { Args: Record<PropertyKey, never>; Returns: {
