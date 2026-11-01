@@ -1,12 +1,14 @@
 import { readSecret, type Db } from '@programador/db'
-import { adMonitor, isMetaRateLimit, isMetaTokenError, type AdLink, type GraphClient } from '@programador/publishers'
+import { adMonitor, isMetaRateLimit, type AdLink, type GraphClient } from '@programador/publishers'
 import { loadAdAccountGroups, withAdAccountToken } from './ad-account-groups'
 import type { CommentReaders, CommentsAccount } from './sync-comments'
 
 const SCAN_EVERY_MS = 55 * 60_000
 const SPEND_EVERY_MS = 6 * 3_600_000
 const LINK_STALE_MS = 24 * 3_600_000
-const OWNER_LOOKUPS_PER_RUN = 5
+const OWNERS_PER_RUN = 3
+const OWNER_RETRY_MS = 24 * 3_600_000
+const QUOTA_PAUSE_MS = 60 * 60_000
 const ACCOUNTS_PER_RUN = 10
 
 interface Link extends AdLink {
@@ -23,6 +25,7 @@ interface StoredLink {
   instagram_user_id: string | null
   has_recent_spend: boolean
   checked_at: string
+  owner_checked_at: string | null
 }
 
 const fromStored = (s: StoredLink): Link => ({
@@ -68,21 +71,28 @@ export async function syncAdPosts({ db, graph, readers }: Deps, now = new Date()
     .in('network', ['instagram', 'facebook'])
   if (socialError) throw socialError
   const accounts = canonicalAccounts((socialRows ?? []) as CommentsAccount[])
-  let ownerLookups = OWNER_LOOKUPS_PER_RUN
+  let ownersLeft = OWNERS_PER_RUN
+  const paused = new Set<string>()
+  const pauseAccount = async (account: CommentsAccount) => {
+    paused.add(account.id)
+    const { error } = await db.from('social_accounts').update({ quota_high_until: new Date(now.getTime() + QUOTA_PAUSE_MS).toISOString() }).eq('network', account.network as 'instagram').eq('external_id', account.external_id)
+    if (error) console.error('[sync-ad-posts]', error.message)
+  }
+  const inPause = (account: CommentsAccount) => paused.has(account.id) || (account.quota_high_until !== null && Date.parse(account.quota_high_until) > now.getTime())
 
   /** Instagram sin instagram_user_id: se prueba con las cuentas conectadas y solo vale si Meta dice que es suya. */
   async function ownerByTrying(mediaId: string): Promise<CommentsAccount | null> {
     for (const account of accounts.values()) {
-      if (account.network !== 'instagram' || !account.access_token_secret_id) continue
-      if (ownerLookups <= 0) return null
-      ownerLookups--
+      if (account.network !== 'instagram' || !account.access_token_secret_id || inPause(account)) continue
       try {
         const token = await readSecret(db, account.access_token_secret_id)
         if (!token) continue
-        const owner = await readers(account, token).ownerOf(mediaId)
+        const reader = readers(account, token)
+        const owner = await reader.ownerOf(mediaId)
+        if (reader.overQuota()) await pauseAccount(account)
         if (owner === account.external_id) return account
       } catch (err) {
-        if (isMetaTokenError(err) || isMetaRateLimit(err)) return null
+        if (isMetaRateLimit(err)) await pauseAccount(account)
       }
     }
     return null
@@ -97,14 +107,14 @@ export async function syncAdPosts({ db, graph, readers }: Deps, now = new Date()
       const monitor = adMonitor(graph, token, group.externalId)
       const { data: stored, error } = await db
         .from('ad_post_links')
-        .select('ad_id, ad_name, effective_status, created_time, story_id, instagram_media_id, instagram_user_id, has_recent_spend, checked_at')
+        .select('ad_id, ad_name, effective_status, created_time, story_id, instagram_media_id, instagram_user_id, has_recent_spend, checked_at, owner_checked_at')
         .eq('ad_account_external_id', group.externalId)
       if (error) throw error
       const cache = new Map(((stored ?? []) as StoredLink[]).map((s) => [s.ad_id, s]))
 
       const active = await monitor.activeAds()
       const activeIds = new Set(active.map((a) => a.adId))
-      const links = new Map<string, Link>(active.map((a) => [a.adId, { ...a, recentSpend: cache.get(a.adId)?.has_recent_spend ?? false }]))
+      const links = new Map<string, Link>(active.map((a) => [a.adId, { ...a, recentSpend: false }]))
       const withSpend = checkSpend && !monitor.overQuota()
         ? new Set(await monitor.adsWithRecentSpend())
         : new Set([...cache.values()].filter((s) => s.has_recent_spend).map((s) => s.ad_id))
@@ -115,12 +125,43 @@ export async function syncAdPosts({ db, graph, readers }: Deps, now = new Date()
         const known = cache.get(id)
         return !known || now.getTime() - Date.parse(known.checked_at) >= LINK_STALE_MS
       })
-      for (const ad of lookup.length ? await monitor.adsByIds(lookup) : []) links.set(ad.adId, { ...ad, recentSpend: true })
+      const looked = lookup.length ? await monitor.adsByIds(lookup) : { ads: [], failed: [], stopped: false }
+      for (const ad of looked.ads) links.set(ad.adId, { ...ad, recentSpend: true })
+      // Lo que Meta no deja leer no tumba la lista: queda en caché y no se repite hasta otro día.
+      for (const id of looked.failed) {
+        if (!cache.has(id)) links.set(id, { adId: id, name: '', effectiveStatus: null, createdTime: null, storyId: null, instagramMediaId: null, instagramUserId: null, recentSpend: true })
+      }
+      const scanNotes = [
+        looked.failed.length ? `Meta no dejó leer ${looked.failed.length} ${looked.failed.length === 1 ? 'anuncio' : 'anuncios'}.` : null,
+        looked.stopped ? 'Meta negó el permiso sobre el lote de anuncios pausados.' : null,
+      ].filter(Boolean)
       for (const id of withSpend) {
         const known = cache.get(id)
         if (!links.has(id) && known) links.set(id, { ...fromStored(known), recentSpend: true })
       }
-      for (const link of links.values()) link.recentSpend = withSpend.has(link.adId)
+      for (const link of links.values()) {
+        link.recentSpend = withSpend.has(link.adId)
+        const known = cache.get(link.adId)
+        if (!link.instagramUserId && known?.instagram_user_id && known.instagram_media_id === link.instagramMediaId) link.instagramUserId = known.instagram_user_id
+      }
+
+      // De a pocos y lo menos revisado primero: ningún anuncio se queda sin turno entre corridas.
+      const ownerChecked = (id: string) => {
+        const at = cache.get(id)?.owner_checked_at
+        return at ? Date.parse(at) : 0
+      }
+      const ownerTried = new Set<string>()
+      const unknownOwner = [...links.values()]
+        .filter((l) => l.instagramMediaId && !l.instagramUserId && now.getTime() - ownerChecked(l.adId) >= OWNER_RETRY_MS)
+        .sort((a, b) => ownerChecked(a.adId) - ownerChecked(b.adId))
+      for (const link of unknownOwner) {
+        if (ownersLeft <= 0) break
+        ownersLeft--
+        ownerTried.add(link.adId)
+        const owner = await ownerByTrying(link.instagramMediaId!)
+        // Guardado en el caché: no se vuelve a buscar.
+        if (owner) link.instagramUserId = owner.external_id
+      }
 
       // Una publicación puede estar en varios anuncios: se nombra con el activo.
       const posts = new Map<string, { account: CommentsAccount; externalId: string; name: string; active: boolean; created: string | null }>()
@@ -139,7 +180,7 @@ export async function syncAdPosts({ db, graph, readers }: Deps, now = new Date()
           if (account) { add(account, link.storyId, link); mapped = true }
         }
         if (link.instagramMediaId) {
-          const account = link.instagramUserId ? accounts.get(`instagram:${link.instagramUserId}`) : await ownerByTrying(link.instagramMediaId)
+          const account = link.instagramUserId ? accounts.get(`instagram:${link.instagramUserId}`) : undefined
           if (account) { add(account, link.instagramMediaId, link); mapped = true }
         }
         const mapping = mapped ? 'ok' : link.storyId || link.instagramMediaId ? 'no_account' : 'no_id'
@@ -158,6 +199,7 @@ export async function syncAdPosts({ db, graph, readers }: Deps, now = new Date()
           instagram_user_id: link.instagramUserId,
           mapping,
           has_recent_spend: link.recentSpend,
+          owner_checked_at: ownerTried.has(link.adId) ? stamp : previous?.owner_checked_at ?? null,
           checked_at: activeIds.has(link.adId) || lookup.includes(link.adId) || !previous ? stamp : previous.checked_at,
         })
       }
@@ -193,7 +235,7 @@ export async function syncAdPosts({ db, graph, readers }: Deps, now = new Date()
         ads_ok: counts.ok,
         ads_no_id: counts.noId,
         ads_no_account: counts.noAccount,
-        error: null,
+        error: scanNotes.length ? scanNotes.join(' ') : null,
       })
       if (saveScan) throw saveScan
       return { overQuota: monitor.overQuota() }

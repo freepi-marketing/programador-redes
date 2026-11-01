@@ -1,4 +1,5 @@
 import { businessUsage, num, unix } from '../stats/graph-reader'
+import { isMetaPermission } from '../meta/errors'
 import { GraphError, type CallOptions, type GraphClient, type GraphParams } from '../meta/graph'
 import type { ZernioClient, ZernioInboxComment } from '../zernio/client'
 
@@ -28,7 +29,7 @@ export interface CommentsReader {
   /** Meta avisó que la cuenta va sobre el uso permitido: mejor no pedir más en esta corrida. */
   overQuota(): boolean
   /** Publicaciones que no salen en la lista (las de anuncios): por id, con conteo. `failed` son las que Meta no deja leer. */
-  fetchPosts(ids: string[]): Promise<{ posts: CommentPost[]; failed: string[] }>
+  fetchPosts(ids: string[]): Promise<{ posts: CommentPost[]; failed: string[]; stopped?: boolean }>
   /** Cuántas publicaciones conviene pedir así por corrida. */
   directLookups: number
   /** Dueño de una publicación de Instagram; null si Meta no lo dice. */
@@ -45,8 +46,9 @@ const MAX_COMMENT_PAGES = 3
 const USAGE_LIMIT = 75
 const IDS_PER_CALL = 50
 const SINGLE_LOOKUPS = 10
+const isBadParam = (err: unknown) => err instanceof GraphError && err.code === 100
 // Parámetro inválido o sin permiso sobre un id: no es razón para detener la cuenta.
-const rejectsId = (err: unknown) => err instanceof GraphError && err.code !== undefined && (err.code === 100 || err.code === 10 || (err.code >= 200 && err.code < 300))
+const rejectsId = (err: unknown) => isBadParam(err) || isMetaPermission(err)
 
 interface Page<T> {
   data?: T[]
@@ -74,12 +76,16 @@ function graphAccess(graph: GraphClient, token: string) {
     }
     return items.slice(0, maxItems)
   }
-  /** `ids` ahorra llamadas, pero un id malo tumba el lote: se parte a la mitad hasta aislarlo. */
-  async function lookup<T>(ids: string[], fields: string, batch: boolean): Promise<{ found: T[]; failed: string[] }> {
+  /**
+   * `ids` ahorra llamadas, pero un id malo tumba el lote: con 100 se parte a la mitad hasta aislarlo.
+   * Con 10/200 partir multiplica llamadas sin permiso: se detiene y se prueba un solo id, para que uno malo no bloquee siempre.
+   */
+  async function lookup<T>(ids: string[], fields: string, batch: boolean): Promise<{ found: T[]; failed: string[]; stopped: boolean }> {
     const found: T[] = []
     const failed: string[] = []
+    let stopped = false
     async function read(chunk: string[]): Promise<void> {
-      if (over || !chunk.length) return
+      if (over || stopped || !chunk.length) return
       try {
         if (chunk.length === 1) {
           found.push(await get<T>(chunk[0]!, { fields }))
@@ -92,17 +98,21 @@ function graphAccess(graph: GraphClient, token: string) {
         }
       } catch (err) {
         if (!rejectsId(err)) throw err
-        if (chunk.length === 1) failed.push(chunk[0]!)
-        else {
+        if (chunk.length === 1) {
+          failed.push(chunk[0]!)
+        } else if (isBadParam(err)) {
           const half = Math.ceil(chunk.length / 2)
           await read(chunk.slice(0, half))
           await read(chunk.slice(half))
+        } else {
+          await read(chunk.slice(0, 1))
+          stopped = true
         }
       }
     }
     const size = batch ? IDS_PER_CALL : 1
     for (let i = 0; i < ids.length; i += size) await read(ids.slice(i, i + size))
-    return { found, failed }
+    return { found, failed, stopped }
   }
   return { pages, lookup, get, overQuota: () => over }
 }
@@ -157,8 +167,8 @@ export function instagramComments(graph: GraphClient, account: { externalId: str
     },
     directLookups: batch ? IDS_PER_CALL : SINGLE_LOOKUPS,
     async fetchPosts(ids) {
-      const { found, failed } = await access.lookup<IgMedia>(ids, IG_POST_FIELDS, batch)
-      return { posts: found.map(toPost), failed }
+      const { found, failed, stopped } = await access.lookup<IgMedia>(ids, IG_POST_FIELDS, batch)
+      return { posts: found.map(toPost), failed, stopped }
     },
     async ownerOf(postId) {
       const { owner } = await access.get<{ owner?: { id?: string } }>(postId, { fields: 'owner' })
@@ -212,8 +222,8 @@ export function facebookComments(graph: GraphClient, account: { externalId: stri
     },
     directLookups: IDS_PER_CALL,
     async fetchPosts(ids) {
-      const { found, failed } = await access.lookup<FbPost>(ids, FB_POST_FIELDS, true)
-      return { posts: found.map(toPost), failed }
+      const { found, failed, stopped } = await access.lookup<FbPost>(ids, FB_POST_FIELDS, true)
+      return { posts: found.map(toPost), failed, stopped }
     },
     ownerOf: async () => null,
     async listComments(postId) {

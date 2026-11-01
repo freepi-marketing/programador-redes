@@ -6,6 +6,7 @@ const EVERY_MS = 55 * 60_000
 const ACCOUNTS_PER_RUN = 20
 // IN_PROCESS es transitorio: Meta lo pone mientras aplica un cambio.
 const RUNNING = new Set(['ACTIVE', 'IN_PROCESS'])
+const PARTIAL = 'Lectura parcial de Meta; el gasto puede estar incompleto.'
 
 export function isRunning(c: Pick<CampaignSnapshot, 'effectiveStatus' | 'stopTime'>, now: Date): boolean {
   if (!RUNNING.has(c.effectiveStatus)) return false
@@ -27,11 +28,20 @@ export function spendRange(today: string): { since: string; until: string } {
   return { since: first < weekAgo ? first : weekAgo, until: today }
 }
 
+/** 2 lecturas seguidas para dar por detenida: Meta puede parpadear entre estados. */
+export function stopReads(previous: { running: boolean; not_running_reads: number } | undefined, running: boolean): { reads: number; stoppedNow: boolean } {
+  if (running) return { reads: 0, stoppedNow: false }
+  if (previous?.running) return { reads: 1, stoppedNow: false }
+  if (previous?.not_running_reads === 1) return { reads: 2, stoppedNow: true }
+  return { reads: 2, stoppedNow: false }
+}
+
 interface PriorCampaign {
   campaign_id: string
   name: string
   running: boolean
   stopped_at: string | null
+  not_running_reads: number
 }
 
 /** Trae gasto y estado de cada cuenta publicitaria única. Solo GET en Meta y nunca toca lo programado. */
@@ -70,7 +80,9 @@ export async function syncAdSpend({ db, graph }: { db: Db; graph: GraphClient },
       }
 
       const { since, until } = spendRange(safeLocalDay(now, account.timezoneName))
-      const spend = await monitor.campaignSpend(since, until)
+      const read = await monitor.campaignSpend(since, until)
+      // Meta puede repetir una fila entre páginas y un upsert no acepta la misma llave dos veces.
+      const spend = [...new Map(read.rows.map((r) => [`${r.campaignId}|${r.day}`, r])).values()]
       if (spend.length) {
         const { error } = await db.from('ad_spend_daily').upsert(
           spend.map((r) => ({ ad_account_external_id: externalId, campaign_id: r.campaignId, day: r.day, spend: r.spend, currency: r.currency, campaign_name: r.campaignName.slice(0, 200) })),
@@ -79,14 +91,29 @@ export async function syncAdSpend({ db, graph }: { db: Db; graph: GraphClient },
         if (error) throw error
       }
 
-      const { campaigns, complete } = await monitor.campaigns(account.currency)
-      const { data: prior, error: priorError } = await db.from('ad_campaign_state').select('campaign_id, name, running, stopped_at').eq('ad_account_external_id', externalId)
+      // Con la lectura entera, lo que ya no viene es que Meta lo revisó a cero.
+      if (read.complete) {
+        const { data: stored, error: storedError } = await db.from('ad_spend_daily').select('campaign_id, day').eq('ad_account_external_id', externalId).gte('day', since).lte('day', until)
+        if (storedError) throw storedError
+        const returned = new Set(spend.map((r) => `${r.campaignId}|${r.day}`))
+        for (const row of stored ?? []) {
+          if (returned.has(`${row.campaign_id}|${row.day}`)) continue
+          const { error } = await db.from('ad_spend_daily').delete().eq('ad_account_external_id', externalId).eq('campaign_id', row.campaign_id).eq('day', row.day)
+          if (error) throw error
+        }
+      }
+
+      const listed = await monitor.campaigns(account.currency)
+      const complete = listed.complete
+      const campaigns = [...new Map(listed.campaigns.map((c) => [c.id, c])).values()]
+      const { data: prior, error: priorError } = await db.from('ad_campaign_state').select('campaign_id, name, running, stopped_at, not_running_reads').eq('ad_account_external_id', externalId)
       if (priorError) throw priorError
       const before = new Map(((prior ?? []) as PriorCampaign[]).map((c) => [c.campaign_id, c]))
       const seen = new Set(campaigns.map((c) => c.id))
       const rows = campaigns.map((c) => {
         const running = isRunning(c, now)
         const previous = before.get(c.id)
+        const { reads, stoppedNow } = stopReads(previous, running)
         return {
           ad_account_external_id: externalId,
           campaign_id: c.id,
@@ -96,19 +123,29 @@ export async function syncAdSpend({ db, graph }: { db: Db; graph: GraphClient },
           lifetime_budget: c.lifetimeBudget,
           stop_time: c.stopTime,
           running,
-          stopped_at: previous?.running && !running ? stamp : previous?.stopped_at ?? null,
+          not_running_reads: reads,
+          stopped_at: stoppedNow ? stamp : previous?.stopped_at ?? null,
           synced_at: stamp,
         }
       })
       // Meta no lista las borradas: si la lista está entera, una que corría y ya no aparece se detuvo.
-      const vanished = complete ? [...before.values()].filter((c) => c.running && !seen.has(c.campaign_id)) : []
-      const missing = vanished.map((c) => ({
-        ad_account_external_id: externalId, campaign_id: c.campaign_id, name: c.name, effective_status: 'NOT_LISTED',
-        daily_budget: null, lifetime_budget: null, stop_time: null, running: false, stopped_at: stamp, synced_at: stamp,
-      }))
+      // Una lista vacía con campañas que corrían se parece más a una falla de lectura: no se concluye nada.
+      const vanished = complete && campaigns.length ? [...before.values()].filter((c) => (c.running || c.not_running_reads === 1) && !seen.has(c.campaign_id)) : []
+      const missing = vanished.map((c) => {
+        const { reads, stoppedNow } = stopReads(c, false)
+        return {
+          ad_account_external_id: externalId, campaign_id: c.campaign_id, name: c.name, effective_status: 'NOT_LISTED',
+          daily_budget: null, lifetime_budget: null, stop_time: null, running: false, not_running_reads: reads, stopped_at: stoppedNow ? stamp : c.stopped_at, synced_at: stamp,
+        }
+      })
       if (rows.length || missing.length) {
         const { error } = await db.from('ad_campaign_state').upsert([...rows, ...missing], { onConflict: 'ad_account_external_id,campaign_id' })
         if (error) throw error
+      }
+      // Una lectura trunca no cuenta como fresca: el resumen dirá que no hay datos recientes.
+      if (!read.complete) {
+        await saveAccount({ error: PARTIAL })
+        return { overQuota: monitor.overQuota() }
       }
       await saveAccount({ synced_at: stamp, error: null })
       const { error: stampError } = await db.from('ad_accounts').update({ last_synced_at: stamp, last_error: null }).eq('external_id', externalId)

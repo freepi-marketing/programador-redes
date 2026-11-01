@@ -42,7 +42,7 @@ describe('gasto', () => {
       params = new URL(request.url).searchParams
       return HttpResponse.json({ data: [{ campaign_id: '9', campaign_name: 'C', spend: '134.95', account_currency: 'MXN', date_start: '2026-11-01', date_stop: '2026-11-01' }] })
     }))
-    expect(await reader().campaignSpend('2026-10-25', '2026-11-01')).toEqual([{ campaignId: '9', campaignName: 'C', day: '2026-11-01', spend: 134.95, currency: 'MXN' }])
+    expect(await reader().campaignSpend('2026-10-25', '2026-11-01')).toEqual({ complete: true, rows: [{ campaignId: '9', campaignName: 'C', day: '2026-11-01', spend: 134.95, currency: 'MXN' }] })
     expect(params.get('level')).toBe('campaign')
     expect(params.get('time_increment')).toBe('1')
     expect(JSON.parse(params.get('time_range')!)).toEqual({ since: '2026-10-25', until: '2026-11-01' })
@@ -56,7 +56,7 @@ describe('gasto', () => {
       if (after) return HttpResponse.json({ data: [{ campaign_id: '2', campaign_name: 'B', spend: '2', account_currency: 'MXN', date_start: '2026-11-01' }] })
       return HttpResponse.json({ data: [{ campaign_id: '1', campaign_name: 'A', spend: '1', account_currency: 'MXN', date_start: '2026-11-01' }], paging: { next: 'https://evil.test/x?after=abc&access_token=OTRO' } })
     }))
-    expect((await reader().campaignSpend('2026-11-01', '2026-11-01')).map((r) => r.campaignId)).toEqual(['1', '2'])
+    expect((await reader().campaignSpend('2026-11-01', '2026-11-01')).rows.map((r) => r.campaignId)).toEqual(['1', '2'])
     expect(seen).toEqual([null, 'abc'])
   })
 })
@@ -88,7 +88,7 @@ describe('anuncios', () => {
     server.use(http.get(`${G}/act_1/ads`, ({ request }) => {
       const fields = new URL(request.url).searchParams.get('fields')!
       asked.push(fields)
-      if (fields.includes('instagram_user_id')) return HttpResponse.json({ error: { code: 100, message: 'campo' } }, { status: 400 })
+      if (fields.includes('instagram_user_id')) return HttpResponse.json({ error: { code: 100, message: '(#100) Tried accessing nonexisting field (instagram_user_id)' } }, { status: 400 })
       return HttpResponse.json({ data: [{ id: 'a1', name: 'U', effective_status: 'ACTIVE', creative: { effective_instagram_media_id: 'm1' } }] })
     }))
     const r = reader()
@@ -118,9 +118,44 @@ describe('anuncios', () => {
       sizes.push(ids.length)
       return HttpResponse.json(Object.fromEntries(ids.map((id) => [id, { id, name: id, effective_status: 'PAUSED', creative: {} }])))
     }))
-    const ads = await reader().adsByIds(Array.from({ length: 60 }, (_, i) => `a${i}`))
+    const { ads } = await reader().adsByIds(Array.from({ length: 60 }, (_, i) => `a${i}`))
     expect(ads).toHaveLength(60)
     expect(sizes).toEqual([50, 10])
+  })
+})
+
+describe('anuncios por id con fallas', () => {
+  const raw = (id: string) => ({ id, name: id, effective_status: 'PAUSED', creative: {} })
+  const bad = (code: number, message = 'no existe') => HttpResponse.json({ error: { code, message } }, { status: 400 })
+
+  it('un id malo se aísla y los demás se leen', async () => {
+    server.use(
+      http.get(`${G}/`, ({ request }) => {
+        const ids = new URL(request.url).searchParams.get('ids')!.split(',')
+        return ids.includes('malo') ? bad(100) : HttpResponse.json(Object.fromEntries(ids.map((id) => [id, raw(id)])))
+      }),
+      http.get(`${G}/malo`, () => bad(100)),
+      http.get(`${G}/a3`, () => HttpResponse.json(raw('a3'))),
+    )
+    const result = await reader().adsByIds(['a1', 'a2', 'a3', 'malo'])
+    expect(result.ads.map((a) => a.adId).sort()).toEqual(['a1', 'a2', 'a3'])
+    expect(result.failed).toEqual(['malo'])
+    expect(result.stopped).toBe(false)
+  })
+
+  it('un 100 que no habla de campos no se toma como rechazo de campos', async () => {
+    const asked: string[] = []
+    server.use(http.get(`${G}/act_1/ads`, ({ request }) => { asked.push(new URL(request.url).searchParams.get('fields')!); return bad(100, 'Invalid parameter') }))
+    await expect(reader().activeAds()).rejects.toBeInstanceOf(GraphError)
+    expect(asked).toHaveLength(1)
+  })
+
+  it('10/200 sobre un lote se detiene sin partir', async () => {
+    let calls = 0
+    server.use(http.get(`${G}/`, () => { calls++; return bad(200, 'sin permiso') }))
+    const result = await reader().adsByIds(['a1', 'a2', 'a3', 'a4'])
+    expect(calls).toBe(1)
+    expect(result).toEqual({ ads: [], failed: [], stopped: true })
   })
 })
 

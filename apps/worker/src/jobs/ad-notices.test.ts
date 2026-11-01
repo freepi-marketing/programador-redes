@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildSummary, computeAlerts, createAdNotices, dueSlot, formatMoney, plannedToDate, type AlertInput, type PlanRow } from './ad-notices'
+import { buildSummary, computeAlerts, createAdNotices, dueSlot, formatMoney, planLimit, type AlertInput, type PlanRow } from './ad-notices'
 import { fakeTables } from './fake-tables.test-helper'
 
 // 12:00 en Ciudad de México.
@@ -20,11 +20,10 @@ describe('dinero y plan', () => {
     expect(formatMoney(1234.5, 'MXN')).toBe('$1,234.50')
     expect(formatMoney(10, 'USD')).toContain('USD')
   })
-  it('plan por día y total, igual que el panel', () => {
-    expect(plannedToDate({ budgetType: 'total', budget: 500, startsOn: '2026-11-01', endsOn: null }, '2026-11-15')).toBe(500)
-    expect(plannedToDate({ budgetType: 'daily', budget: 100, startsOn: '2026-11-01', endsOn: null }, '2026-11-15')).toBe(1500)
-    expect(plannedToDate({ budgetType: 'daily', budget: 100, startsOn: '2026-11-01', endsOn: '2026-11-03' }, '2026-11-15')).toBe(300)
-    expect(plannedToDate({ budgetType: 'daily', budget: 100, startsOn: '2026-11-20', endsOn: null }, '2026-11-15')).toBe(0)
+  it('contra qué se compara cada plan', () => {
+    expect(planLimit({ budgetType: 'total', budget: 500, startsOn: '2026-11-01', endsOn: null }, '2026-11-15')).toEqual({ limit: 500, thresholds: [80, 100], pace: false })
+    expect(planLimit({ budgetType: 'daily', budget: 100, startsOn: '2026-11-01', endsOn: '2026-11-30' }, '2026-11-15')).toEqual({ limit: 3000, thresholds: [80, 100], pace: false })
+    expect(planLimit({ budgetType: 'daily', budget: 100, startsOn: '2026-11-01', endsOn: null }, '2026-11-15')).toEqual({ limit: 1500, thresholds: [120], pace: true })
   })
 })
 
@@ -64,10 +63,35 @@ describe('tope por campaña', () => {
 })
 
 describe('presupuesto planeado', () => {
-  it('avisa con el cálculo del panel; una vez', () => {
+  const daily = (extra: Partial<PlanRow> = {}) => plan({ budgetType: 'daily', budget: 100, ...extra })
+
+  it('total: 80 contra el presupuesto, una vez', () => {
     const { alerts } = computeAlerts(input({ plans: [plan()] }), now)
     expect(alerts.map((a) => [a.kind, a.entity, a.threshold])).toEqual([['ad_plan_budget', 'p1', 80]])
     expect(computeAlerts(input({ plans: [plan()], sent: [baseline, { kind: 'ad_plan_budget', entity: 'p1', threshold: 80, sent_at: ago(1) }] }), now).alerts).toEqual([])
+  })
+  it('diario con fin ir al ritmo no avisa: se compara contra todo el plan', () => {
+    const onPace = daily({ endsOn: '2026-11-30', spend: 1500 })
+    expect(computeAlerts(input({ plans: [onPace] }), now).alerts).toEqual([])
+    const high = computeAlerts(input({ plans: [daily({ endsOn: '2026-11-30', spend: 2400 })] }), now).alerts
+    expect(high.map((a) => a.threshold)).toEqual([80])
+    expect(high[0]!.text).toContain('$3,000.00')
+  })
+  it('diario sin fin: solo por encima de 1.2 veces el ritmo, un aviso', () => {
+    expect(computeAlerts(input({ plans: [daily({ spend: 1500 })] }), now).alerts).toEqual([])
+    expect(computeAlerts(input({ plans: [daily({ spend: 1799 })] }), now).alerts).toEqual([])
+    const over = computeAlerts(input({ plans: [daily({ spend: 1800 })] }), now)
+    expect(over.alerts.map((a) => a.threshold)).toEqual([120])
+    expect(over.alerts[0]!.text).toContain('ritmo')
+    expect(over.silent).toEqual([])
+    expect(computeAlerts(input({ plans: [daily({ spend: 5000 })], sent: [baseline, { kind: 'ad_plan_budget', entity: 'p1', threshold: 120, sent_at: ago(1) }] }), now).alerts).toEqual([])
+  })
+  it('editar el plan rearma si quedó debajo; sin editar, no', () => {
+    const sent = [baseline, { kind: 'ad_plan_budget', entity: 'p1', threshold: 80, sent_at: ago(50) }]
+    const key = [{ kind: 'ad_plan_budget', entity: 'p1', threshold: 80 }]
+    expect(computeAlerts(input({ plans: [plan({ budget: 2000, budgetChangedAt: ago(1) })], sent }), now).rearm).toEqual(key)
+    expect(computeAlerts(input({ plans: [plan({ spend: 100, budgetChangedAt: ago(100) })], sent }), now).rearm).toEqual([])
+    expect(computeAlerts(input({ plans: [plan({ budgetChangedAt: ago(1) })], sent }), now).rearm).toEqual([])
   })
   it('omite otra moneda, sin gasto, sin empezar y terminados hace rato', () => {
     const plans = [plan({ currency: 'USD' }), plan({ spend: null }), plan({ startsOn: '2026-12-01' }), plan({ endsOn: '2026-10-01', startsOn: '2026-09-01' })]
@@ -133,6 +157,23 @@ describe('sin avalancha', () => {
   })
 })
 
+describe('cuenta desconectada', () => {
+  const off = { ...account, active: false }
+  const key = { kind: 'ad_account_disconnected', entity: 'act_1', threshold: 0 }
+  it('un solo aviso, sin más alertas de esa cuenta', () => {
+    const { alerts } = computeAlerts(input({ accounts: [off], states: [state({ account_status: 3 })], caps: [cap(10)], spend: [spend('9', 100)] }), now)
+    expect(alerts.map((a) => a.kind)).toEqual(['ad_account_disconnected'])
+    expect(alerts[0]!.text).toContain('reconectar')
+    expect(computeAlerts(input({ accounts: [off], sent: [baseline, { ...key, sent_at: ago(1) }] }), now).alerts).toEqual([])
+  })
+  it('sin línea base se registra en silencio; al reconectar se rearma', () => {
+    const quiet = computeAlerts(input({ accounts: [off], sent: [] }), now)
+    expect(quiet.alerts).toEqual([])
+    expect(quiet.silent).toEqual([key])
+    expect(computeAlerts(input({ sent: [baseline, { ...key, sent_at: ago(1) }] }), now).rearm).toEqual([key])
+  })
+})
+
 describe('orden', () => {
   it('problema, 100, 80, detenida', () => {
     const { alerts } = computeAlerts(input({
@@ -183,11 +224,14 @@ describe('resumen', () => {
   it('muestra la edad cuando los datos se hacen viejos', () => {
     expect(buildSummary(18, core({ states: [state({ synced_at: ago(2) })] }), now)).toContain('datos de hace 2 h')
   })
-  it('más de 3 h: no se usa y lo dice', () => {
-    const stale = buildSummary(18, core({ states: [state({ synced_at: ago(5) })] }), now)!
-    expect(stale).toContain('no hay resumen')
-    expect(stale).toContain('última lectura hace 5 h')
-    expect(stale).not.toContain('Total')
+  it('más de 3 h y sin cifras: no sale un mensaje solo para decirlo', () => {
+    expect(buildSummary(18, core({ states: [state({ synced_at: ago(5) })] }), now)).toBeNull()
+  })
+  it('cuenta desconectada: no entra ni se menciona', () => {
+    const other = { externalId: 'act_2', name: 'Otra', brands: [], active: false }
+    const text = buildSummary(18, core({ accounts: [account, other], states: [state(), state({ ad_account_external_id: 'act_2', synced_at: ago(50) })] }), now)!
+    expect(text).not.toContain('Otra')
+    expect(text).not.toContain('Sin datos recientes')
   })
   it('una vieja y otra fresca: solo la fresca, y avisa de la otra', () => {
     const other = { externalId: 'act_2', name: 'Otra', brands: [] }
@@ -205,7 +249,7 @@ describe('resumen', () => {
 
 describe('createAdNotices', () => {
   const tables = (over: Record<string, Record<string, unknown>[]> = {}) => fakeTables({
-    ad_accounts: [{ external_id: 'act_1', name: 'Freepi Ads', created_at: '2026-01-01', brands: { name: 'Freeleads' } }, { external_id: 'act_1', name: 'Freepi Ads', created_at: '2026-01-02', brands: { name: 'SEAL' } }],
+    ad_accounts: [{ external_id: 'act_1', name: 'Freepi Ads', status: 'active', created_at: '2026-01-01', brands: { name: 'Freeleads' } }, { external_id: 'act_1', name: 'Freepi Ads', status: 'active', created_at: '2026-01-02', brands: { name: 'SEAL' } }],
     ad_account_state: [state()], ad_campaign_state: [], ad_campaign_caps: [], ad_plans: [], ad_spend_daily: [spend('9', 100)],
     notifications_sent: [baseline], ...over,
   })
@@ -248,10 +292,42 @@ describe('createAdNotices', () => {
     expect(summary!.text).toContain('Total: $100.00')
   })
 
-  it('si refrescar falla lo dice', async () => {
-    const { db } = tables({ ad_account_state: [{ ...state(), synced_at: new Date(atSlot.getTime() - 5 * 3_600_000).toISOString() }] })
+  it('si refrescar falla y no hay cifras: nada sale y el horario no se gasta', async () => {
+    const { db, data } = tables({ ad_account_state: [{ ...state(), synced_at: new Date(atSlot.getTime() - 5 * 3_600_000).toISOString() }] })
     const { summary } = await createAdNotices({ db, refreshSpend: async () => { throw new Error('caído') }, log: { error: vi.fn() } })(atSlot)
-    expect(summary!.text).toContain('no hay resumen')
+    expect(summary).toBeNull()
+    expect(data.notifications_sent!.some((s) => s.kind === 'ad_summary')).toBe(false)
+  })
+
+  it('recién desplegado sin estado: no gasta el horario y sale cuando hay datos', async () => {
+    const { db, data } = tables({ ad_account_state: [] })
+    expect((await createAdNotices({ db })(atSlot)).summary).toBeNull()
+    expect(data.notifications_sent!.some((s) => s.kind === 'ad_summary')).toBe(false)
+    data.ad_account_state!.push({ ...state(), synced_at: atSlot.toISOString() })
+    expect((await createAdNotices({ db })(atSlot)).summary!.text).toContain('Total: $100.00')
+  })
+
+  it('no espera a Meta más del límite: reintenta después', async () => {
+    const { db, data } = tables({ ad_account_state: [{ ...state(), synced_at: new Date(atSlot.getTime() - 5 * 3_600_000).toISOString() }] })
+    const refreshSpend = vi.fn(() => new Promise<void>(() => {}))
+    const { summary } = await createAdNotices({ db, refreshSpend, refreshLimitMs: 5 })(atSlot)
+    expect(summary).toBeNull()
+    expect(data.notifications_sent!.some((s) => s.kind === 'ad_summary')).toBe(false)
+  })
+
+  it('cuenta sin filas activas no bloquea el resumen ni pide refrescar', async () => {
+    const refreshSpend = vi.fn(async () => {})
+    const { db } = tables({ ad_accounts: [{ external_id: 'act_1', name: 'Freepi Ads', status: 'active', created_at: '2026-01-01', brands: { name: 'Freeleads' } }, { external_id: 'act_2', name: 'Caída', status: 'needs_reconnect', created_at: '2026-01-02', brands: { name: 'SEAL' } }], ad_account_state: [{ ...state(), synced_at: atSlot.toISOString() }] })
+    const { summary } = await createAdNotices({ db, refreshSpend })(atSlot)
+    expect(refreshSpend).not.toHaveBeenCalled()
+    expect(summary!.text).not.toContain('Caída')
+  })
+
+  it('limpia resúmenes viejos y solo mira el horario vigente', async () => {
+    const { db, data } = tables({ ad_account_state: [{ ...state(), synced_at: atSlot.toISOString() }], notifications_sent: [baseline, { kind: 'ad_summary', entity: '2026-10-01:10', threshold: 0, sent_at: '2026-10-01T16:00:00Z' }, { kind: 'ad_summary', entity: '2026-11-15:10', threshold: 0, sent_at: new Date(atSlot.getTime() - 8 * 3_600_000).toISOString() }] })
+    const { summary } = await createAdNotices({ db })(atSlot)
+    expect(summary).not.toBeNull()
+    expect(data.notifications_sent!.filter((s) => s.kind === 'ad_summary').map((s) => s.entity)).toEqual(['2026-11-15:10'])
   })
 
   it('guarda lo silencioso y borra lo rearmado', async () => {

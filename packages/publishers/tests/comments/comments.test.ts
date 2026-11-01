@@ -273,6 +273,14 @@ describe('publicaciones por id (anuncios)', () => {
     expect(failed).toEqual(['malo'])
   })
 
+  it('10/200 sobre un lote se detiene y prueba un solo id', async () => {
+    const deny = () => HttpResponse.json({ error: { code: 200, message: 'sin permiso' } }, { status: 400 })
+    let batches = 0
+    server.use(http.get(`${G}/`, () => { batches++; return deny() }), http.get(`${G}/m1`, deny))
+    expect(await ig().fetchPosts(['m1', 'm2', 'm3'])).toEqual({ posts: [], failed: ['m1'], stopped: true })
+    expect(batches).toBe(1)
+  })
+
   it('un token rechazado sí se propaga', async () => {
     server.use(http.get(`${G}/`, () => HttpResponse.json({ error: { code: 190, message: 'x' } }, { status: 400 })))
     await expect(ig().fetchPosts(['m1', 'm2'])).rejects.toBeInstanceOf(GraphError)

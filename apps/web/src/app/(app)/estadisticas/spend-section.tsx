@@ -66,6 +66,7 @@ export function SpendSection({ accounts, brands, now }: { accounts: AccountSpend
                 ))}
               </dl>
               {a.campaigns.length > 0 && <ul className="divide-y divide-line border-t border-line pt-2.5">{a.campaigns.map((c) => <CampaignRow key={c.id} account={a} campaign={c} />)}</ul>}
+              {a.scanError && <p className="break-words border-t border-line pt-2 text-meta text-danger-text">Anuncios: {a.scanError}</p>}
               {(a.adsNoAccount > 0 || a.adsNoId > 0) && (
                 <p className="border-t border-line pt-2 text-meta text-muted">
                   Comentarios no leídos: {[a.adsNoAccount > 0 && `${a.adsNoAccount} ${a.adsNoAccount === 1 ? 'anuncio' : 'anuncios'} sin cuenta conectada`, a.adsNoId > 0 && `${a.adsNoId} sin publicación que leer (historias o dinámicos)`].filter(Boolean).join(' · ')}.

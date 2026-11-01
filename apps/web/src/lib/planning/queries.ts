@@ -253,7 +253,7 @@ export async function loadAdSpend() {
     supabase.from('ad_account_state').select('ad_account_external_id, currency, timezone_name, account_status, balance, synced_at, error'),
     supabase.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, effective_status, running'),
     supabase.from('ad_campaign_caps').select('ad_account_external_id, campaign_id, monthly_cap'),
-    supabase.from('ad_post_scans').select('ad_account_external_id, ads_ok, ads_no_id, ads_no_account'),
+    supabase.from('ad_post_scans').select('ad_account_external_id, ads_ok, ads_no_id, ads_no_account, error'),
   ])
   for (const result of [accounts, states, campaigns, caps, scans]) if (result.error) throw new Error(result.error.message)
   const spend = []

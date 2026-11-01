@@ -12,9 +12,12 @@ const SHOW_AGE_MS = 90 * 60_000
 const STOPPED_RECENT_MS = 3 * 86_400_000
 const PLAN_ENDED_DAYS = 7
 const THRESHOLDS = [80, 100] as const
+const PACE_THRESHOLDS = [120] as const
+const REFRESH_LIMIT_MS = 60_000
+const SUMMARY_KEEP_MS = 7 * 86_400_000
 const MAX_NAME = 120
 const PAGE = 1000
-const AD_KINDS = ['ad_baseline', 'ad_summary', 'ad_cap', 'ad_plan_budget', 'ad_account_problem', 'ad_campaign_stopped']
+const ALERT_KINDS = ['ad_cap', 'ad_plan_budget', 'ad_account_problem', 'ad_campaign_stopped', 'ad_account_disconnected']
 
 export interface NoticeKey {
   kind: string
@@ -25,12 +28,12 @@ export interface AdNotice extends NoticeKey {
   text: string
 }
 
-export interface AccountInfo { externalId: string; name: string; brands: string[] }
+export interface AccountInfo { externalId: string; name: string; brands: string[]; /** false = ninguna fila activa: hay que reconectar. */ active?: boolean }
 export interface AccountState { ad_account_external_id: string; currency: string | null; timezone_name: string | null; account_status: number | null; balance: number | string | null; synced_at: string | null }
 export interface CampaignState { ad_account_external_id: string; campaign_id: string; name: string; effective_status: string; stop_time: string | null; running: boolean; stopped_at: string | null }
 export interface SpendRow { ad_account_external_id: string; campaign_id: string; day: string; spend: number | string; currency: string; campaign_name: string }
 export interface CapRow { ad_account_external_id: string; campaign_id: string; monthly_cap: number | string; updated_at: string }
-export interface PlanRow { id: string; name: string; budgetType: 'daily' | 'total'; budget: number; startsOn: string; endsOn: string | null; externalId: string; currency: string; spend: number | null; timezone: string }
+export interface PlanRow { id: string; name: string; budgetType: 'daily' | 'total'; budget: number; startsOn: string; endsOn: string | null; externalId: string; currency: string; spend: number | null; timezone: string; budgetChangedAt?: string | null }
 export interface SentRow extends NoticeKey { sent_at: string }
 
 export interface AlertInput {
@@ -51,12 +54,14 @@ export function formatMoney(amount: number, currency: string): string {
 const DAY_MS = 86_400_000
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS)
 
-/** Misma cuenta que lib/planning/results del panel: lo que se debería haber gastado hasta hoy. */
-export function plannedToDate(p: Pick<PlanRow, 'budgetType' | 'budget' | 'startsOn' | 'endsOn'>, today: string): number {
-  if (p.budgetType === 'total') return p.budget
-  if (today < p.startsOn) return 0
-  const end = p.endsOn && p.endsOn < today ? p.endsOn : today
-  return p.budget * (daysBetween(p.startsOn, end) + 1)
+/**
+ * Contra qué se compara un plan. No es plannedToDate del panel: con eso, ir al ritmo sería llegar al 100% cada día.
+ * Sin fecha de fin no hay total: solo avisa si va 20% arriba del ritmo.
+ */
+export function planLimit(p: Pick<PlanRow, 'budgetType' | 'budget' | 'startsOn' | 'endsOn'>, today: string): { limit: number; thresholds: readonly number[]; pace: boolean } {
+  if (p.budgetType === 'total') return { limit: p.budget, thresholds: THRESHOLDS, pace: false }
+  if (p.endsOn) return { limit: p.budget * (daysBetween(p.startsOn, p.endsOn) + 1), thresholds: THRESHOLDS, pace: false }
+  return { limit: p.budget * (daysBetween(p.startsOn, today) + 1), thresholds: PACE_THRESHOLDS, pace: true }
 }
 
 const short = (name: string) => truncate(name || 'Sin nombre', MAX_NAME)
@@ -74,19 +79,32 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
   const release = (row: SentRow) => { rearm.push({ kind: row.kind, entity: row.entity, threshold: row.threshold }); taken.delete(key(row)) }
 
   const baselined = new Set(sent.filter((s) => s.kind === 'ad_baseline').map((s) => s.entity))
-  const ready = accounts.filter((a) => stateOf.get(a.externalId)?.synced_at)
+  const active = accounts.filter((a) => a.active !== false)
+  const ready = active.filter((a) => stateOf.get(a.externalId)?.synced_at)
   const fresh = new Set(ready.filter((a) => !baselined.has(a.externalId)).map((a) => a.externalId))
   const push = (externalId: string, rank: number, notice: AdNotice) => {
     if (fresh.has(externalId)) silent.push({ kind: notice.kind, entity: notice.entity, threshold: notice.threshold })
     else ranked.push({ rank, notice })
   }
-  const cross = (kind: string, entity: string, ratio: number, externalId: string, text: (t: number) => string) => {
-    const crossed = THRESHOLDS.filter((t) => ratio >= t && !taken.has(key({ kind, entity, threshold: t })))
+  const cross = (kind: string, entity: string, ratio: number, externalId: string, text: (t: number) => string, thresholds: readonly number[] = THRESHOLDS) => {
+    const crossed = thresholds.filter((t) => ratio >= t && !taken.has(key({ kind, entity, threshold: t })))
     if (!crossed.length) return
     const top = crossed.at(-1)!
     // Si cruzó los dos a la vez, solo se avisa el mayor.
     for (const t of crossed) if (t !== top) silent.push({ kind, entity, threshold: t })
-    push(externalId, top === 100 ? 1 : 2, { kind, entity, threshold: top, text: text(top) })
+    push(externalId, top >= 100 ? 1 : 2, { kind, entity, threshold: top, text: text(top) })
+  }
+
+  // Sin ninguna fila activa no hay datos: un solo aviso, y se rearma al reconectar.
+  for (const account of accounts) {
+    const id = account.externalId
+    const k = { kind: 'ad_account_disconnected', entity: id, threshold: 0 }
+    if (account.active !== false) {
+      for (const row of sent) if (row.kind === k.kind && row.entity === id) release(row)
+    } else if (!taken.has(key(k))) {
+      if (!baselined.has(id)) silent.push(k)
+      else ranked.push({ rank: 0, notice: { ...k, text: ['🔌 Hay que reconectar esta cuenta publicitaria', whose(account), 'Mientras tanto no se lee su gasto ni entra en los resúmenes.', siteUrl ? `${siteUrl.replace(/\/+$/, '')}/brands` : null].filter(Boolean).join('\n') } })
+    }
   }
 
   for (const account of ready) {
@@ -151,15 +169,22 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
     const today = safeLocalDay(now, plan.timezone)
     if (plan.startsOn > today) continue
     if (plan.endsOn && plan.endsOn < shiftDay(today, -PLAN_ENDED_DAYS)) continue
-    const planned = plannedToDate(plan, today)
-    if (planned <= 0) continue
-    cross('ad_plan_budget', plan.id, (plan.spend / planned) * 100, plan.externalId, (t) => [
-      t === 100 ? '🚨 Este anuncio ya gastó lo planeado' : '⚠️ Este anuncio va al 80% de lo planeado',
+    const { limit, thresholds, pace } = planLimit(plan, today)
+    if (limit <= 0) continue
+    const ratio = (plan.spend / limit) * 100
+    // Editar el plan rearma si quedó debajo, igual que el tope.
+    for (const row of sent) {
+      if (row.kind === 'ad_plan_budget' && row.entity === plan.id && plan.budgetChangedAt && Date.parse(plan.budgetChangedAt) > Date.parse(row.sent_at) && ratio < row.threshold) release(row)
+    }
+    cross('ad_plan_budget', plan.id, ratio, plan.externalId, (t) => [
+      pace ? '⚠️ Este anuncio va por encima de su ritmo' : t === 100 ? '🚨 Este anuncio ya gastó su presupuesto' : '⚠️ Este anuncio va al 80% de su presupuesto',
       short(plan.name),
       whose(account),
-      `Lleva ${formatMoney(plan.spend!, 'MXN')} de ${formatMoney(planned, 'MXN')} planeados a hoy (estimado)`,
+      pace
+        ? `Lleva ${formatMoney(plan.spend!, 'MXN')}; a su ritmo serían ${formatMoney(limit, 'MXN')} a hoy (estimado)`
+        : `Lleva ${formatMoney(plan.spend!, 'MXN')} de ${formatMoney(limit, 'MXN')} (estimado)`,
       panel,
-    ].filter(Boolean).join('\n'))
+    ].filter(Boolean).join('\n'), thresholds)
   }
 
   for (const id of fresh) silent.push({ kind: 'ad_baseline', entity: id, threshold: 0 })
@@ -187,13 +212,14 @@ const ageText = (ms: number) => {
 
 export const isStale = (state: Pick<AccountState, 'synced_at'>, now: Date) => !state.synced_at || now.getTime() - Date.parse(state.synced_at) > STALE_MS
 
-/** null = nadie gastó y no hay nada que decir. */
+/** null = no hay cifras que dar. */
 export function buildSummary(slot: 10 | 18, input: Pick<AlertInput, 'accounts' | 'states' | 'spend'>, now: Date): string | null {
   const stateOf = new Map(input.states.map((s) => [s.ad_account_external_id, s]))
   const blocks: string[] = []
   const totals = new Map<string, number>()
   const stale: string[] = []
   for (const account of input.accounts) {
+    if (account.active === false) continue
     const state = stateOf.get(account.externalId)
     if (!state) continue
     if (isStale(state, now)) {
@@ -213,9 +239,9 @@ export function buildSummary(slot: 10 | 18, input: Pick<AlertInput, 'accounts' |
       ...rows.map((r) => `  • ${short(r.campaign_name)}: ${formatMoney(Number(r.spend), r.currency)}`),
     ].join('\n'))
   }
-  if (!blocks.length && !stale.length) return null
+  // Sin cifras no sale un mensaje solo para decir que no hay datos.
+  if (!blocks.length) return null
   const notice = stale.length ? `⚠️ Sin datos recientes, no se incluye: ${stale.join(', ')}` : null
-  if (!blocks.length) return [`📊 Hoy no hay resumen de las ${slot}:00`, notice].join('\n')
   const totalLine = `Total: ${[...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')}`
   return [
     slot === 10 ? '📊 Lo que se gastó ayer en anuncios' : '📊 Lo que va de hoy en anuncios',
@@ -233,17 +259,19 @@ interface LoaderDeps {
   siteUrl?: string
   /** Trae datos frescos antes de un resumen con datos viejos. */
   refreshSpend?: () => Promise<void>
+  refreshLimitMs?: number
   log?: Pick<Console, 'error'>
 }
 
 const one = <T>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? value[0] ?? null : value ?? null)
 
 async function loadCore(db: Db, now: Date) {
-  const { data: rows, error } = await db.from('ad_accounts').select('external_id, name, created_at, brands(name)')
+  const { data: rows, error } = await db.from('ad_accounts').select('external_id, name, status, created_at, brands(name)')
   if (error) throw error
   const accounts = new Map<string, AccountInfo>()
   for (const row of [...(rows ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-    const account = accounts.get(row.external_id) ?? { externalId: row.external_id, name: row.name, brands: [] }
+    const account: AccountInfo = accounts.get(row.external_id) ?? { externalId: row.external_id, name: row.name, brands: [], active: false }
+    if (row.status === 'active') account.active = true
     const brand = one(row.brands)?.name
     if (brand && !account.brands.includes(brand)) account.brands.push(brand)
     accounts.set(row.external_id, account)
@@ -262,22 +290,49 @@ async function loadCore(db: Db, now: Date) {
   return { accounts: [...accounts.values()], states: (states ?? []) as AccountState[], spend }
 }
 
+/** Sin tope se pierden llaves pasando de 1000 filas y un aviso se repetiría. */
+async function allSent(read: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>): Promise<SentRow[]> {
+  const out: SentRow[] = []
+  for (let page = 0; ; page++) {
+    const { data, error } = await read(page * PAGE, (page + 1) * PAGE - 1)
+    if (error) throw error
+    out.push(...((data ?? []) as SentRow[]))
+    if ((data ?? []).length < PAGE) return out
+  }
+}
+
+async function timedOut(work: Promise<void>, limitMs: number, log: Pick<Console, 'error'>): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const limit = new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(true), limitMs) })
+  const done = work.then(() => false, (err) => {
+    log.error('[telegram] no se pudo refrescar el gasto:', sanitize(err instanceof Error ? err.message : String(err)))
+    return false
+  })
+  const result = await Promise.race([done, limit])
+  clearTimeout(timer)
+  return result
+}
+
 /** Avisos de anuncios para esta corrida. Registra lo silencioso y rearma lo que toca. */
-export function createAdNotices({ db, siteUrl, refreshSpend, log = console }: LoaderDeps) {
+export function createAdNotices({ db, siteUrl, refreshSpend, refreshLimitMs = REFRESH_LIMIT_MS, log = console }: LoaderDeps) {
   return async (now = new Date()): Promise<{ alerts: AdNotice[]; summary: AdNotice | null }> => {
     let core = await loadCore(db, now)
     if (!core.accounts.length) return { alerts: [], summary: null }
 
-    const [campaigns, caps, plans, sent] = await Promise.all([
+    const slot = dueSlot(now)
+    const [campaigns, caps, plans, baselines, alertKeys, summaryKeys] = await Promise.all([
       db.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, effective_status, stop_time, running, stopped_at'),
       db.from('ad_campaign_caps').select('ad_account_external_id, campaign_id, monthly_cap, updated_at'),
       db.from('ad_plans')
-        .select('id, name, budget_type, budget_mxn, starts_on, ends_on, ad_accounts(external_id, currency), brands(timezone), ad_insights_totals(spend)')
+        .select('id, name, budget_type, budget_mxn, starts_on, ends_on, budget_changed_at, ad_accounts(external_id, currency), brands(timezone), ad_insights_totals(spend)')
         .not('meta_campaign_id', 'is', null)
         .not('ad_account_id', 'is', null),
-      db.from('notifications_sent').select('kind, entity, threshold, sent_at').in('kind', AD_KINDS),
+      allSent((from, to) => db.from('notifications_sent').select('kind, entity, threshold, sent_at').eq('kind', 'ad_baseline').order('entity').range(from, to)),
+      allSent((from, to) => db.from('notifications_sent').select('kind, entity, threshold, sent_at').in('kind', ALERT_KINDS).order('kind').order('entity').order('threshold').range(from, to)),
+      // Solo el horario vigente: el historial no cabe y no hace falta.
+      slot ? db.from('notifications_sent').select('kind, entity, threshold, sent_at').eq('kind', 'ad_summary').eq('entity', slot.entity) : Promise.resolve({ data: [], error: null }),
     ])
-    for (const result of [campaigns, caps, plans, sent]) if (result.error) throw result.error
+    for (const result of [campaigns, caps, plans, summaryKeys]) if (result.error) throw result.error
 
     const planRows: PlanRow[] = (plans.data ?? []).flatMap((p) => {
       const account = one(p.ad_accounts)
@@ -285,10 +340,10 @@ export function createAdNotices({ db, siteUrl, refreshSpend, log = console }: Lo
       const spend = one(p.ad_insights_totals)?.spend
       return [{
         id: p.id, name: p.name, budgetType: p.budget_type as PlanRow['budgetType'], budget: Number(p.budget_mxn), startsOn: p.starts_on, endsOn: p.ends_on,
-        externalId: account.external_id, currency: account.currency, spend: spend === null || spend === undefined ? null : Number(spend), timezone: one(p.brands)?.timezone ?? TEAM_TZ,
+        externalId: account.external_id, currency: account.currency, spend: spend === null || spend === undefined ? null : Number(spend), timezone: one(p.brands)?.timezone ?? TEAM_TZ, budgetChangedAt: p.budget_changed_at,
       }]
     })
-    const sentRows = (sent.data ?? []) as SentRow[]
+    const sentRows = [...baselines, ...alertKeys]
     const { alerts, silent, rearm } = computeAlerts({ ...core, campaigns: (campaigns.data ?? []) as CampaignState[], caps: (caps.data ?? []) as CapRow[], plans: planRows, sent: sentRows, siteUrl }, now)
 
     for (const k of rearm) {
@@ -300,19 +355,27 @@ export function createAdNotices({ db, siteUrl, refreshSpend, log = console }: Lo
       if (error) throw error
     }
 
-    const slot = dueSlot(now)
-    if (!slot || sentRows.some((s) => s.kind === 'ad_summary' && s.entity === slot.entity)) return { alerts, summary: null }
-    if (refreshSpend && core.states.some((s) => isStale(s, now))) {
-      try {
-        await refreshSpend()
-      } catch (err) {
-        log.error('[telegram] no se pudo refrescar el gasto:', sanitize(err instanceof Error ? err.message : String(err)))
-      }
+    if (!slot || (summaryKeys.data ?? []).length) return { alerts, summary: null }
+    const { error: pruneError } = await db.from('notifications_sent').delete().eq('kind', 'ad_summary').lt('sent_at', new Date(now.getTime() - SUMMARY_KEEP_MS).toISOString())
+    if (pruneError) log.error('[telegram] no se pudo limpiar:', pruneError.message)
+    const missingData = (c: typeof core) => {
+      const stateOf = new Map(c.states.map((s) => [s.ad_account_external_id, s]))
+      return c.accounts.some((a) => {
+        if (a.active === false) return false
+        const state = stateOf.get(a.externalId)
+        return !state || isStale(state, now)
+      })
+    }
+    if (refreshSpend && missingData(core)) {
+      // Nunca se espera a Meta más del límite: la lectura sigue por su cuenta y este horario se reintenta.
+      if (await timedOut(refreshSpend(), refreshLimitMs, log)) return { alerts, summary: null }
       core = await loadCore(db, now)
     }
     const text = buildSummary(slot.hour, core, now)
     const summaryKey = { kind: 'ad_summary', entity: slot.entity, threshold: 0 }
     if (text === null) {
+      // Faltan datos: no se gasta el horario, se reintenta dentro de la ventana.
+      if (missingData(core)) return { alerts, summary: null }
       // Nadie gastó: el horario queda atendido.
       const { error } = await db.from('notifications_sent').upsert([summaryKey], { onConflict: 'kind,entity,threshold', ignoreDuplicates: true })
       if (error) throw error

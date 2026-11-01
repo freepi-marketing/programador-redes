@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { every, tick, inBackground } from './loop'
+import { every, tick, inBackground, singleFlight } from './loop'
 
 describe('tick', () => {
   it('corre todas las tareas aunque una falle', async () => {
@@ -48,5 +48,28 @@ describe('inBackground', () => {
     finish()
     await new Promise((r) => setTimeout(r))
     expect(log.error).toHaveBeenCalledWith('[t]', expect.any(Error))
+  })
+})
+
+describe('singleFlight', () => {
+  it('quien llama mientras corre comparte la corrida; al terminar arranca otra', async () => {
+    let release = () => {}
+    const run = vi.fn(() => new Promise<void>((resolve) => { release = resolve }))
+    const once = singleFlight(run)
+    const a = once()
+    const b = once()
+    expect(run).toHaveBeenCalledTimes(1)
+    release()
+    await Promise.all([a, b])
+    void once()
+    expect(run).toHaveBeenCalledTimes(2)
+    release()
+  })
+  it('tras un fallo se puede volver a correr', async () => {
+    const run = vi.fn(async () => { throw new Error('x') })
+    const once = singleFlight(run)
+    await expect(once()).rejects.toThrow('x')
+    await expect(once()).rejects.toThrow('x')
+    expect(run).toHaveBeenCalledTimes(2)
   })
 })

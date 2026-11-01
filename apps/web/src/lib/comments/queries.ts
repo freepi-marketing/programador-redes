@@ -56,21 +56,7 @@ export async function loadInbox({ brandId, network, status, origin }: { brandId:
   const empty = { threads: [], posts: new Map<string, InboxPost>(), accounts, firstByKey, brandsByKey, capped: false }
   if (!ids.length) return empty
 
-  let matching = supabase.from('post_comments').select('external_post_id').in('social_account_id', ids).order('commented_at', { ascending: false }).limit(MATCHING_LIMIT)
-  if (status === 'nuevos') matching = matching.eq('status', 'new').eq('is_own', false)
-  if (status === 'respondidos') matching = matching.eq('status', 'answered')
-  if (origin !== 'todos') {
-    const { data: adPosts, error: adError } = await supabase.from('comment_posts').select('external_post_id').in('social_account_id', ids).eq('is_ad', true)
-    if (adError) throw new Error(adError.message)
-    const adIds = (adPosts ?? []).map((p) => p.external_post_id)
-    if (origin === 'anuncios') {
-      if (!adIds.length) return empty
-      matching = matching.in('external_post_id', adIds)
-    } else if (adIds.length) {
-      matching = matching.not('external_post_id', 'in', `(${adIds.map((id) => `"${id}"`).join(',')})`)
-    }
-  }
-  const { data: matched, error: matchError } = await matching
+  const { data: matched, error: matchError } = await supabase.rpc('inbox_matching_posts', { p_account_ids: ids, p_status: status, p_origin: origin, p_limit: MATCHING_LIMIT })
   if (matchError) throw new Error(matchError.message)
   const postIds = [...new Set((matched ?? []).map((m) => m.external_post_id))]
   if (!postIds.length) return empty

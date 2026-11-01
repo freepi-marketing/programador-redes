@@ -28,6 +28,8 @@ export function fakeTables(initial: Record<string, Row[]>) {
         eq(c: string, v: unknown) { filters.push((r) => r[c] === v); return q },
         in(c: string, v: unknown[]) { filters.push((r) => v.includes(r[c])); return q },
         gte(c: string, v: string) { filters.push((r) => String(r[c]) >= v); return q },
+        lte(c: string, v: string) { filters.push((r) => String(r[c]) <= v); return q },
+        lt(c: string, v: string) { filters.push((r) => String(r[c]) < v); return q },
         not(c: string, _op: string, v: unknown) { filters.push((r) => r[c] !== v && r[c] !== undefined); return q },
         order: () => q,
         limit: () => q,

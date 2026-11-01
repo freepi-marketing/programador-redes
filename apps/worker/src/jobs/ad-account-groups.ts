@@ -1,5 +1,5 @@
 import { readSecret, type Db } from '@programador/db'
-import { isMetaRateLimit, isMetaTokenError, sanitize } from '@programador/publishers'
+import { isMetaPermission, isMetaRateLimit, isMetaTokenError, sanitize } from '@programador/publishers'
 
 const RATE_LIMIT_WAIT_MS = 15 * 60_000
 const MAX_ERROR_LENGTH = 500
@@ -69,6 +69,11 @@ export async function withAdAccountToken(db: Db, group: AdAccountGroup, read: (t
       }
       const message = sanitize(errorText(err), token).slice(0, MAX_ERROR_LENGTH)
       console.error(`[${label}] ${group.externalId}: ${message}`)
+      // Otra marca pudo conectarla con un usuario que sí tiene permiso.
+      if (isMetaPermission(err)) {
+        last = { ok: false, error: message, rateLimited: false }
+        continue
+      }
       return { ok: false, error: message, rateLimited: false }
     }
   }

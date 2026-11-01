@@ -6,7 +6,7 @@ export interface SpendStateRow { ad_account_external_id: string; currency: strin
 export interface SpendCampaignRow { ad_account_external_id: string; campaign_id: string; name: string; effective_status: string; running: boolean }
 export interface SpendDayRow { ad_account_external_id: string; campaign_id: string; day: string; spend: number; campaign_name: string; currency: string }
 export interface SpendCapRow { ad_account_external_id: string; campaign_id: string; monthly_cap: number }
-export interface SpendScanRow { ad_account_external_id: string; ads_ok: number; ads_no_id: number; ads_no_account: number }
+export interface SpendScanRow { ad_account_external_id: string; ads_ok: number; ads_no_id: number; ads_no_account: number; error: string | null }
 
 export interface CampaignSpend {
   id: string
@@ -36,6 +36,7 @@ export interface AccountSpend {
   error: string | null
   adsNoAccount: number
   adsNoId: number
+  scanError: string | null
   campaigns: CampaignSpend[]
 }
 
@@ -99,6 +100,7 @@ export function buildSpendView(input: { accounts: SpendAccountRow[]; states: Spe
       error: state.error,
       adsNoAccount: scan?.ads_no_account ?? 0,
       adsNoId: scan?.ads_no_id ?? 0,
+      scanError: scan?.error ?? null,
       campaigns,
     })
   }

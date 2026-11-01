@@ -83,6 +83,11 @@ export function isMetaRateLimit(err: unknown): boolean {
   return err instanceof GraphError && err.code !== undefined && (RATE_LIMIT_CODES.has(err.code) || isBusinessUseCaseLimit(err.code))
 }
 
+/** Sin permiso (10 o 200-299): no es un token vencido, pero insistir no sirve. */
+export function isMetaPermission(err: unknown): boolean {
+  return err instanceof GraphError && err.code !== undefined && (err.code === 10 || (err.code >= 200 && err.code < 300))
+}
+
 /** El token ya no sirve (190: vencido o revocado; 102: sesión inválida): la cuenta debe reconectarse. */
 export function isMetaTokenError(err: unknown): boolean {
   return err instanceof GraphError && (err.code === 190 || err.code === 102)

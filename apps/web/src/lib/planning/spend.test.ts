@@ -43,8 +43,8 @@ describe('buildSpendView', () => {
     expect(a!.campaigns[0]!.share).toBe(150)
   })
   it('estado de la cuenta en palabras y anuncios sin cuenta conectada', () => {
-    const [a] = buildSpendView({ ...base, states: [state({ account_status: 3 })], scans: [{ ad_account_external_id: 'act_1', ads_ok: 1, ads_no_id: 2, ads_no_account: 4 }] }, nowIso, null)
-    expect(a).toMatchObject({ statusLabel: 'Pago pendiente', healthy: false, adsNoAccount: 4, adsNoId: 2 })
+    const [a] = buildSpendView({ ...base, states: [state({ account_status: 3 })], scans: [{ ad_account_external_id: 'act_1', ads_ok: 1, ads_no_id: 2, ads_no_account: 4, error: 'Meta no dejó leer 1 anuncio.' }] }, nowIso, null)
+    expect(a).toMatchObject({ statusLabel: 'Pago pendiente', healthy: false, adsNoAccount: 4, adsNoId: 2, scanError: 'Meta no dejó leer 1 anuncio.' })
     expect(a!.statusMeaning).toContain('pago')
   })
   it('sin lectura todavía no aparece', () => {

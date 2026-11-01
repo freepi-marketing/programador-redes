@@ -125,14 +125,14 @@ isOneToOne: false
                   ]
                 },"ad_campaign_state": {
                   Row: {
-                    "ad_account_external_id": string,"campaign_id": string,"daily_budget": number | null,"effective_status": string,"lifetime_budget": number | null,"name": string,"running": boolean,"stop_time": string | null,"stopped_at": string | null,"synced_at": string
+                    "ad_account_external_id": string,"campaign_id": string,"daily_budget": number | null,"effective_status": string,"lifetime_budget": number | null,"name": string,"not_running_reads": number,"running": boolean,"stop_time": string | null,"stopped_at": string | null,"synced_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_external_id": string,"campaign_id": string,"daily_budget"?: number | null,"effective_status": string,"lifetime_budget"?: number | null,"name"?: string,"running": boolean,"stop_time"?: string | null,"stopped_at"?: string | null,"synced_at"?: string
+                    "ad_account_external_id": string,"campaign_id": string,"daily_budget"?: number | null,"effective_status": string,"lifetime_budget"?: number | null,"name"?: string,"not_running_reads"?: number,"running": boolean,"stop_time"?: string | null,"stopped_at"?: string | null,"synced_at"?: string
                   }
                   Update: {
-                    "ad_account_external_id"?: string,"campaign_id"?: string,"daily_budget"?: number | null,"effective_status"?: string,"lifetime_budget"?: number | null,"name"?: string,"running"?: boolean,"stop_time"?: string | null,"stopped_at"?: string | null,"synced_at"?: string
+                    "ad_account_external_id"?: string,"campaign_id"?: string,"daily_budget"?: number | null,"effective_status"?: string,"lifetime_budget"?: number | null,"name"?: string,"not_running_reads"?: number,"running"?: boolean,"stop_time"?: string | null,"stopped_at"?: string | null,"synced_at"?: string
                   }
                   Relationships: [
                     
@@ -179,14 +179,14 @@ isOneToOne: true
                   ]
                 },"ad_plans": {
                   Row: {
-                    "ad_account_id": string | null,"ads_manager_url": string,"brand_id": string,"budget_mxn": number,"budget_type": Database["public"]['Enums']["ad_budget_type"],"campaign_id": string | null,"created_at": string,"created_by": string | null,"ends_on": string | null,"id": string,"insights_error": string | null,"insights_requested_at": string | null,"insights_synced_at": string | null,"meta_campaign_id": string | null,"meta_campaign_name": string | null,"name": string,"notes": string,"objective": Database["public"]['Enums']["ad_objective"],"starts_on": string,"status": Database["public"]['Enums']["ad_status"],"updated_at": string
+                    "ad_account_id": string | null,"ads_manager_url": string,"brand_id": string,"budget_changed_at": string | null,"budget_mxn": number,"budget_type": Database["public"]['Enums']["ad_budget_type"],"campaign_id": string | null,"created_at": string,"created_by": string | null,"ends_on": string | null,"id": string,"insights_error": string | null,"insights_requested_at": string | null,"insights_synced_at": string | null,"meta_campaign_id": string | null,"meta_campaign_name": string | null,"name": string,"notes": string,"objective": Database["public"]['Enums']["ad_objective"],"starts_on": string,"status": Database["public"]['Enums']["ad_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_id"?: string | null,"ads_manager_url"?: string,"brand_id": string,"budget_mxn": number,"budget_type"?: Database["public"]['Enums']["ad_budget_type"],"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"insights_error"?: string | null,"insights_requested_at"?: string | null,"insights_synced_at"?: string | null,"meta_campaign_id"?: string | null,"meta_campaign_name"?: string | null,"name": string,"notes"?: string,"objective": Database["public"]['Enums']["ad_objective"],"starts_on": string,"status"?: Database["public"]['Enums']["ad_status"],"updated_at"?: string
+                    "ad_account_id"?: string | null,"ads_manager_url"?: string,"brand_id": string,"budget_changed_at"?: string | null,"budget_mxn": number,"budget_type"?: Database["public"]['Enums']["ad_budget_type"],"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"insights_error"?: string | null,"insights_requested_at"?: string | null,"insights_synced_at"?: string | null,"meta_campaign_id"?: string | null,"meta_campaign_name"?: string | null,"name": string,"notes"?: string,"objective": Database["public"]['Enums']["ad_objective"],"starts_on": string,"status"?: Database["public"]['Enums']["ad_status"],"updated_at"?: string
                   }
                   Update: {
-                    "ad_account_id"?: string | null,"ads_manager_url"?: string,"brand_id"?: string,"budget_mxn"?: number,"budget_type"?: Database["public"]['Enums']["ad_budget_type"],"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"insights_error"?: string | null,"insights_requested_at"?: string | null,"insights_synced_at"?: string | null,"meta_campaign_id"?: string | null,"meta_campaign_name"?: string | null,"name"?: string,"notes"?: string,"objective"?: Database["public"]['Enums']["ad_objective"],"starts_on"?: string,"status"?: Database["public"]['Enums']["ad_status"],"updated_at"?: string
+                    "ad_account_id"?: string | null,"ads_manager_url"?: string,"brand_id"?: string,"budget_changed_at"?: string | null,"budget_mxn"?: number,"budget_type"?: Database["public"]['Enums']["ad_budget_type"],"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"insights_error"?: string | null,"insights_requested_at"?: string | null,"insights_synced_at"?: string | null,"meta_campaign_id"?: string | null,"meta_campaign_name"?: string | null,"name"?: string,"notes"?: string,"objective"?: Database["public"]['Enums']["ad_objective"],"starts_on"?: string,"status"?: Database["public"]['Enums']["ad_status"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -211,14 +211,14 @@ isOneToOne: false
                   ]
                 },"ad_post_links": {
                   Row: {
-                    "ad_account_external_id": string,"ad_id": string,"ad_name": string,"checked_at": string,"created_time": string | null,"effective_status": string | null,"has_recent_spend": boolean,"instagram_media_id": string | null,"instagram_user_id": string | null,"mapping": string,"story_id": string | null
+                    "ad_account_external_id": string,"ad_id": string,"ad_name": string,"checked_at": string,"created_time": string | null,"effective_status": string | null,"has_recent_spend": boolean,"instagram_media_id": string | null,"instagram_user_id": string | null,"mapping": string,"owner_checked_at": string | null,"story_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_external_id": string,"ad_id": string,"ad_name"?: string,"checked_at"?: string,"created_time"?: string | null,"effective_status"?: string | null,"has_recent_spend"?: boolean,"instagram_media_id"?: string | null,"instagram_user_id"?: string | null,"mapping": string,"story_id"?: string | null
+                    "ad_account_external_id": string,"ad_id": string,"ad_name"?: string,"checked_at"?: string,"created_time"?: string | null,"effective_status"?: string | null,"has_recent_spend"?: boolean,"instagram_media_id"?: string | null,"instagram_user_id"?: string | null,"mapping": string,"owner_checked_at"?: string | null,"story_id"?: string | null
                   }
                   Update: {
-                    "ad_account_external_id"?: string,"ad_id"?: string,"ad_name"?: string,"checked_at"?: string,"created_time"?: string | null,"effective_status"?: string | null,"has_recent_spend"?: boolean,"instagram_media_id"?: string | null,"instagram_user_id"?: string | null,"mapping"?: string,"story_id"?: string | null
+                    "ad_account_external_id"?: string,"ad_id"?: string,"ad_name"?: string,"checked_at"?: string,"created_time"?: string | null,"effective_status"?: string | null,"has_recent_spend"?: boolean,"instagram_media_id"?: string | null,"instagram_user_id"?: string | null,"mapping"?: string,"owner_checked_at"?: string | null,"story_id"?: string | null
                   }
                   Relationships: [
                     
@@ -757,6 +757,11 @@ isOneToOne: true
                            },
 "import_notion_draft":
 { Args: { "p_base_caption": string,"p_brand_id": string,"p_notion_page_id": string,"p_scheduled_at": string,"p_targets": Json,"p_title": string }; Returns: string
+                           },
+"inbox_matching_posts":
+{ Args: { "p_account_ids": (string)[],"p_limit": number,"p_origin": string,"p_status": string }; Returns: {
+              "external_post_id": string
+            }[]
                            },
 "is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean

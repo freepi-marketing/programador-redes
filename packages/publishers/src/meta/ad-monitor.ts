@@ -1,4 +1,5 @@
 import { businessUsage, num } from '../stats/graph-reader'
+import { isMetaPermission } from './errors'
 import { GraphError, type CallOptions, type GraphClient, type GraphParams } from './graph'
 
 // Documentación de monedas de Meta: estas tienen offset 1; todas las demás, 100.
@@ -93,6 +94,9 @@ const toLink = (a: RawAd): AdLink => ({
   instagramUserId: a.creative?.instagram_user_id ?? null,
 })
 
+/** Solo un rechazo de campo justifica reintentar sin los campos sin confirmar: el 100 también es "id inválido". */
+const isFieldRejection = (err: unknown) => err instanceof GraphError && err.code === 100 && /\bfield/i.test(err.message)
+
 interface Page<T> {
   data?: T[]
   paging?: { next?: string }
@@ -126,7 +130,7 @@ export function adMonitor(graph: GraphClient, token: string, adAccountId: string
     try {
       return await read(adFields)
     } catch (err) {
-      if (adFields === CONFIRMED_AD_FIELDS || !(err instanceof GraphError) || err.code !== 100) throw err
+      if (adFields === CONFIRMED_AD_FIELDS || !isFieldRejection(err)) throw err
       adFields = CONFIRMED_AD_FIELDS
       return read(adFields)
     }
@@ -150,20 +154,22 @@ export function adMonitor(graph: GraphClient, token: string, adAccountId: string
       }
     },
 
-    async campaignSpend(since: string, until: string): Promise<CampaignSpendRow[]> {
-      const { items } = await pages<{ campaign_id: string; campaign_name?: string; spend?: string; account_currency: string; date_start: string }>(`${adAccountId}/insights`, {
+    /** `complete` = se leyeron todas las páginas: sin eso no se puede borrar ni dar por fresco. */
+    async campaignSpend(since: string, until: string): Promise<{ rows: CampaignSpendRow[]; complete: boolean }> {
+      const { items, complete } = await pages<{ campaign_id: string; campaign_name?: string; spend?: string; account_currency: string; date_start: string }>(`${adAccountId}/insights`, {
         level: 'campaign',
         time_increment: 1,
         time_range: JSON.stringify({ since, until }),
         fields: 'campaign_id,campaign_name,spend,account_currency',
         limit: PAGE,
       })
-      return items.flatMap((r) => {
+      const rows = items.flatMap((r) => {
         const spend = Number(r.spend)
         return r.spend !== undefined && Number.isFinite(spend)
           ? [{ campaignId: r.campaign_id, campaignName: r.campaign_name ?? '', day: r.date_start, spend, currency: r.account_currency }]
           : []
       })
+      return { rows, complete }
     },
 
     /** `complete` = se vio la lista entera: solo entonces una ausencia significa algo. */
@@ -194,14 +200,41 @@ export function adMonitor(graph: GraphClient, token: string, adAccountId: string
       return items.filter((r) => Number(r.spend) > 0).map((r) => r.ad_id)
     },
 
-    adsByIds(ids: string[]): Promise<AdLink[]> {
+    /** Un id malo no tumba el lote (100: se parte a la mitad). 10/200 sobre un lote: se detiene, no se multiplica. */
+    adsByIds(ids: string[]): Promise<{ ads: AdLink[]; failed: string[]; stopped: boolean }> {
       return withAdFields(async (fields) => {
-        const out: AdLink[] = []
-        for (let i = 0; i < ids.length && !over; i += IDS_PER_CALL) {
-          const found = await get<Record<string, RawAd>>('', { ids: ids.slice(i, i + IDS_PER_CALL).join(','), fields })
-          out.push(...Object.values(found).map(toLink))
+        const ads: AdLink[] = []
+        const failed: string[] = []
+        let stopped = false
+        async function read(chunk: string[]): Promise<void> {
+          if (over || stopped || !chunk.length) return
+          try {
+            if (chunk.length === 1) {
+              ads.push(toLink(await get<RawAd>(chunk[0]!, { fields })))
+              return
+            }
+            const found = await get<Record<string, RawAd>>('', { ids: chunk.join(','), fields })
+            for (const id of chunk) {
+              if (found[id]) ads.push(toLink(found[id]!))
+              else failed.push(id)
+            }
+          } catch (err) {
+            if (isFieldRejection(err) && adFields !== CONFIRMED_AD_FIELDS) throw err
+            const badParam = err instanceof GraphError && err.code === 100
+            if (!badParam && !isMetaPermission(err)) throw err
+            if (chunk.length === 1) {
+              failed.push(chunk[0]!)
+            } else if (badParam) {
+              const half = Math.ceil(chunk.length / 2)
+              await read(chunk.slice(0, half))
+              await read(chunk.slice(half))
+            } else {
+              stopped = true
+            }
+          }
         }
-        return out
+        for (let i = 0; i < ids.length; i += IDS_PER_CALL) await read(ids.slice(i, i + IDS_PER_CALL))
+        return { ads, failed, stopped }
       })
     },
   }

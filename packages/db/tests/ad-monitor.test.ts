@@ -84,3 +84,54 @@ describe('avisos', () => {
     await admin.from('brands').delete().eq('id', brand!.id)
   })
 })
+
+describe('revisión final', () => {
+  async function setup() {
+    const { data: brand } = await admin.from('brands').insert({ name: `Prueba R ${randomUUID().slice(0, 8)}` }).select('id').single()
+    const { data: acc } = await admin.from('social_accounts').insert({ brand_id: brand!.id, network: 'facebook', external_id: randomUUID(), display_name: 'P' }).select('id').single()
+    const base = { social_account_id: acc!.id, brand_id: brand!.id }
+    await admin.from('comment_posts').insert([
+      { ...base, external_post_id: 'ad', published_at: new Date().toISOString(), is_ad: true, ad_name: 'A' },
+      { ...base, external_post_id: 'org', published_at: new Date().toISOString(), is_ad: false, ad_name: null },
+    ])
+    const c = (id: string, post: string, extra = {}) => ({ ...base, external_comment_id: id, external_post_id: post, commented_at: new Date().toISOString(), ...extra })
+    await admin.from('post_comments').insert([c('1', 'ad', { status: 'new' }), c('2', 'org', { status: 'new' }), c('3', 'org', { status: 'read' })])
+    return { brandId: brand!.id, accountId: acc!.id }
+  }
+
+  it('el filtro de origen va por función, con permisos del equipo', async () => {
+    const { brandId, accountId } = await setup()
+    const team = await signedInClient({ allowed: true })
+    const ask = async (status: string, origin: string, client = team) => {
+      const { data, error } = await client.rpc('inbox_matching_posts', { p_account_ids: [accountId], p_status: status, p_origin: origin, p_limit: 100 })
+      expect(error).toBeNull()
+      return (data ?? []).map((r) => r.external_post_id).sort()
+    }
+    expect(await ask('todos', 'anuncios')).toEqual(['ad'])
+    expect(await ask('todos', 'organico')).toEqual(['org', 'org'])
+    expect(await ask('nuevos', 'organico')).toEqual(['org'])
+    expect(await ask('todos', 'todos')).toEqual(['ad', 'org', 'org'])
+    expect(await ask('respondidos', 'todos')).toEqual([])
+    const outsider = await signedInClient({ allowed: false })
+    expect(await ask('todos', 'todos', outsider)).toEqual([])
+    await admin.from('brands').delete().eq('id', brandId)
+  })
+
+  it('budget_changed_at solo cambia si cambia el plan, no con insights', async () => {
+    const { data: brand } = await admin.from('brands').insert({ name: `Prueba R ${randomUUID().slice(0, 8)}` }).select('id').single()
+    const { data: plan, error } = await admin.from('ad_plans').insert({ brand_id: brand!.id, name: 'P', objective: 'leads', budget_mxn: 100, starts_on: '2026-11-01' }).select('id, budget_changed_at').single()
+    expect(error).toBeNull()
+    expect(plan!.budget_changed_at).toBeNull()
+    await admin.from('ad_plans').update({ insights_synced_at: new Date().toISOString() }).eq('id', plan!.id)
+    expect((await admin.from('ad_plans').select('budget_changed_at').eq('id', plan!.id).single()).data!.budget_changed_at).toBeNull()
+    await admin.from('ad_plans').update({ budget_mxn: 200 }).eq('id', plan!.id)
+    expect((await admin.from('ad_plans').select('budget_changed_at').eq('id', plan!.id).single()).data!.budget_changed_at).not.toBeNull()
+    await admin.from('brands').delete().eq('id', brand!.id)
+  })
+
+  it('acepta el aviso de cuenta desconectada', async () => {
+    const entity = randomUUID()
+    expect((await admin.from('notifications_sent').insert({ kind: 'ad_account_disconnected', entity })).error).toBeNull()
+    await admin.from('notifications_sent').delete().eq('kind', 'ad_account_disconnected').eq('entity', entity)
+  })
+})

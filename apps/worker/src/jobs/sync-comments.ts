@@ -94,7 +94,7 @@ function accountError(err: unknown): string {
   return errorMessage(err)
 }
 
-async function saveComments(db: Db, account: CommentsAccount, postId: string, comments: RemoteComment[], firstRead: boolean, now: Date): Promise<void> {
+async function saveComments(db: Db, account: CommentsAccount, postId: string, comments: RemoteComment[], firstRead: boolean, isAd: boolean, now: Date): Promise<void> {
   const unique = [...new Map(comments.filter((c) => !Number.isNaN(Date.parse(c.commentedAt))).map((c) => [c.externalId, c])).values()]
   const known = new Map<string, unknown>()
   for (let i = 0; i < unique.length; i += ID_CHUNK) {
@@ -110,7 +110,8 @@ async function saveComments(db: Db, account: CommentsAccount, postId: string, co
   const stamp = now.toISOString()
   const firstFill = account.comments_synced_at === null
   const rows = unique.filter((c) => !known.has(c.externalId)).map((c) => {
-    const old = firstRead && now.getTime() - Date.parse(c.commentedAt) > ALREADY_READ_MS
+    // Un orgánico viejo que se promociona trae comentarios antiguos no vistos: tampoco son nuevos.
+    const old = (firstRead || isAd) && now.getTime() - Date.parse(c.commentedAt) > ALREADY_READ_MS
     return {
       social_account_id: account.id,
       brand_id: account.brand_id,
@@ -142,6 +143,7 @@ async function saveComments(db: Db, account: CommentsAccount, postId: string, co
 interface PendingRead {
   post: CommentPost
   firstRead: boolean
+  isAd: boolean
 }
 
 /** Guarda los datos de cada publicación y devuelve cuáles hay que leer. */
@@ -150,7 +152,7 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
   if (!unique.length) return []
   const { data, error } = await db
     .from('comment_posts')
-    .select('external_post_id, seen_count, comments_read_at')
+    .select('external_post_id, seen_count, comments_read_at, is_ad')
     .eq('social_account_id', account.id)
     .in('external_post_id', unique.map((p) => p.externalId))
   if (error) throw error
@@ -166,8 +168,9 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
     // Sin comentarios no hay nada que leer: queda leída sin gastar una llamada.
     const nothingToRead = !read && count === 0
     if (count !== null && !nothingToRead) {
-      if (!read) firstReads.push({ post, firstRead: true })
-      else if (count !== before) changed.push({ post, firstRead: false })
+      const isAd = known?.is_ad === true
+      if (!read) firstReads.push({ post, firstRead: true, isAd })
+      else if (count !== before) changed.push({ post, firstRead: false, isAd })
     }
     return {
       social_account_id: account.id,
@@ -190,7 +193,7 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
 }
 
 /** Lo de anuncios no sale en la lista normal (oscuros o viejos): su conteo se pide directo. */
-async function adPosts(db: Db, account: CommentsAccount, reader: CommentsReader, listed: CommentPost[], now: Date): Promise<CommentPost[]> {
+async function adPosts(db: Db, account: CommentsAccount, reader: CommentsReader, listed: CommentPost[], now: Date, notes: string[]): Promise<CommentPost[]> {
   if (!reader.directLookups) return []
   const { data, error } = await db
     .from('comment_posts')
@@ -207,7 +210,8 @@ async function adPosts(db: Db, account: CommentsAccount, reader: CommentsReader,
     .slice(0, reader.directLookups)
     .map((p) => p.external_post_id)
   if (!ids.length) return []
-  const { posts, failed } = await reader.fetchPosts(ids)
+  const { posts, failed, stopped } = await reader.fetchPosts(ids)
+  if (stopped) notes.push('Anuncios: Meta negó el permiso sobre el lote; se sigue en la próxima lectura.')
   const { error: checkedError } = await db.from('comment_posts').update({ ad_checked_at: now.toISOString() }).eq('social_account_id', account.id).in('external_post_id', ids)
   if (checkedError) throw checkedError
   if (failed.length) {
@@ -222,15 +226,16 @@ async function syncAccount({ db, sleep }: Required<Pick<Deps, 'db' | 'sleep'>>, 
   const notes: string[] = []
   let ads: CommentPost[] = []
   try {
-    ads = await adPosts(db, account, reader, posts, now)
+    ads = await adPosts(db, account, reader, posts, now, notes)
   } catch (err) {
     if (isMetaTokenError(err) || isMetaRateLimit(err)) throw err
     // Lo orgánico sigue aunque falle lo de anuncios.
     notes.push(`Anuncios: ${errorMessage(err)}`)
   }
   const pending = await savePosts(db, account, [...posts, ...ads], now)
+  const direct = new Set(ads.map((p) => p.externalId))
   let failures = 0
-  for (const [index, { post, firstRead }] of pending.entries()) {
+  for (const [index, { post, firstRead, isAd }] of pending.entries()) {
     if (reader.overQuota()) {
       notes.push(META_OVER_QUOTA)
       break
@@ -241,13 +246,20 @@ async function syncAccount({ db, sleep }: Required<Pick<Deps, 'db' | 'sleep'>>, 
       comments = await reader.listComments(post.externalId)
       failures = 0
     } catch (err) {
+      // Una publicación de anuncio que no se deja leer no detiene lo orgánico: descansa y se sigue.
+      if (direct.has(post.externalId) && !isMetaTokenError(err) && !isMetaRateLimit(err)) {
+        const { error } = await db.from('comment_posts').update({ ad_unreadable_until: new Date(now.getTime() + AD_UNREADABLE_MS).toISOString() }).eq('social_account_id', account.id).eq('external_post_id', post.externalId)
+        if (error) throw error
+        notes.push(`Anuncio ${post.externalId}: ${errorMessage(err)}`)
+        continue
+      }
       if (stopsAccount(err)) throw err
       // Sin anotar el conteo: se reintenta en la siguiente lectura.
       notes.push(`Publicación ${post.externalId}: ${errorMessage(err)}`)
       if (++failures >= MAX_FAILURES_IN_A_ROW) break
       continue
     }
-    await saveComments(db, account, post.externalId, comments, firstRead, now)
+    await saveComments(db, account, post.externalId, comments, firstRead, isAd, now)
     const { error } = await db.from('comment_posts').update({ seen_count: post.commentCount, comments_read_at: now.toISOString() }).eq('social_account_id', account.id).eq('external_post_id', post.externalId)
     if (error) throw error
   }

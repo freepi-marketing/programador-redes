@@ -20,10 +20,10 @@ function makeMonitor(active: AdLink[], withSpend: string[] = [], byIds: AdLink[]
     overQuota: vi.fn(() => false),
     activeAds: vi.fn(async () => active),
     adsWithRecentSpend: vi.fn(async () => withSpend),
-    adsByIds: vi.fn(async () => byIds),
+    adsByIds: vi.fn(async () => ({ ads: byIds, failed: [] as string[], stopped: false })),
   }
 }
-const readers = vi.fn(() => ({ ownerOf: async () => null })) as never
+const readers = vi.fn(() => ({ ownerOf: async () => null, overQuota: () => false })) as never
 const run = (db: Db, r = readers) => syncAdPosts({ db, graph: {} as never, readers: r }, now)
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
@@ -81,7 +81,7 @@ describe('syncAdPosts', () => {
     expect(m.adsByIds).toHaveBeenCalledWith(['p1'])
     expect(first.data.comment_posts![0]).toMatchObject({ external_post_id: '55_1' })
 
-    const cached = { ad_account_external_id: 'act_1', ad_id: 'p1', ad_name: 'P', effective_status: 'PAUSED', created_time: ago(100), story_id: '55_1', instagram_media_id: null, instagram_user_id: null, mapping: 'ok', has_recent_spend: true, checked_at: ago(2) }
+    const cached = { ad_account_external_id: 'act_1', ad_id: 'p1', ad_name: 'P', effective_status: 'PAUSED', created_time: ago(100), story_id: '55_1', instagram_media_id: null, instagram_user_id: null, mapping: 'ok', has_recent_spend: true, checked_at: ago(2), owner_checked_at: null }
     const m2 = makeMonitor([], ['p1'])
     monitor.current = m2
     const second = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('f', 'facebook', '55')], ad_post_links: [cached] })
@@ -143,9 +143,67 @@ describe('syncAdPosts', () => {
   it('Instagram sin dueño en el creativo: solo vale si Meta confirma', async () => {
     monitor.current = makeMonitor([link('a1', { instagramMediaId: 'm1' })])
     const owner = vi.fn(async () => 'ig2')
-    const r = vi.fn((account: { external_id: string }) => ({ ownerOf: account.external_id === 'ig1' ? async () => 'otro' : owner })) as never
+    const r = vi.fn((account: { external_id: string }) => ({ overQuota: () => false, ownerOf: account.external_id === 'ig1' ? async () => 'otro' : owner })) as never
     const { db, data } = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('i1', 'instagram', 'ig1'), social('i2', 'instagram', 'ig2')] })
     await run(db, r)
     expect(data.comment_posts![0]).toMatchObject({ social_account_id: 'i2', external_post_id: 'm1' })
+  })
+
+  it('el dueño encontrado se guarda y no se vuelve a buscar', async () => {
+    monitor.current = makeMonitor([link('a1', { instagramMediaId: 'm1' })])
+    const owner = vi.fn(async () => 'ig1')
+    const r = vi.fn(() => ({ overQuota: () => false, ownerOf: owner })) as never
+    const first = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('i', 'instagram', 'ig1')] })
+    await run(first.db, r)
+    expect(first.data.ad_post_links![0]).toMatchObject({ instagram_user_id: 'ig1', owner_checked_at: now.toISOString(), mapping: 'ok' })
+
+    owner.mockClear()
+    const again = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('i', 'instagram', 'ig1')], ad_post_links: first.data.ad_post_links!, ad_post_scans: [{ ad_account_external_id: 'act_1', scanned_at: ago(2), spend_checked_at: ago(1) }] })
+    await run(again.db, r)
+    expect(owner).not.toHaveBeenCalled()
+    expect(again.data.comment_posts![0]).toMatchObject({ social_account_id: 'i', external_post_id: 'm1' })
+  })
+
+  it('pocos por corrida, lo menos revisado primero: nadie se queda sin turno', async () => {
+    const ads = ['a', 'b', 'c', 'd'].map((id) => link(id, { instagramMediaId: `m${id}` }))
+    monitor.current = makeMonitor(ads)
+    const asked: string[] = []
+    const r = vi.fn(() => ({ overQuota: () => false, ownerOf: async (m: string) => { asked.push(m); return null } })) as never
+    const stored = (id: string, checked: string | null) => ({ ad_account_external_id: 'act_1', ad_id: id, ad_name: id, instagram_media_id: `m${id}`, instagram_user_id: null, mapping: 'no_account', has_recent_spend: false, checked_at: ago(1), owner_checked_at: checked })
+    const { db } = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('i', 'instagram', 'ig1')], ad_post_links: [stored('a', ago(30)), stored('b', ago(5)), stored('c', ago(40)), stored('d', null)] })
+    await run(db, r)
+    expect(asked).toEqual(['md', 'mc', 'ma'])
+  })
+
+  it('no pregunta a cuentas en pausa; un límite pausa la cuenta', async () => {
+    monitor.current = makeMonitor([link('a1', { instagramMediaId: 'm1' }), link('a2', { instagramMediaId: 'm2' })])
+    const owner = vi.fn(async () => { throw new GraphError('x', 400, 4) })
+    const r = vi.fn(() => ({ overQuota: () => false, ownerOf: owner })) as never
+    const { db, data } = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('p', 'instagram', 'ig1', { quota_high_until: ago(-1) }), social('i', 'instagram', 'ig2')] })
+    await run(db, r)
+    expect(owner).toHaveBeenCalledTimes(1)
+    expect(data.social_accounts!.find((a) => a.id === 'i')!.quota_high_until).toBe(new Date(now.getTime() + 3_600_000).toISOString())
+  })
+
+  it('un anuncio pausado ilegible no tumba la lista: se registra y se muestra', async () => {
+    const m = makeMonitor([link('a1', { storyId: '55_77' })], ['malo'])
+    m.adsByIds = vi.fn(async () => ({ ads: [], failed: ['malo'], stopped: false }))
+    monitor.current = m
+    const { db, data } = fakeTables({ ad_accounts: [adAcc('1')], social_accounts: [social('f', 'facebook', '55')] })
+    await run(db)
+    expect(data.comment_posts).toHaveLength(1)
+    expect(data.ad_post_links!.find((l) => l.ad_id === 'malo')).toMatchObject({ mapping: 'no_id', checked_at: now.toISOString() })
+    expect(data.ad_post_scans![0]!.error).toContain('1 anuncio')
+  })
+
+  it('un permiso negado en el token más viejo prueba el siguiente', async () => {
+    const m = makeMonitor([])
+    m.activeAds = vi.fn().mockRejectedValueOnce(new GraphError('x', 403, 200)).mockResolvedValue([])
+    monitor.current = m
+    const { db, data, secretReads } = fakeTables({ ad_accounts: [adAcc('1'), adAcc('2')], social_accounts: [] })
+    await run(db)
+    expect(secretReads).toEqual(['s-1', 's-2'])
+    expect(data.ad_accounts!.every((a) => a.status === 'active')).toBe(true)
+    expect(data.ad_post_scans![0]!.error).toBeNull()
   })
 })

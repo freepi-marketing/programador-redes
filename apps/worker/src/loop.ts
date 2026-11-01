@@ -41,6 +41,15 @@ export function every(intervalMs: number, run: () => Promise<void>, now: () => n
   }
 }
 
+/** Quien llame mientras corre recibe la misma corrida: el trabajo y una petición aparte no se enciman. */
+export function singleFlight(run: () => Promise<void>): () => Promise<void> {
+  let current: Promise<void> | null = null
+  return () => {
+    current ??= run().finally(() => { current = null })
+    return current
+  }
+}
+
 /** Arranca una tarea larga sin detener el ciclo (publicar no espera) y sin encimar corridas. */
 export function inBackground(name: string, run: () => Promise<void>, log: Logger = console): () => Promise<void> {
   let running = false

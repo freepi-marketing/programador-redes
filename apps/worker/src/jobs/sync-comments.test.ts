@@ -478,6 +478,8 @@ describe('createCommentReaders', () => {
 describe('syncComments: anuncios', () => {
   const adRow = (id: string, extra: Row = {}): Row => ({ social_account_id: 'a', brand_id: 'b-a', external_post_id: id, published_at: ago(100), caption: '', permalink: null, thumbnail_url: null, seen_count: null, comments_read_at: null, is_ad: true, ad_name: 'Anuncio', ad_seen_at: ago(1), ad_checked_at: null, ad_unreadable_until: null, ...extra })
 
+  const fakeTables2 = () => fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('malo')] })
+
   it('pide directo los oscuros, no los de la lista; lee y conserva la marca', async () => {
     const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('oscuro'), adRow('organico')] })
     const r = reader([post('organico', 0)], { oscuro: [comment('c1')] })
@@ -530,6 +532,50 @@ describe('syncComments: anuncios', () => {
     await run(db, r)
     expect(data.comment_posts!.find((p) => p.external_post_id === 'malo')!.ad_unreadable_until).toBe(new Date(now.getTime() + 24 * 3_600_000).toISOString())
     expect(data.post_comments).toHaveLength(1)
+  })
+
+  it('si fallan los comentarios de un anuncio: descansa, se anota y sigue lo orgánico', async () => {
+    for (const failure of [graphError(200), graphError(100), new Error('caído')]) {
+      const { db, data } = fakeTables2()
+      const r = reader([post('org', 1, 1)], { malo: failure, org: [comment('c1')] })
+      r.fetchPosts = vi.fn(async () => ({ posts: [post('malo', 1, 24)], failed: [] }))
+      await run(db, r)
+      expect(data.comment_posts!.find((p) => p.external_post_id === 'malo')!.ad_unreadable_until).toBe(new Date(now.getTime() + 24 * 3_600_000).toISOString())
+      expect(data.post_comments!.map((c) => c.external_comment_id)).toEqual(['c1'])
+      expect(data.social_accounts![0]!.comments_error).toContain('Anuncio malo')
+      expect(data.social_accounts![0]!.status).toBe('active')
+    }
+  })
+
+  it('token o límite al leer un anuncio sí detienen la cuenta', async () => {
+    const { db, data } = fakeTables2()
+    const r = reader([], { malo: graphError(190) })
+    r.fetchPosts = vi.fn(async () => ({ posts: [post('malo', 1)], failed: [] }))
+    await run(db, r)
+    expect(data.social_accounts![0]!.status).toBe('needs_reconnect')
+  })
+
+  it('un lote detenido queda anotado', async () => {
+    const { db, data } = fakeTables2()
+    const r = reader([])
+    r.fetchPosts = vi.fn(async () => ({ posts: [], failed: [], stopped: true }))
+    await run(db, r)
+    expect(data.social_accounts![0]!.comments_error).toContain('lote')
+  })
+
+  it('orgánico viejo ya leído y luego promocionado: lo antiguo no entra como nuevo', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('org', { seen_count: 1, comments_read_at: ago(500) })] })
+    const r = reader([post('org', 3, 600)], { org: [comment('antiguo', 300), comment('reciente', 1)] })
+    await run(db, r)
+    const by = new Map(data.post_comments!.map((c) => [c.external_comment_id, c]))
+    expect(by.get('antiguo')).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(by.get('reciente')).toMatchObject({ status: 'new', notified_at: null })
+  })
+
+  it('en un orgánico sin anuncio la regla no cambia', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('org', { is_ad: false, seen_count: 1, comments_read_at: ago(500) })] })
+    await run(db, reader([post('org', 2, 600)], { org: [comment('antiguo', 300)] }))
+    expect(data.post_comments![0]).toMatchObject({ status: 'new', notified_at: null })
   })
 
   it('un token rechazado al pedir anuncios pide reconectar; otro error no detiene lo orgánico', async () => {
