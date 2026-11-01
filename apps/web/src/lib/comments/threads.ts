@@ -11,6 +11,18 @@ export function parseStatusFilter(value: string | undefined): StatusFilter {
   return value === 'todos' || value === 'respondidos' ? value : 'nuevos'
 }
 
+export type OriginFilter = 'todos' | 'organico' | 'anuncios'
+
+export const ORIGIN_FILTERS: { id: OriginFilter; label: string }[] = [
+  { id: 'todos', label: 'Todo' },
+  { id: 'organico', label: 'Orgánico' },
+  { id: 'anuncios', label: 'Anuncios' },
+]
+
+export function parseOriginFilter(value: string | undefined): OriginFilter {
+  return value === 'organico' || value === 'anuncios' ? value : 'todos'
+}
+
 const NETWORK_NAME: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' }
 
 /** Facebook puede no decir quién comentó. */

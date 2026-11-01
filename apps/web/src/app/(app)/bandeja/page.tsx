@@ -3,14 +3,14 @@ import { COMMENT_TEXT_LIMIT } from '@programador/publishers/rules'
 import { Badge, BrandDot, ButtonLink, Card, EmptyState, Notice, PageHeader, Segmented } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { countNewComments, loadInbox, type InboxAccount } from '@/lib/comments/queries'
-import { authorLabel, parseStatusFilter, STATUS_FILTERS, type CommentThread, type InboxComment } from '@/lib/comments/threads'
+import { authorLabel, ORIGIN_FILTERS, parseOriginFilter, parseStatusFilter, STATUS_FILTERS, type CommentThread, type InboxComment } from '@/lib/comments/threads'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBrands } from '@/lib/posts/queries'
 import { parseNetwork, safeHttpUrl, STATS_NETWORKS, timeAgo } from '@/lib/stats/summary'
 import { PostThumb } from '../estadisticas/post-thumb'
 import { CommentActions } from './comment-actions'
 
-type Params = { marca?: string; red?: string; estado?: string }
+type Params = { marca?: string; red?: string; estado?: string; origen?: string }
 
 function Comment({ comment, network, now }: { comment: InboxComment; network: InboxAccount['network']; now: number }) {
   const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT]
@@ -33,7 +33,7 @@ function Comment({ comment, network, now }: { comment: InboxComment; network: In
 function Thread({ thread, account, post, brands, now }: {
   thread: CommentThread
   account: InboxAccount
-  post: { caption: string; permalink: string | null; thumbnailUrl: string | null } | undefined
+  post: { caption: string; permalink: string | null; thumbnailUrl: string | null; adName: string | null } | undefined
   brands: { id: string; name: string; color: string }[]
   now: number
 }) {
@@ -48,6 +48,7 @@ function Thread({ thread, account, post, brands, now }: {
             <span>{account.display_name}</span>
             {brands.map((b) => <span key={b.id} className="inline-flex items-center gap-1"><BrandDot color={b.color} />{b.name}</span>)}
           </p>
+          {post?.adName && <p className="mt-1 flex min-w-0 items-center gap-1.5"><Badge tone="info" size="xs">Anuncio</Badge><span className="min-w-0 truncate text-meta text-fg-2">{post.adName}</span></p>}
           <p className="mt-0.5 line-clamp-2 break-words text-meta text-fg-2">{post?.caption || 'Publicación sin texto'}</p>
           {permalink && (
             <a href={permalink} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-meta text-primary-text hover:underline">
@@ -74,15 +75,16 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const brand = brands.find((b) => b.id === params.marca) ?? null
   const network = parseNetwork(params.red)
   const status = parseStatusFilter(params.estado)
+  const origin = parseOriginFilter(params.origen)
   const now = Date.now()
 
   const href = (over: Partial<Params>) => {
-    const values: Params = { marca: brand?.id, red: network ?? undefined, estado: status === 'nuevos' ? undefined : status, ...over }
+    const values: Params = { marca: brand?.id, red: network ?? undefined, estado: status === 'nuevos' ? undefined : status, origen: origin === 'todos' ? undefined : origin, ...over }
     const query = new URLSearchParams(Object.entries(values).filter(([, v]) => v) as [string, string][]).toString()
     return query ? `/bandeja?${query}` : '/bandeja'
   }
 
-  const [inbox, unread] = await Promise.all([loadInbox({ brandId: brand?.id ?? null, network, status }), countNewComments()])
+  const [inbox, unread] = await Promise.all([loadInbox({ brandId: brand?.id ?? null, network, status, origin }), countNewComments()])
   const lastSync = inbox.accounts.reduce<string | null>((latest, a) => (a.comments_synced_at && (!latest || a.comments_synced_at > latest) ? a.comments_synced_at : latest), null)
   const errors = [...inbox.firstByKey.values()].filter((a) => a.comments_error)
   const brandById = new Map(brands.map((b) => [b.id, b]))
@@ -109,6 +111,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             ...STATS_NETWORKS.map((n) => ({ label: NETWORK_LABEL[n], href: href({ red: n }), active: network === n })),
           ]} />
           <Segmented items={STATUS_FILTERS.map((s) => ({ label: s.label, href: href({ estado: s.id === 'nuevos' ? undefined : s.id }), active: status === s.id }))} />
+          <Segmented items={ORIGIN_FILTERS.map((o) => ({ label: o.label, href: href({ origen: o.id === 'todos' ? undefined : o.id }), active: origin === o.id }))} />
         </div>
       </div>
 

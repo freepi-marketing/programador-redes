@@ -75,6 +75,20 @@ isOneToOne: false
       referencedColumns: ["id","brand_id"]
     }
                   ]
+                },"ad_account_state": {
+                  Row: {
+                    "account_status": number,"ad_account_external_id": string,"amount_spent": number | null,"balance": number | null,"currency": string,"error": string | null,"spend_cap": number | null,"synced_at": string | null,"timezone_name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_status": number,"ad_account_external_id": string,"amount_spent"?: number | null,"balance"?: number | null,"currency": string,"error"?: string | null,"spend_cap"?: number | null,"synced_at"?: string | null,"timezone_name": string
+                  }
+                  Update: {
+                    "account_status"?: number,"ad_account_external_id"?: string,"amount_spent"?: number | null,"balance"?: number | null,"currency"?: string,"error"?: string | null,"spend_cap"?: number | null,"synced_at"?: string | null,"timezone_name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"ad_accounts": {
                   Row: {
                     "access_token_secret_id": string,"brand_id": string,"created_at": string,"currency": string,"external_id": string,"id": string,"last_error": string | null,"last_synced_at": string | null,"name": string,"rate_limited_until": string | null,"status": Database["public"]['Enums']["ad_account_status"],"token_expires_at": string | null
@@ -94,6 +108,34 @@ isOneToOne: false
       referencedRelation: "brands"
       referencedColumns: ["id"]
     }
+                  ]
+                },"ad_campaign_caps": {
+                  Row: {
+                    "ad_account_external_id": string,"campaign_id": string,"monthly_cap": number,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_external_id": string,"campaign_id": string,"monthly_cap": number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "ad_account_external_id"?: string,"campaign_id"?: string,"monthly_cap"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ad_campaign_state": {
+                  Row: {
+                    "ad_account_external_id": string,"campaign_id": string,"daily_budget": number | null,"effective_status": string,"lifetime_budget": number | null,"name": string,"running": boolean,"stop_time": string | null,"stopped_at": string | null,"synced_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_external_id": string,"campaign_id": string,"daily_budget"?: number | null,"effective_status": string,"lifetime_budget"?: number | null,"name"?: string,"running": boolean,"stop_time"?: string | null,"stopped_at"?: string | null,"synced_at"?: string
+                  }
+                  Update: {
+                    "ad_account_external_id"?: string,"campaign_id"?: string,"daily_budget"?: number | null,"effective_status"?: string,"lifetime_budget"?: number | null,"name"?: string,"running"?: boolean,"stop_time"?: string | null,"stopped_at"?: string | null,"synced_at"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"ad_insights_daily": {
                   Row: {
@@ -166,6 +208,48 @@ isOneToOne: false
       referencedRelation: "campaigns"
       referencedColumns: ["id","brand_id"]
     }
+                  ]
+                },"ad_post_links": {
+                  Row: {
+                    "ad_account_external_id": string,"ad_id": string,"ad_name": string,"checked_at": string,"created_time": string | null,"effective_status": string | null,"has_recent_spend": boolean,"instagram_media_id": string | null,"instagram_user_id": string | null,"mapping": string,"story_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_external_id": string,"ad_id": string,"ad_name"?: string,"checked_at"?: string,"created_time"?: string | null,"effective_status"?: string | null,"has_recent_spend"?: boolean,"instagram_media_id"?: string | null,"instagram_user_id"?: string | null,"mapping": string,"story_id"?: string | null
+                  }
+                  Update: {
+                    "ad_account_external_id"?: string,"ad_id"?: string,"ad_name"?: string,"checked_at"?: string,"created_time"?: string | null,"effective_status"?: string | null,"has_recent_spend"?: boolean,"instagram_media_id"?: string | null,"instagram_user_id"?: string | null,"mapping"?: string,"story_id"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ad_post_scans": {
+                  Row: {
+                    "ad_account_external_id": string,"ads_no_account": number,"ads_no_id": number,"ads_ok": number,"error": string | null,"scanned_at": string | null,"spend_checked_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_external_id": string,"ads_no_account"?: number,"ads_no_id"?: number,"ads_ok"?: number,"error"?: string | null,"scanned_at"?: string | null,"spend_checked_at"?: string | null
+                  }
+                  Update: {
+                    "ad_account_external_id"?: string,"ads_no_account"?: number,"ads_no_id"?: number,"ads_ok"?: number,"error"?: string | null,"scanned_at"?: string | null,"spend_checked_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"ad_spend_daily": {
+                  Row: {
+                    "ad_account_external_id": string,"campaign_id": string,"campaign_name": string,"currency": string,"day": string,"spend": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_external_id": string,"campaign_id": string,"campaign_name"?: string,"currency": string,"day": string,"spend": number
+                  }
+                  Update: {
+                    "ad_account_external_id"?: string,"campaign_id"?: string,"campaign_name"?: string,"currency"?: string,"day"?: string,"spend"?: number
+                  }
+                  Relationships: [
+                    
                   ]
                 },"allowed_emails": {
                   Row: {
@@ -269,14 +353,14 @@ isOneToOne: false
                   ]
                 },"comment_posts": {
                   Row: {
-                    "brand_id": string,"caption": string,"comments_read_at": string | null,"external_post_id": string,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
+                    "ad_checked_at": string | null,"ad_name": string | null,"ad_seen_at": string | null,"ad_unreadable_until": string | null,"brand_id": string,"caption": string,"comments_read_at": string | null,"external_post_id": string,"is_ad": boolean,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"caption"?: string,"comments_read_at"?: string | null,"external_post_id": string,"permalink"?: string | null,"published_at": string,"seen_count"?: number | null,"social_account_id": string,"thumbnail_url"?: string | null
+                    "ad_checked_at"?: string | null,"ad_name"?: string | null,"ad_seen_at"?: string | null,"ad_unreadable_until"?: string | null,"brand_id": string,"caption"?: string,"comments_read_at"?: string | null,"external_post_id": string,"is_ad"?: boolean,"permalink"?: string | null,"published_at": string,"seen_count"?: number | null,"social_account_id": string,"thumbnail_url"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"caption"?: string,"comments_read_at"?: string | null,"external_post_id"?: string,"permalink"?: string | null,"published_at"?: string,"seen_count"?: number | null,"social_account_id"?: string,"thumbnail_url"?: string | null
+                    "ad_checked_at"?: string | null,"ad_name"?: string | null,"ad_seen_at"?: string | null,"ad_unreadable_until"?: string | null,"brand_id"?: string,"caption"?: string,"comments_read_at"?: string | null,"external_post_id"?: string,"is_ad"?: boolean,"permalink"?: string | null,"published_at"?: string,"seen_count"?: number | null,"social_account_id"?: string,"thumbnail_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -556,7 +640,7 @@ isOneToOne: true
           Views: {
             "telegram_pending_comments": {
                   Row: {
-                    "account": string,"author_name": string | null,"brand": string | null,"commented_at": string,"entity": string | null,"external_id": string,"id": string,"network": string | null,"text": string
+                    "account": string,"ad_name": string | null,"author_name": string | null,"brand": string | null,"commented_at": string,"entity": string | null,"external_id": string,"id": string,"network": string | null,"text": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -736,6 +820,9 @@ isOneToOne: true
                            },
 "schedule_post_as":
 { Args: { "p_actor": string,"p_post_id": string }; Returns: undefined
+                           },
+"set_ad_campaign_cap":
+{ Args: { "p_account": string,"p_campaign": string,"p_cap": number }; Returns: undefined
                            },
 "set_post_campaign":
 { Args: { "p_campaign_id"?: string,"p_post_id": string }; Returns: undefined

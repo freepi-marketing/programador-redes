@@ -26,6 +26,8 @@ const FIRST_READS_PER_RUN = 10
 const MAX_FAILURES_IN_A_ROW = 3
 const PAUSE_MS = 200
 const ID_CHUNK = 200
+const AD_KEEP_READING_MS = 7 * 86_400_000
+const AD_UNREADABLE_MS = 24 * 3_600_000
 const MAX_ERROR_LENGTH = 1000
 const NETWORKS = ['instagram', 'facebook', 'tiktok'] as const
 const TOKEN_REJECTED = 'Meta rechazó el token; reconecta la cuenta'
@@ -54,7 +56,8 @@ export function createCommentReaders(graph: GraphClient, instagramGraph: GraphCl
     const username = account.display_name.replace(/^@/, '') || null
     if (account.network === 'instagram') {
       const client = isInstagramLogin((account.meta ?? {}) as Record<string, unknown>) ? instagramGraph : graph
-      return instagramComments(client, { externalId: account.external_id, username }, token)
+      // `ids` no está confirmado en graph.instagram.com: con ese login van de una en una.
+      return instagramComments(client, { externalId: account.external_id, username, batch: client !== instagramGraph }, token)
     }
     if (account.network === 'facebook') return facebookComments(graph, { externalId: account.external_id }, token)
     // En TikTok el token guardado es la llave de Zernio y external_id es la cuenta en Zernio.
@@ -186,10 +189,46 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
   return [...changed, ...firstReads.sort(newestFirst).slice(0, FIRST_READS_PER_RUN)].sort(newestFirst).slice(0, POSTS_PER_RUN)
 }
 
+/** Lo de anuncios no sale en la lista normal (oscuros o viejos): su conteo se pide directo. */
+async function adPosts(db: Db, account: CommentsAccount, reader: CommentsReader, listed: CommentPost[], now: Date): Promise<CommentPost[]> {
+  if (!reader.directLookups) return []
+  const { data, error } = await db
+    .from('comment_posts')
+    .select('external_post_id, ad_seen_at, ad_checked_at, ad_unreadable_until')
+    .eq('social_account_id', account.id)
+    .eq('is_ad', true)
+  if (error) throw error
+  const inList = new Set(listed.map((p) => p.externalId))
+  const stamp = (value: string | null | undefined) => (value ? Date.parse(value) : 0)
+  const ids = (data ?? [])
+    .filter((p) => !inList.has(p.external_post_id))
+    .filter((p) => now.getTime() - stamp(p.ad_seen_at) < AD_KEEP_READING_MS && stamp(p.ad_unreadable_until) <= now.getTime())
+    .sort((a, b) => stamp(a.ad_checked_at) - stamp(b.ad_checked_at))
+    .slice(0, reader.directLookups)
+    .map((p) => p.external_post_id)
+  if (!ids.length) return []
+  const { posts, failed } = await reader.fetchPosts(ids)
+  const { error: checkedError } = await db.from('comment_posts').update({ ad_checked_at: now.toISOString() }).eq('social_account_id', account.id).in('external_post_id', ids)
+  if (checkedError) throw checkedError
+  if (failed.length) {
+    const { error: failedError } = await db.from('comment_posts').update({ ad_unreadable_until: new Date(now.getTime() + AD_UNREADABLE_MS).toISOString() }).eq('social_account_id', account.id).in('external_post_id', failed)
+    if (failedError) throw failedError
+  }
+  return posts
+}
+
 async function syncAccount({ db, sleep }: Required<Pick<Deps, 'db' | 'sleep'>>, account: CommentsAccount, reader: CommentsReader, now: Date): Promise<string | null> {
   const posts = await reader.listPosts(new Date(now.getTime() - LOOKBACK_MS))
-  const pending = await savePosts(db, account, posts, now)
   const notes: string[] = []
+  let ads: CommentPost[] = []
+  try {
+    ads = await adPosts(db, account, reader, posts, now)
+  } catch (err) {
+    if (isMetaTokenError(err) || isMetaRateLimit(err)) throw err
+    // Lo orgánico sigue aunque falle lo de anuncios.
+    notes.push(`Anuncios: ${errorMessage(err)}`)
+  }
+  const pending = await savePosts(db, account, [...posts, ...ads], now)
   let failures = 0
   for (const [index, { post, firstRead }] of pending.entries()) {
     if (reader.overQuota()) {

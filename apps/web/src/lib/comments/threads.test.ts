@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authorLabel, buildThreads, parseStatusFilter, type InboxComment } from './threads'
+import { authorLabel, buildThreads, parseOriginFilter, parseStatusFilter, type InboxComment } from './threads'
 
 const row = (id: string, extra: Partial<InboxComment> = {}): InboxComment => ({
   id, accountKey: 'instagram:ig', socialAccountId: 'a', externalCommentId: id, externalPostId: 'p1', parentExternalId: null,
@@ -83,5 +83,14 @@ describe('buildThreads', () => {
   it('Respondidos: hilos con algo respondido', () => {
     const rows = [row('a', { status: 'answered' }), row('b', { status: 'new' })]
     expect(buildThreads(rows, 'respondidos').map((t) => t.root.id)).toEqual(['a'])
+  })
+})
+
+describe('filtro de origen', () => {
+  it('solo acepta los conocidos; por defecto, todo', () => {
+    expect(parseOriginFilter('anuncios')).toBe('anuncios')
+    expect(parseOriginFilter('organico')).toBe('organico')
+    expect(parseOriginFilter(undefined)).toBe('todos')
+    expect(parseOriginFilter('otro')).toBe('todos')
   })
 })

@@ -55,6 +55,9 @@ const comment = (id: string, hoursOld = 1, extra: Partial<RemoteComment> = {}): 
 
 function reader(posts: CommentPost[], comments: Record<string, RemoteComment[] | Error> = {}, overQuota = () => false): CommentsReader {
   return {
+    directLookups: 50,
+    fetchPosts: vi.fn(async () => ({ posts: [], failed: [] })),
+    ownerOf: vi.fn(async () => null),
     listPosts: vi.fn(async () => posts),
     listComments: vi.fn(async (id: string) => {
       const result = comments[id] ?? []
@@ -469,5 +472,78 @@ describe('createCommentReaders', () => {
       expect(typeof r.listPosts).toBe('function')
     }
     expect(() => readers({ network: 'youtube', external_id: 'x', display_name: 'y', meta: {} }, 'T')).toThrow(/Red sin/)
+  })
+})
+
+describe('syncComments: anuncios', () => {
+  const adRow = (id: string, extra: Row = {}): Row => ({ social_account_id: 'a', brand_id: 'b-a', external_post_id: id, published_at: ago(100), caption: '', permalink: null, thumbnail_url: null, seen_count: null, comments_read_at: null, is_ad: true, ad_name: 'Anuncio', ad_seen_at: ago(1), ad_checked_at: null, ad_unreadable_until: null, ...extra })
+
+  it('pide directo los oscuros, no los de la lista; lee y conserva la marca', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('oscuro'), adRow('organico')] })
+    const r = reader([post('organico', 0)], { oscuro: [comment('c1')] })
+    r.fetchPosts = vi.fn(async () => ({ posts: [post('oscuro', 1, 24, { caption: 'Real' })], failed: [] }))
+    await run(db, r)
+    expect(r.fetchPosts).toHaveBeenCalledWith(['oscuro'])
+    const row = data.comment_posts!.find((p) => p.external_post_id === 'oscuro')!
+    expect(row).toMatchObject({ is_ad: true, ad_name: 'Anuncio', caption: 'Real', seen_count: 1 })
+    expect(row.ad_checked_at).toBe(now.toISOString())
+    expect(data.post_comments!.map((c) => c.external_comment_id)).toEqual(['c1'])
+  })
+
+  it('primera lectura: más viejo de 48 h queda leído y sin aviso', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('oscuro')] })
+    const r = reader([], { oscuro: [comment('viejo', 72), comment('nuevo', 1)] })
+    r.fetchPosts = vi.fn(async () => ({ posts: [post('oscuro', 2)], failed: [] }))
+    await run(db, r)
+    const by = new Map(data.post_comments!.map((c) => [c.external_comment_id, c]))
+    expect(by.get('viejo')).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(by.get('nuevo')).toMatchObject({ status: 'new', notified_at: null })
+  })
+
+  it('sin cambio de conteo no gasta en comentarios', async () => {
+    const { db } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('oscuro', { seen_count: 2, comments_read_at: ago(1) })] })
+    const r = reader([])
+    r.fetchPosts = vi.fn(async () => ({ posts: [post('oscuro', 2)], failed: [] }))
+    await run(db, r)
+    expect(r.listComments).not.toHaveBeenCalled()
+  })
+
+  it('el mismo comentario en dos medios de un anuncio queda una vez', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('m1'), adRow('m2')] })
+    const r = reader([], { m1: [comment('c1')], m2: [comment('c1')] })
+    r.fetchPosts = vi.fn(async () => ({ posts: [post('m1', 1), post('m2', 1)], failed: [] }))
+    await run(db, r)
+    expect(data.post_comments!.filter((c) => c.external_comment_id === 'c1')).toHaveLength(1)
+  })
+
+  it('no pide lo que dejó de verse hace más de 7 días, ni lo que descansa', async () => {
+    const { db } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('viejo', { ad_seen_at: ago(24 * 8) }), adRow('descansa', { ad_unreadable_until: ago(-1) })] })
+    const r = reader([])
+    await run(db, r)
+    expect(r.fetchPosts).not.toHaveBeenCalled()
+  })
+
+  it('lo que Meta no deja leer descansa 24 h y lo orgánico sigue', async () => {
+    const { db, data } = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('malo')] })
+    const r = reader([post('org', 1)], { org: [comment('c1')] })
+    r.fetchPosts = vi.fn(async () => ({ posts: [], failed: ['malo'] }))
+    await run(db, r)
+    expect(data.comment_posts!.find((p) => p.external_post_id === 'malo')!.ad_unreadable_until).toBe(new Date(now.getTime() + 24 * 3_600_000).toISOString())
+    expect(data.post_comments).toHaveLength(1)
+  })
+
+  it('un token rechazado al pedir anuncios pide reconectar; otro error no detiene lo orgánico', async () => {
+    const one = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('x')] })
+    const bad = reader([])
+    bad.fetchPosts = vi.fn(async () => { throw graphError(190) })
+    await run(one.db, bad)
+    expect(one.data.social_accounts![0]!.status).toBe('needs_reconnect')
+
+    const two = fakeDb({ social_accounts: [acc('a')], comment_posts: [adRow('x')] })
+    const flaky = reader([post('org', 1)], { org: [comment('c1')] })
+    flaky.fetchPosts = vi.fn(async () => { throw new Error('caído') })
+    await run(two.db, flaky)
+    expect(two.data.post_comments).toHaveLength(1)
+    expect(two.data.social_accounts![0]!.comments_error).toContain('Anuncios: caído')
   })
 })

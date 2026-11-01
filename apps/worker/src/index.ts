@@ -9,6 +9,7 @@ import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
 import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
 import { syncAdInsights } from './jobs/sync-ad-insights'
+import { syncAdPosts } from './jobs/sync-ad-posts'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever } from './loop'
@@ -55,6 +56,8 @@ await runForever(
     { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
     // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
+    // Revisa cada 5 minutos; cada cuenta publicitaria se lee como máximo cada hora (guardado en base: reiniciar no gasta).
+    { name: 'sync-ad-posts', run: every(5 * 60_000, inBackground('sync-ad-posts', () => syncAdPosts({ db, graph, readers: commentReaders }))) },
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
     ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL }))) }] : []),

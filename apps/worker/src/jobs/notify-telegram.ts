@@ -134,13 +134,14 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console }: D
     if (!open()) break
     if (group.length > COMMENTS_BEFORE_SUMMARY) {
       const c = group[0]!
-      const text = lines(`💬 ¡${group.length} comentarios nuevos!`, who(c), panel('/bandeja'))
+      const onAds = group.filter((g) => g.ad_name).length
+      const text = lines(`💬 ¡${group.length} comentarios nuevos!`, who(c), onAds > 0 && (onAds === group.length ? 'En anuncios' : `${onAds} en anuncios`), panel('/bandeja'))
       if (await deliver('comment', group.map((g) => g.entity!), 0, text)) await markNotified(group.map((g) => g.id!))
       continue
     }
     for (const c of group) {
       if (!open()) break
-      const text = lines(`💬 ${c.author_name || 'Alguien'} comentó`, who({ brand: c.brand, network: c.network }), truncate(c.text || '(sin texto)', MAX_FREE_TEXT), panel('/bandeja'))
+      const text = lines(`💬 ${c.author_name || 'Alguien'} comentó`, who({ brand: c.brand, network: c.network }), c.ad_name && `en anuncio: ${truncate(c.ad_name, 120)}`, truncate(c.text || '(sin texto)', MAX_FREE_TEXT), panel('/bandeja'))
       if (await deliver('comment', [c.entity!], 0, text)) await markNotified([c.id!])
     }
   }

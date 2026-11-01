@@ -279,3 +279,21 @@ describe('tope por corrida', () => {
     expect(b.sent).toHaveLength(6)
   })
 })
+
+describe('comentarios en anuncios', () => {
+  it('el aviso dice en qué anuncio; el orgánico no menciona nada', async () => {
+    const { db } = fakeDb({ comments: [comment('c1', 'a', { ad_name: 'Promo noviembre' }), comment('c2', 'a', { ad_name: null })] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toContain('en anuncio: Promo noviembre')
+    expect(telegram.sent[1]).not.toContain('anuncio')
+  })
+
+  it('el resumen de muchos dice cuántos son de anuncios', async () => {
+    const many = Array.from({ length: 6 }, (_, i) => comment(`c${i}`, 'a', { ad_name: i < 2 ? 'Promo' : null }))
+    const { db } = fakeDb({ comments: many })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toContain('2 en anuncios')
+  })
+})

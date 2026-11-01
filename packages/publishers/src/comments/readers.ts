@@ -1,5 +1,5 @@
 import { businessUsage, num, unix } from '../stats/graph-reader'
-import type { CallOptions, GraphClient, GraphParams } from '../meta/graph'
+import { GraphError, type CallOptions, type GraphClient, type GraphParams } from '../meta/graph'
 import type { ZernioClient, ZernioInboxComment } from '../zernio/client'
 
 export interface CommentPost {
@@ -27,6 +27,12 @@ export interface CommentsReader {
   listComments(postId: string): Promise<RemoteComment[]>
   /** Meta avisó que la cuenta va sobre el uso permitido: mejor no pedir más en esta corrida. */
   overQuota(): boolean
+  /** Publicaciones que no salen en la lista (las de anuncios): por id, con conteo. `failed` son las que Meta no deja leer. */
+  fetchPosts(ids: string[]): Promise<{ posts: CommentPost[]; failed: string[] }>
+  /** Cuántas publicaciones conviene pedir así por corrida. */
+  directLookups: number
+  /** Dueño de una publicación de Instagram; null si Meta no lo dice. */
+  ownerOf(postId: string): Promise<string | null>
 }
 
 const POSTS_PER_LIST = 50
@@ -37,6 +43,10 @@ const COMMENTS_PER_PAGE = 50
 // Se pide lo más nuevo primero: un hilo enorme no gasta cuota de más.
 const MAX_COMMENT_PAGES = 3
 const USAGE_LIMIT = 75
+const IDS_PER_CALL = 50
+const SINGLE_LOOKUPS = 10
+// Parámetro inválido o sin permiso sobre un id: no es razón para detener la cuenta.
+const rejectsId = (err: unknown) => err instanceof GraphError && err.code !== undefined && (err.code === 100 || err.code === 10 || (err.code >= 200 && err.code < 300))
 
 interface Page<T> {
   data?: T[]
@@ -64,7 +74,37 @@ function graphAccess(graph: GraphClient, token: string) {
     }
     return items.slice(0, maxItems)
   }
-  return { pages, overQuota: () => over }
+  /** `ids` ahorra llamadas, pero un id malo tumba el lote: se parte a la mitad hasta aislarlo. */
+  async function lookup<T>(ids: string[], fields: string, batch: boolean): Promise<{ found: T[]; failed: string[] }> {
+    const found: T[] = []
+    const failed: string[] = []
+    async function read(chunk: string[]): Promise<void> {
+      if (over || !chunk.length) return
+      try {
+        if (chunk.length === 1) {
+          found.push(await get<T>(chunk[0]!, { fields }))
+          return
+        }
+        const map = await get<Record<string, T>>('', { ids: chunk.join(','), fields })
+        for (const id of chunk) {
+          if (map[id]) found.push(map[id]!)
+          else failed.push(id)
+        }
+      } catch (err) {
+        if (!rejectsId(err)) throw err
+        if (chunk.length === 1) failed.push(chunk[0]!)
+        else {
+          const half = Math.ceil(chunk.length / 2)
+          await read(chunk.slice(0, half))
+          await read(chunk.slice(half))
+        }
+      }
+    }
+    const size = batch ? IDS_PER_CALL : 1
+    for (let i = 0; i < ids.length; i += size) await read(ids.slice(i, i + size))
+    return { found, failed }
+  }
+  return { pages, lookup, get, overQuota: () => over }
 }
 
 interface IgMedia {
@@ -89,8 +129,17 @@ const IG_POST_FIELDS = 'id,caption,permalink,thumbnail_url,media_url,timestamp,c
 const IG_COMMENT_FIELDS = 'id,text,username,timestamp'
 
 /** Sirve con los dos hosts de Graph: quien llama pasa el cliente según cómo se conectó la cuenta. */
-export function instagramComments(graph: GraphClient, account: { externalId: string; username: string | null }, token: string): CommentsReader {
+export function instagramComments(graph: GraphClient, account: { externalId: string; username: string | null; batch?: boolean }, token: string): CommentsReader {
   const access = graphAccess(graph, token)
+  const batch = account.batch ?? true
+  const toPost = (m: IgMedia): CommentPost => ({
+    externalId: m.id,
+    publishedAt: m.timestamp,
+    caption: m.caption ?? '',
+    permalink: m.permalink ?? null,
+    thumbnailUrl: m.thumbnail_url ?? m.media_url ?? null,
+    commentCount: num(m.comments_count),
+  })
   const own = account.username?.toLowerCase() ?? null
   const toComment = (c: IgComment, parent: string | null): RemoteComment => ({
     externalId: c.id,
@@ -104,14 +153,16 @@ export function instagramComments(graph: GraphClient, account: { externalId: str
     overQuota: access.overQuota,
     async listPosts(since) {
       const media = await access.pages<IgMedia>(`${account.externalId}/media`, { fields: IG_POST_FIELDS, limit: POSTS_PER_LIST, since: unix(since) }, MAX_POST_PAGES, MAX_POSTS)
-      return media.map((m) => ({
-        externalId: m.id,
-        publishedAt: m.timestamp,
-        caption: m.caption ?? '',
-        permalink: m.permalink ?? null,
-        thumbnailUrl: m.thumbnail_url ?? m.media_url ?? null,
-        commentCount: num(m.comments_count),
-      }))
+      return media.map(toPost)
+    },
+    directLookups: batch ? IDS_PER_CALL : SINGLE_LOOKUPS,
+    async fetchPosts(ids) {
+      const { found, failed } = await access.lookup<IgMedia>(ids, IG_POST_FIELDS, batch)
+      return { posts: found.map(toPost), failed }
+    },
+    async ownerOf(postId) {
+      const { owner } = await access.get<{ owner?: { id?: string } }>(postId, { fields: 'owner' })
+      return owner?.id ?? null
     },
     async listComments(postId) {
       const comments = await access.pages<IgComment>(`${postId}/comments`, {
@@ -145,19 +196,26 @@ const FB_POST_FIELDS = 'id,message,permalink_url,full_picture,created_time,comme
 
 export function facebookComments(graph: GraphClient, account: { externalId: string }, token: string): CommentsReader {
   const access = graphAccess(graph, token)
+  const toPost = (p: FbPost): CommentPost => ({
+    externalId: p.id,
+    publishedAt: p.created_time,
+    caption: p.message ?? '',
+    permalink: p.permalink_url ?? null,
+    thumbnailUrl: p.full_picture ?? null,
+    commentCount: num(p.comments?.summary?.total_count),
+  })
   return {
     overQuota: access.overQuota,
     async listPosts(since) {
       const posts = await access.pages<FbPost>(`${account.externalId}/published_posts`, { fields: FB_POST_FIELDS, limit: POSTS_PER_LIST, since: unix(since) }, MAX_POST_PAGES, MAX_POSTS)
-      return posts.map((p) => ({
-        externalId: p.id,
-        publishedAt: p.created_time,
-        caption: p.message ?? '',
-        permalink: p.permalink_url ?? null,
-        thumbnailUrl: p.full_picture ?? null,
-        commentCount: num(p.comments?.summary?.total_count),
-      }))
+      return posts.map(toPost)
     },
+    directLookups: IDS_PER_CALL,
+    async fetchPosts(ids) {
+      const { found, failed } = await access.lookup<FbPost>(ids, FB_POST_FIELDS, true)
+      return { posts: found.map(toPost), failed }
+    },
+    ownerOf: async () => null,
     async listComments(postId) {
       const comments = await access.pages<FbComment>(`${postId}/comments`, {
         fields: 'id,message,created_time,from{id,name},parent{id}',
@@ -191,6 +249,9 @@ export function tiktokComments(zernio: ZernioClient, account: { externalId: stri
   })
   return {
     overQuota: () => false,
+    directLookups: 0,
+    fetchPosts: async () => ({ posts: [], failed: [] }),
+    ownerOf: async () => null,
     async listPosts(since) {
       const posts = await zernio.listCommentedPosts({ platform: 'tiktok', accountId: account.externalId, since: since.toISOString(), limit: POSTS_PER_LIST })
       return posts.filter((p) => p.accountId === account.externalId).map((p) => ({

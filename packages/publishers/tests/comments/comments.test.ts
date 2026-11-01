@@ -226,3 +226,67 @@ describe('responder', () => {
     expect(COMMENT_TEXT_LIMIT).toEqual({ instagram: 2200, facebook: 8000, tiktok: 150 })
   })
 })
+
+describe('publicaciones por id (anuncios)', () => {
+  const ig = (batch = true) => instagramComments(graph, { externalId: 'IG', username: 'marca', batch }, 'T')
+  const fb = () => facebookComments(graph, { externalId: 'P' }, 'T')
+  const media = (id: string) => ({ id, caption: 'x', timestamp: '2026-10-20T12:00:00+0000', comments_count: 2 })
+
+  it('Instagram: una llamada con ids y conteo', async () => {
+    const calls: URLSearchParams[] = []
+    server.use(http.get(`${G}/`, ({ request }) => {
+      calls.push(new URL(request.url).searchParams)
+      return HttpResponse.json({ m1: media('m1'), m2: media('m2') })
+    }))
+    const { posts, failed } = await ig().fetchPosts(['m1', 'm2'])
+    expect(posts.map((p) => [p.externalId, p.commentCount])).toEqual([['m1', 2], ['m2', 2]])
+    expect(failed).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.get('ids')).toBe('m1,m2')
+    expect(calls[0]!.get('fields')).toContain('comments_count')
+  })
+
+  it('Facebook: pide el total con filter(stream)', async () => {
+    let fields: string | null = ''
+    server.use(http.get(`${G}/`, ({ request }) => {
+      fields = new URL(request.url).searchParams.get('fields')
+      return HttpResponse.json({ P_1: { id: 'P_1', created_time: '2026-10-20T12:00:00+0000', comments: { summary: { total_count: 4 } } }, P_2: { id: 'P_2', created_time: '2026-10-20T12:00:00+0000' } })
+    }))
+    const { posts } = await fb().fetchPosts(['P_1', 'P_2'])
+    expect(posts[0]!.commentCount).toBe(4)
+    expect(posts[1]!.commentCount).toBeNull()
+    expect(fields).toContain('comments.filter(stream).summary(true).limit(0)')
+  })
+
+  it('un id malo no tumba el lote: se aísla', async () => {
+    const bad = () => HttpResponse.json({ error: { code: 100, message: 'no existe' } }, { status: 400 })
+    server.use(
+      http.get(`${G}/`, ({ request }) => {
+        const ids = new URL(request.url).searchParams.get('ids')!.split(',')
+        return ids.includes('malo') ? bad() : HttpResponse.json(Object.fromEntries(ids.map((id) => [id, media(id)])))
+      }),
+      http.get(`${G}/malo`, bad),
+      http.get(`${G}/m3`, () => HttpResponse.json(media('m3'))),
+    )
+    const { posts, failed } = await ig().fetchPosts(['m1', 'm2', 'm3', 'malo'])
+    expect(posts.map((p) => p.externalId).sort()).toEqual(['m1', 'm2', 'm3'])
+    expect(failed).toEqual(['malo'])
+  })
+
+  it('un token rechazado sí se propaga', async () => {
+    server.use(http.get(`${G}/`, () => HttpResponse.json({ error: { code: 190, message: 'x' } }, { status: 400 })))
+    await expect(ig().fetchPosts(['m1', 'm2'])).rejects.toBeInstanceOf(GraphError)
+  })
+
+  it('sin lotes va de una en una y promete pocas por corrida', async () => {
+    server.use(http.get(`${G}/m1`, () => HttpResponse.json(media('m1'))), http.get(`${G}/m2`, () => HttpResponse.json(media('m2'))))
+    const r = ig(false)
+    expect(r.directLookups).toBe(10)
+    expect((await r.fetchPosts(['m1', 'm2'])).posts).toHaveLength(2)
+  })
+
+  it('dueño de un medio de Instagram', async () => {
+    server.use(http.get(`${G}/m1`, () => HttpResponse.json({ id: 'm1', owner: { id: 'ig9' } })))
+    expect(await ig().ownerOf('m1')).toBe('ig9')
+  })
+})

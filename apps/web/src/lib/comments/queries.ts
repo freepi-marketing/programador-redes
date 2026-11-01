@@ -2,7 +2,7 @@ import 'server-only'
 import { createClient } from '@/lib/supabase/server'
 import type { Network } from '@programador/publishers/rules'
 import { accountKey, type StatsNetwork } from '@/lib/stats/summary'
-import { buildThreads, type CommentStatus, type InboxComment, type StatusFilter } from './threads'
+import { buildThreads, type CommentStatus, type InboxComment, type OriginFilter, type StatusFilter } from './threads'
 
 const MATCHING_LIMIT = 100
 const THREAD_ROWS_LIMIT = 1000
@@ -28,9 +28,10 @@ export interface InboxPost {
   caption: string
   permalink: string | null
   thumbnailUrl: string | null
+  adName: string | null
 }
 
-export async function loadInbox({ brandId, network, status }: { brandId: string | null; network: StatsNetwork | null; status: StatusFilter }) {
+export async function loadInbox({ brandId, network, status, origin }: { brandId: string | null; network: StatsNetwork | null; status: StatusFilter; origin: OriginFilter }) {
   const supabase = await createClient()
   const { data: accountRows, error: accountsError } = await supabase
     .from('social_accounts')
@@ -58,6 +59,17 @@ export async function loadInbox({ brandId, network, status }: { brandId: string 
   let matching = supabase.from('post_comments').select('external_post_id').in('social_account_id', ids).order('commented_at', { ascending: false }).limit(MATCHING_LIMIT)
   if (status === 'nuevos') matching = matching.eq('status', 'new').eq('is_own', false)
   if (status === 'respondidos') matching = matching.eq('status', 'answered')
+  if (origin !== 'todos') {
+    const { data: adPosts, error: adError } = await supabase.from('comment_posts').select('external_post_id').in('social_account_id', ids).eq('is_ad', true)
+    if (adError) throw new Error(adError.message)
+    const adIds = (adPosts ?? []).map((p) => p.external_post_id)
+    if (origin === 'anuncios') {
+      if (!adIds.length) return empty
+      matching = matching.in('external_post_id', adIds)
+    } else if (adIds.length) {
+      matching = matching.not('external_post_id', 'in', `(${adIds.map((id) => `"${id}"`).join(',')})`)
+    }
+  }
   const { data: matched, error: matchError } = await matching
   if (matchError) throw new Error(matchError.message)
   const postIds = [...new Set((matched ?? []).map((m) => m.external_post_id))]
@@ -71,7 +83,7 @@ export async function loadInbox({ brandId, network, status }: { brandId: string 
       .in('external_post_id', postIds)
       .order('commented_at', { ascending: false })
       .limit(THREAD_ROWS_LIMIT),
-    supabase.from('comment_posts').select('social_account_id, external_post_id, caption, permalink, thumbnail_url').in('social_account_id', ids).in('external_post_id', postIds),
+    supabase.from('comment_posts').select('social_account_id, external_post_id, caption, permalink, thumbnail_url, is_ad, ad_name').in('social_account_id', ids).in('external_post_id', postIds),
   ])
   if (comments.error) throw new Error(comments.error.message)
   if (posts.error) throw new Error(posts.error.message)
@@ -91,7 +103,7 @@ export async function loadInbox({ brandId, network, status }: { brandId: string 
   }))
   const postMap = new Map<string, InboxPost>((posts.data ?? []).map((p) => [
     `${keyById.get(p.social_account_id)}|${p.external_post_id}`,
-    { caption: p.caption, permalink: p.permalink, thumbnailUrl: p.thumbnail_url },
+    { caption: p.caption, permalink: p.permalink, thumbnailUrl: p.thumbnail_url, adName: p.is_ad ? p.ad_name ?? 'Anuncio' : null },
   ]))
   return { ...empty, threads: buildThreads(rows, status), posts: postMap, capped: (matched?.length ?? 0) >= MATCHING_LIMIT }
 }
