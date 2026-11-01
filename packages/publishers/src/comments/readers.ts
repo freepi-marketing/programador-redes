@@ -30,6 +30,9 @@ export interface CommentsReader {
 }
 
 const POSTS_PER_LIST = 50
+const MAX_POSTS = 100
+// Meta puede dar páginas cortas: tope de llamadas para que una visita siga siendo barata.
+const MAX_POST_PAGES = 4
 const COMMENTS_PER_PAGE = 50
 // Se pide lo más nuevo primero: un hilo enorme no gasta cuota de más.
 const MAX_COMMENT_PAGES = 3
@@ -47,10 +50,10 @@ function graphAccess(graph: GraphClient, token: string) {
   }
   const get = <T>(path: string, params: GraphParams) => graph.get<T>(path, { ...params, access_token: token }, call)
   /** De `paging.next` solo sirven los parámetros, nunca su host ni su token. */
-  async function pages<T>(path: string, params: GraphParams): Promise<T[]> {
+  async function pages<T>(path: string, params: GraphParams, maxPages = MAX_COMMENT_PAGES, maxItems = Infinity): Promise<T[]> {
     const items: T[] = []
     let current = params
-    for (let page = 0; page < MAX_COMMENT_PAGES; page++) {
+    for (let page = 0; page < maxPages && items.length < maxItems; page++) {
       const { data, paging } = await get<Page<T>>(path, current)
       items.push(...(data ?? []))
       if (over || !paging?.next || !data?.length) break
@@ -59,9 +62,9 @@ function graphAccess(graph: GraphClient, token: string) {
       next.searchParams.delete('appsecret_proof')
       current = Object.fromEntries(next.searchParams)
     }
-    return items
+    return items.slice(0, maxItems)
   }
-  return { get, pages, overQuota: () => over }
+  return { pages, overQuota: () => over }
 }
 
 interface IgMedia {
@@ -100,8 +103,8 @@ export function instagramComments(graph: GraphClient, account: { externalId: str
   return {
     overQuota: access.overQuota,
     async listPosts(since) {
-      const { data } = await access.get<Page<IgMedia>>(`${account.externalId}/media`, { fields: IG_POST_FIELDS, limit: POSTS_PER_LIST, since: unix(since) })
-      return (data ?? []).map((m) => ({
+      const media = await access.pages<IgMedia>(`${account.externalId}/media`, { fields: IG_POST_FIELDS, limit: POSTS_PER_LIST, since: unix(since) }, MAX_POST_PAGES, MAX_POSTS)
+      return media.map((m) => ({
         externalId: m.id,
         publishedAt: m.timestamp,
         caption: m.caption ?? '',
@@ -145,8 +148,8 @@ export function facebookComments(graph: GraphClient, account: { externalId: stri
   return {
     overQuota: access.overQuota,
     async listPosts(since) {
-      const { data } = await access.get<Page<FbPost>>(`${account.externalId}/published_posts`, { fields: FB_POST_FIELDS, limit: POSTS_PER_LIST, since: unix(since) })
-      return (data ?? []).map((p) => ({
+      const posts = await access.pages<FbPost>(`${account.externalId}/published_posts`, { fields: FB_POST_FIELDS, limit: POSTS_PER_LIST, since: unix(since) }, MAX_POST_PAGES, MAX_POSTS)
+      return posts.map((p) => ({
         externalId: p.id,
         publishedAt: p.created_time,
         caption: p.message ?? '',

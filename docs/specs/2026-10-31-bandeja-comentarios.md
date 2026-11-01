@@ -29,15 +29,18 @@ La cuota de lectura es la misma de publicar: primero no gastar.
 
 1. Cada 5 minutos, en segundo plano. Solo cuentas activas sin leer en 15 minutos, hasta 10 por corrida.
 2. Las filas con la misma red y `external_id` (una cuenta en dos marcas) se leen una vez: la más vieja es la canónica, y una fila nueva no la cambia.
-3. Por cuenta, una llamada: publicaciones de los últimos 30 días con su conteo.
-4. Solo se piden comentarios donde el conteo cambió, hasta 30 publicaciones por corrida, las más nuevas primero.
-5. Publicación nunca leída: con más de 14 días solo se anota el conteo; con 0 comentarios también. Sigue sin leerse (`comments_read_at` null) hasta que se piden sus comentarios.
+3. Por cuenta, publicaciones de los últimos 90 días (hasta 100) con su conteo: una o dos llamadas, cuatro como tope.
+4. Ya leídas, solo se piden comentarios donde el conteo cambió, hasta 30 publicaciones por corrida, las más nuevas primero. El conteo solo avanza tras una lectura exitosa.
+5. Publicación nunca leída (`comments_read_at` null) con comentarios: primera lectura, hasta 10 por cuenta y corrida, las más nuevas primero. Con 0 comentarios queda leída sin llamada.
 6. Con uso de Meta sobre 75 % o un límite, `quota_high_until` pausa una hora las lecturas de estadísticas y comentarios; publicar no lo mira.
 
 Facebook usa `comments.filter(stream).summary(true).limit(0)` porque con `toplevel` el total no cuenta respuestas
 y una respuesta nueva pasaría sin verse. `comments_count` de Instagram ya las incluye.
 
-Primera lectura: lo de más de 48 h entra como `read`. En el primer llenado de la cuenta todo entra con `notified_at`;
+Fuera de alcance: un comentario en una publicación de más de 90 días no se ve, y tampoco los comentarios en anuncios
+de publicaciones ocultas (dark posts), que no salen en `/media` ni en `published_posts`.
+
+Primera lectura: lo de más de 48 h entra como `read` y avisado. En el primer llenado de la cuenta todo entra con `notified_at`;
 después, solo lo viejo. Los comentarios propios entran como `read` y notificados. Releer no cambia `status`.
 
 Errores: límite de Meta (o uso sobre 75 %) detiene la cuenta; solo `isMetaTokenError` pide reconectar y con el guard

@@ -15,16 +15,30 @@ const since = new Date('2026-10-01T00:00:00Z')
 describe('Instagram', () => {
   const reader = () => instagramComments(graph, { externalId: 'IG', username: 'marca' }, 'T')
 
-  it('lista publicaciones en una llamada con su conteo', async () => {
+  it('lista publicaciones con su conteo', async () => {
     let params = new URLSearchParams()
     server.use(http.get(`${G}/IG/media`, ({ request }) => {
       params = new URL(request.url).searchParams
-      return HttpResponse.json({ data: [{ id: 'm1', caption: 'Hola', permalink: 'https://ig/m1', thumbnail_url: 'https://cdn/t.jpg', media_url: 'https://cdn/m.mp4', timestamp: '2026-10-20T12:00:00+0000', comments_count: 3 }], paging: { next: 'https://x/?after=1' } })
+      return HttpResponse.json({ data: [{ id: 'm1', caption: 'Hola', permalink: 'https://ig/m1', thumbnail_url: 'https://cdn/t.jpg', media_url: 'https://cdn/m.mp4', timestamp: '2026-10-20T12:00:00+0000', comments_count: 3 }] })
     }))
     expect(await reader().listPosts(since)).toEqual([{ externalId: 'm1', publishedAt: '2026-10-20T12:00:00+0000', caption: 'Hola', permalink: 'https://ig/m1', thumbnailUrl: 'https://cdn/t.jpg', commentCount: 3 }])
     expect(params.get('fields')).toContain('comments_count')
     expect(params.get('since')).toBe(String(since.getTime() / 1000))
     expect(params.get('limit')).toBe('50')
+  })
+
+  it('pagina la lista hasta 100 publicaciones', async () => {
+    const seen: (string | null)[] = []
+    server.use(http.get(`${G}/IG/media`, ({ request }) => {
+      seen.push(new URL(request.url).searchParams.get('after'))
+      const n = seen.length
+      return HttpResponse.json({
+        data: Array.from({ length: 50 }, (_, i) => ({ id: `m${n}-${i}`, timestamp: '2026-10-20T12:00:00+0000', comments_count: 0 })),
+        paging: { next: `https://evil.example/?after=p${n}&access_token=OTRO` },
+      })
+    }))
+    expect(await reader().listPosts(since)).toHaveLength(100)
+    expect(seen).toEqual([null, 'p1'])
   })
 
   it('un conteo que no llega es sin dato, no cero', async () => {
@@ -92,6 +106,18 @@ describe('Facebook', () => {
     }))
     expect(await reader().listPosts(since)).toEqual([{ externalId: 'PAGE_1', publishedAt: '2026-10-20T12:00:00+0000', caption: 'Hola', permalink: 'https://fb/1', thumbnailUrl: 'https://cdn/1.jpg', commentCount: 4 }])
     expect(fields).toContain('comments.filter(stream).summary(true).limit(0)')
+  })
+
+  it('pagina la lista y una página corta sin siguiente termina', async () => {
+    let calls = 0
+    server.use(http.get(`${G}/PAGE/published_posts`, () => {
+      calls++
+      return HttpResponse.json(calls === 1
+        ? { data: [{ id: 'PAGE_1', created_time: '2026-10-20T12:00:00+0000' }], paging: { next: 'https://x/?after=2' } }
+        : { data: [{ id: 'PAGE_2', created_time: '2026-09-17T12:00:00+0000' }] })
+    }))
+    expect((await reader().listPosts(since)).map((p) => p.externalId)).toEqual(['PAGE_1', 'PAGE_2'])
+    expect(calls).toBe(2)
   })
 
   it('pide todos los niveles, lo más nuevo primero, y soporta que no venga `from`', async () => {

@@ -19,10 +19,10 @@ import { isInstagramLogin } from '../publish/route-instagram'
 const STALE_MS = 15 * 60_000
 const QUOTA_PAUSE_MS = 60 * 60_000
 const ACCOUNTS_PER_RUN = 10
-const LOOKBACK_MS = 30 * 86_400_000
-const BACKFILL_MS = 14 * 86_400_000
+const LOOKBACK_MS = 90 * 86_400_000
 const ALREADY_READ_MS = 48 * 3_600_000
 const POSTS_PER_RUN = 30
+const FIRST_READS_PER_RUN = 10
 const MAX_FAILURES_IN_A_ROW = 3
 const PAUSE_MS = 200
 const ID_CHUNK = 200
@@ -136,6 +136,11 @@ async function saveComments(db: Db, account: CommentsAccount, postId: string, co
   }
 }
 
+interface PendingRead {
+  post: CommentPost
+  firstRead: boolean
+}
+
 /** Guarda los datos de cada publicación y devuelve cuáles hay que leer. */
 async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[], now: Date) {
   const unique = [...new Map(posts.map((p) => [p.externalId, p])).values()]
@@ -148,15 +153,19 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
   if (error) throw error
   const seen = new Map((data ?? []).map((row) => [row.external_post_id, row]))
 
-  const pending: { post: CommentPost; firstRead: boolean }[] = []
+  const changed: PendingRead[] = []
+  const firstReads: PendingRead[] = []
   const rows = unique.map((post) => {
     const known = seen.get(post.externalId)
     const before = known?.seen_count ?? null
     const count = post.commentCount
-    const tooOld = now.getTime() - Date.parse(post.publishedAt) > BACKFILL_MS
-    // Nunca leída: sin comentarios o fuera del llenado inicial, basta anotar el conteo.
-    const onlyNote = before === null && count !== null && (count === 0 || tooOld)
-    if (count !== null && count !== before && !onlyNote) pending.push({ post, firstRead: !known?.comments_read_at })
+    const read = Boolean(known?.comments_read_at)
+    // Sin comentarios no hay nada que leer: queda leída sin gastar una llamada.
+    const nothingToRead = !read && count === 0
+    if (count !== null && !nothingToRead) {
+      if (!read) firstReads.push({ post, firstRead: true })
+      else if (count !== before) changed.push({ post, firstRead: false })
+    }
     return {
       social_account_id: account.id,
       brand_id: account.brand_id,
@@ -165,12 +174,16 @@ async function savePosts(db: Db, account: CommentsAccount, posts: CommentPost[],
       caption: post.caption,
       permalink: httpUrl(post.permalink),
       thumbnail_url: post.thumbnailUrl,
-      seen_count: onlyNote ? count : before,
+      // El conteo solo avanza tras leer: lo aplazado o fallido sigue pendiente.
+      seen_count: nothingToRead ? count : before,
+      comments_read_at: nothingToRead ? now.toISOString() : known?.comments_read_at ?? null,
     }
   })
   const { error: saveError } = await db.from('comment_posts').upsert(rows, { onConflict: 'social_account_id,external_post_id' })
   if (saveError) throw saveError
-  return pending.sort((a, b) => Date.parse(b.post.publishedAt) - Date.parse(a.post.publishedAt)).slice(0, POSTS_PER_RUN)
+  const newestFirst = (a: PendingRead, b: PendingRead) => Date.parse(b.post.publishedAt) - Date.parse(a.post.publishedAt)
+  // Ponerse al día va de a poco y no le quita lugar a un cambio en lo ya leído.
+  return [...changed, ...firstReads.sort(newestFirst).slice(0, FIRST_READS_PER_RUN)].sort(newestFirst).slice(0, POSTS_PER_RUN)
 }
 
 async function syncAccount({ db, sleep }: Required<Pick<Deps, 'db' | 'sleep'>>, account: CommentsAccount, reader: CommentsReader, now: Date): Promise<string | null> {

@@ -113,43 +113,70 @@ describe('syncComments: selección', () => {
 })
 
 describe('syncComments: cuota', () => {
-  it('pide 30 días y solo comentarios donde el conteo cambió', async () => {
+  it('pide 90 días y, ya leídas, solo comentarios donde el conteo cambió', async () => {
     const r = reader([post('igual', 2), post('cambio', 3), post('sin-dato', null)], { cambio: [comment('c1')] })
+    const read = { comments_read_at: ago(100) }
     const { db, data } = fakeDb({
       social_accounts: [acc('a')],
       comment_posts: [
-        { social_account_id: 'a', external_post_id: 'igual', seen_count: 2 },
-        { social_account_id: 'a', external_post_id: 'cambio', seen_count: 2 },
-        { social_account_id: 'a', external_post_id: 'sin-dato', seen_count: 5 },
+        { social_account_id: 'a', external_post_id: 'igual', seen_count: 2, ...read },
+        { social_account_id: 'a', external_post_id: 'cambio', seen_count: 2, ...read },
+        { social_account_id: 'a', external_post_id: 'sin-dato', seen_count: 5, ...read },
       ],
     })
     await run(db, r)
-    expect(r.listPosts).toHaveBeenCalledWith(new Date('2026-10-02T15:00:00Z'))
+    expect(r.listPosts).toHaveBeenCalledWith(new Date('2026-08-03T15:00:00Z'))
     expect(r.listComments).toHaveBeenCalledTimes(1)
     expect(r.listComments).toHaveBeenCalledWith('cambio')
     const seen = Object.fromEntries(data.comment_posts!.map((p) => [p.external_post_id, p.seen_count]))
     expect(seen).toEqual({ igual: 2, cambio: 3, 'sin-dato': 5 })
   })
 
-  it('publicación nunca leída: sin comentarios o con más de 14 días solo anota el conteo', async () => {
-    const r = reader([post('vacia', 0), post('vieja', 9, 15 * 24), post('reciente', 2, 13 * 24)], { reciente: [comment('c1', 13 * 24)] })
-    const { db, data } = fakeDb({ social_accounts: [acc('a', { comments_synced_at: null })] })
+  it('publicación sin comentarios: queda leída sin llamada', async () => {
+    const r = reader([post('vacia', 0, 40 * 24)])
+    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
     await run(db, r)
-    expect(r.listComments).toHaveBeenCalledTimes(1)
-    expect(r.listComments).toHaveBeenCalledWith('reciente')
-    const seen = Object.fromEntries(data.comment_posts!.map((p) => [p.external_post_id, p.seen_count]))
-    expect(seen).toEqual({ vacia: 0, vieja: 9, reciente: 2 })
+    expect(r.listComments).not.toHaveBeenCalled()
+    expect(data.comment_posts![0]).toMatchObject({ seen_count: 0, comments_read_at: now.toISOString() })
   })
 
-  it('hasta 30 publicaciones por corrida, las más nuevas; el resto queda para la siguiente', async () => {
-    const posts = Array.from({ length: 35 }, (_, i) => post(`p${i}`, 1, 35 - i))
+  it('hasta 30 cambios por corrida, los más nuevos; el resto no pierde su cambio', async () => {
+    const posts = Array.from({ length: 35 }, (_, i) => post(`p${i}`, 2, 35 - i))
     const r = reader(posts)
-    const { db, data } = fakeDb({ social_accounts: [acc('a')] })
+    const { db, data } = fakeDb({
+      social_accounts: [acc('a')],
+      comment_posts: posts.map((p) => ({ social_account_id: 'a', external_post_id: p.externalId, seen_count: 1, comments_read_at: ago(100) })),
+    })
     await run(db, r)
     expect(r.listComments).toHaveBeenCalledTimes(30)
     expect(r.listComments).toHaveBeenCalledWith('p34')
     expect(r.listComments).not.toHaveBeenCalledWith('p0')
-    expect(data.comment_posts!.find((p) => p.external_post_id === 'p0')!.seen_count).toBeNull()
+    expect(data.comment_posts!.find((p) => p.external_post_id === 'p0')!.seen_count).toBe(1)
+  })
+
+  it('primeras lecturas: 10 por corrida, las más nuevas, y se ponen al día en varias', async () => {
+    const posts = Array.from({ length: 25 }, (_, i) => post(`p${i}`, 1, (i + 1) * 24))
+    const fake = fakeDb({ social_accounts: [acc('a')] })
+    const read: string[][] = []
+    for (let i = 0; i < 3; i++) {
+      const r = reader(posts)
+      await run(fake.db, r)
+      read.push((r.listComments as ReturnType<typeof vi.fn>).mock.calls.map(([id]) => id as string))
+      fake.data.social_accounts![0]!.comments_synced_at = ago(1)
+    }
+    expect(read.map((ids) => ids.length)).toEqual([10, 10, 5])
+    expect(read[0]!.slice(0, 2)).toEqual(['p0', 'p1'])
+    expect(new Set(read.flat()).size).toBe(25)
+    expect(fake.data.comment_posts!.every((p) => p.comments_read_at === now.toISOString() && p.seen_count === 1)).toBe(true)
+  })
+
+  it('las primeras lecturas no le quitan lugar a un cambio en lo ya leído', async () => {
+    const posts = [...Array.from({ length: 12 }, (_, i) => post(`nueva${i}`, 1, i + 1)), post('vieja', 5, 60 * 24)]
+    const r = reader(posts)
+    const { db } = fakeDb({ social_accounts: [acc('a')], comment_posts: [{ social_account_id: 'a', external_post_id: 'vieja', seen_count: 4, comments_read_at: ago(100) }] })
+    await run(db, r)
+    expect(r.listComments).toHaveBeenCalledTimes(11)
+    expect(r.listComments).toHaveBeenCalledWith('vieja')
   })
 
   it('el límite de Meta detiene la cuenta, no reconecta, y sigue con las demás', async () => {
@@ -218,25 +245,62 @@ describe('syncComments: cuota alta compartida', () => {
   })
 })
 
-describe('syncComments: publicación solo anotada', () => {
-  it('su primer comentario nuevo no trae lo viejo como nuevo ni como aviso', async () => {
+describe('syncComments: publicaciones viejas', () => {
+  const due = (fake: ReturnType<typeof fakeDb>) => { fake.data.social_accounts![0]!.comments_synced_at = ago(1) }
+
+  it('el comentario reciente en una publicación de hace 45 días llega a la bandeja y al aviso', async () => {
     const fake = fakeDb({ social_accounts: [acc('a')] })
-    await run(fake.db, reader([post('p1', 9, 20 * 24)]))
-    const noted = fake.data.comment_posts![0]!
-    expect(noted).toMatchObject({ seen_count: 9 })
-    expect(noted.comments_read_at ?? null).toBeNull()
+    await run(fake.db, reader([post('sep', 3, 45 * 24)], { sep: [comment('viejo1', 40 * 24), comment('viejo2', 30 * 24), comment('perdido', 2)] }))
+    const byId = Object.fromEntries(fake.data.post_comments!.map((c) => [c.external_comment_id, c]))
+    expect(byId.viejo1).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(byId.viejo2).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+    expect(byId.perdido).toMatchObject({ status: 'new', notified_at: null })
+    expect(fake.data.comment_posts![0]).toMatchObject({ seen_count: 3, comments_read_at: now.toISOString() })
+  })
 
-    const due = () => { fake.data.social_accounts![0]!.comments_synced_at = ago(1) }
-    due()
-    await run(fake.db, reader([post('p1', 10, 20 * 24)], { p1: [comment('viejo', 200), comment('reciente', 1)] }))
-    const [viejo, reciente] = fake.data.post_comments!
-    expect(viejo).toMatchObject({ status: 'read', notified_at: now.toISOString() })
-    expect(reciente).toMatchObject({ status: 'new', notified_at: null })
-    expect(noted).toMatchObject({ seen_count: 10, comments_read_at: now.toISOString() })
+  it('una publicación que quedó solo anotada, aunque el conteo no cambie, se lee y sus viejos no avisan', async () => {
+    const fake = fakeDb({
+      social_accounts: [acc('a')],
+      comment_posts: [{ social_account_id: 'a', external_post_id: 'anotada', seen_count: 9, comments_read_at: null }],
+    })
+    const r = reader([post('anotada', 9, 20 * 24)], { anotada: [comment('v', 200)] })
+    await run(fake.db, r)
+    expect(r.listComments).toHaveBeenCalledWith('anotada')
+    expect(fake.data.post_comments![0]).toMatchObject({ status: 'read', notified_at: now.toISOString() })
+  })
 
-    // Ya leída: lo que aparezca después, aun viejo, es nuevo.
-    due()
-    await run(fake.db, reader([post('p1', 11, 20 * 24)], { p1: [comment('tardio', 200)] }))
+  it('sin avalancha: 25 comentarios de agosto entran leídos y avisados', async () => {
+    const fake = fakeDb({ social_accounts: [acc('a')] })
+    const comments = Array.from({ length: 25 }, (_, i) => comment(`c${i}`, 70 * 24 + i))
+    await run(fake.db, reader([post('ago', 25, 80 * 24)], { ago: comments }))
+    expect(fake.data.post_comments!).toHaveLength(25)
+    expect(fake.data.post_comments!.every((c) => c.status === 'read' && c.notified_at === now.toISOString())).toBe(true)
+  })
+
+  it('una lectura aplazada o fallida conserva el cambio pendiente', async () => {
+    const first = reader([post('p', 2, 5 * 24)], { p: new GraphError('caído', 500) })
+    const fake = fakeDb({ social_accounts: [acc('a')], comment_posts: [{ social_account_id: 'a', external_post_id: 'p', seen_count: 1, comments_read_at: ago(100) }] })
+    await run(fake.db, first)
+    expect(fake.data.comment_posts![0]).toMatchObject({ seen_count: 1, comments_read_at: ago(100) })
+    due(fake)
+    const second = reader([post('p', 2, 5 * 24)], { p: [comment('c', 1)] })
+    await run(fake.db, second)
+    expect(second.listComments).toHaveBeenCalledWith('p')
+    expect(fake.data.comment_posts![0]!.seen_count).toBe(2)
+  })
+
+  it('una primera lectura que falla sigue sin leerse', async () => {
+    const fake = fakeDb({ social_accounts: [acc('a')] })
+    await run(fake.db, reader([post('p', 2, 5 * 24)], { p: graphError(4) }))
+    expect(fake.data.comment_posts![0]).toMatchObject({ seen_count: null })
+    expect(fake.data.comment_posts![0]!.comments_read_at ?? null).toBeNull()
+  })
+
+  it('ya leída, un comentario que aparece después es nuevo aunque sea viejo', async () => {
+    const fake = fakeDb({ social_accounts: [acc('a')] })
+    await run(fake.db, reader([post('p', 1, 20 * 24)], { p: [comment('v', 200)] }))
+    due(fake)
+    await run(fake.db, reader([post('p', 2, 20 * 24)], { p: [comment('tardio', 200)] }))
     expect(fake.data.post_comments!.at(-1)).toMatchObject({ status: 'new', notified_at: null })
   })
 })
