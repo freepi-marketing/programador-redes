@@ -16,7 +16,7 @@ import { CampaignModal } from '../planning/campaign-modal'
 import { BrandPickerModal } from './brand-picker-modal'
 import { CalendarGrid } from './calendar-grid'
 import { CreateChooserModal } from './create-chooser-modal'
-import { NotionImportButton } from './notion-import-button'
+import { NotionImportButton, type NotionBrand } from './notion-import-button'
 import { PostModal } from './post-modal'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -38,10 +38,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const toIso = `${shiftDay(days[days.length - 1], 2)}T00:00:00Z`
 
   const layers = parseLayers(capas)
-  let canImportNotion = false
-  if (brandId && notionToken()) {
-    const { data } = await (await createClient()).from('brands').select('notion_calendar_id').eq('id', brandId).maybeSingle()
-    canImportNotion = Boolean(data?.notion_calendar_id)
+  let notionBrands: NotionBrand[] = []
+  if (notionToken()) {
+    const { data } = await (await createClient()).from('brands').select('id, notion_calendar_id')
+    const linked = new Set((data ?? []).filter((b) => b.notion_calendar_id).map((b) => b.id))
+    if (linked.size) notionBrands = brands.map((b) => ({ id: b.id, name: b.name, color: b.color, linked: linked.has(b.id) }))
   }
   const [items, planning] = await Promise.all([
     layers.includes('pub') ? loadCalendar(fromIso, toIso, brandId) : Promise.resolve([]),
@@ -229,7 +230,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           )
         })}
       </nav>
-      {canImportNotion && brandId && <NotionImportButton key={brandId} brandId={brandId} />}
+      {notionBrands.length > 0 && <NotionImportButton key={brandId ?? 'todas'} brands={notionBrands} brandId={brandId ?? null} month={anchor.slice(0, 7)} />}
       </div>
       <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} />
       {modal}

@@ -1,4 +1,4 @@
-import { blocksToText, captionSections, type NotionBlock, type NotionPage } from './mapping'
+import { blocksToText, captionSections, dateColumnOf, missingColumns, type NotionBlock, type NotionPage } from './mapping'
 
 const BASE = 'https://api.notion.com/v1'
 const VERSION = '2026-03-11'
@@ -19,9 +19,11 @@ export class NotionError extends Error {
 
 const MESSAGES: Record<string, string> = {
   unauthorized: 'Notion no aceptó el token. Revisa NOTION_TOKEN.',
-  object_not_found: 'El calendario de Notion no existe o no está compartido con la integración. Agrégala en Conexiones del calendario.',
+  object_not_found: 'Notion no encuentra ese calendario: no existe o no está compartido con la integración. En Notion, abre el calendario, menú … → Conexiones y agrega la integración de Planner.',
   restricted_resource: 'La integración de Notion no tiene permiso de leer este calendario. Dale la capacidad "Leer contenido".',
-  validation_error: 'Notion rechazó la consulta. Revisa que el calendario conserve sus columnas (Pieza, Fecha, Estado, Formato, Plataforma).',
+  validation_error: 'Notion rechazó la consulta. Revisa que el enlace sea de una base de datos y que conserve su columna de fecha.',
+  no_date_column: 'Este calendario no tiene una columna de tipo fecha. Agrega una llamada Fecha para saber qué día sale cada pieza.',
+  ambiguous_date_column: 'Este calendario tiene varias columnas de fecha y ninguna se llama Fecha. Renombra a Fecha la del día de publicación.',
   rate_limited: 'Notion pidió esperar. Inténtalo de nuevo en un minuto.',
   network: 'No se pudo conectar con Notion. Inténtalo de nuevo.',
 }
@@ -36,6 +38,8 @@ interface Options {
   fetch?: typeof fetch
   sleep?: (ms: number) => Promise<void>
 }
+
+export interface NotionCalendar { name: string; dataSourceId: string; dateProperty: string; missing: string[] }
 
 interface List<T> { results?: T[]; has_more?: boolean; next_cursor?: string | null }
 
@@ -101,22 +105,26 @@ export function createNotionClient({ token, fetch: doFetch = fetch, sleep = (ms)
   return {
     listBlocks,
 
-    /** Desde 2025 las consultas van por data source; el calendario tiene uno. */
-    async resolveDataSource(databaseId: string): Promise<string> {
-      const db = await request<{ data_sources?: { id: string }[] }>('GET', `/databases/${encodeURIComponent(databaseId)}`)
-      const id = db.data_sources?.[0]?.id
-      if (!id) throw new NotionError('object_not_found')
-      return id
+    /** Desde 2025 las columnas y las consultas van por data source; se usa el primero. */
+    async readCalendar(databaseId: string): Promise<NotionCalendar> {
+      const db = await request<{ title?: { plain_text?: string }[]; data_sources?: { id: string }[] }>('GET', `/databases/${encodeURIComponent(databaseId)}`)
+      const dataSourceId = db.data_sources?.[0]?.id
+      if (!dataSourceId) throw new NotionError('object_not_found')
+      const source = await request<{ properties?: Record<string, unknown> }>('GET', `/data_sources/${encodeURIComponent(dataSourceId)}`)
+      const properties = source.properties ?? {}
+      const date = dateColumnOf(properties)
+      if ('problem' in date) throw new NotionError(date.problem)
+      return { name: (db.title ?? []).map((t) => t.plain_text ?? '').join(''), dataSourceId, dateProperty: date.name, missing: missingColumns(properties) }
     },
 
-    /** Piezas con fecha desde fromDay o sin fecha. */
-    async queryPieces(dataSourceId: string, fromDay: string): Promise<NotionPage[]> {
+    /** Piezas con fecha entre dos días, inclusive. */
+    async queryRange(dataSourceId: string, dateProperty: string, fromDay: string, toDay: string): Promise<NotionPage[]> {
       const pages: NotionPage[] = []
       let cursor: string | null | undefined
       do {
         const page: List<NotionPage> = await request('POST', `/data_sources/${encodeURIComponent(dataSourceId)}/query`, {
           page_size: 100,
-          filter: { or: [{ property: 'Fecha', date: { on_or_after: fromDay } }, { property: 'Fecha', date: { is_empty: true } }] },
+          filter: { and: [{ property: dateProperty, date: { on_or_after: fromDay } }, { property: dateProperty, date: { on_or_before: toDay } }] },
           ...(cursor ? { start_cursor: cursor } : {}),
         })
         pages.push(...(page.results ?? []))

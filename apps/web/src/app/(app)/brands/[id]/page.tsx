@@ -4,10 +4,12 @@ import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, No
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { connectedVia } from '@/lib/accounts'
 import { instagramLoginEnabled } from '@/lib/instagram'
+import { notionToken } from '@/lib/notion/config'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { zernioEnabled } from '@/lib/zernio'
 import { AdAccountsList } from './ad-accounts'
+import { NotionCalendar } from './notion-calendar'
 import { BrandForm } from '../brand-form'
 import { LogoUploader } from '../logo-uploader'
 import { updateBrand } from '../actions'
@@ -25,7 +27,7 @@ export default async function BrandPage({
   const { id } = await params
   const { connected, error, omitidas } = await searchParams
   const supabase = await createClient()
-  const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path').eq('id', id).maybeSingle()
+  const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path, notion_calendar_id').eq('id', id).maybeSingle()
   if (!brand) notFound()
   const logoUrl = brand.logo_path ? await mediaStorage().presignGet(brand.logo_path) : null
   const { data: accounts } = await supabase
@@ -116,6 +118,11 @@ export default async function BrandPage({
         ) : (
           <EmptyState title="Conecta la cuenta publicitaria" body="Con el mismo botón de Meta eliges también tus cuentas publicitarias para ver gasto y resultados." action={connectMeta} />
         )}
+      </section>
+
+      <section id="notion" className="scroll-mt-4 space-y-3">
+        <h2 className="text-section text-fg">Calendario de Notion</h2>
+        <NotionCalendar brandId={id} calendarId={brand.notion_calendar_id} configured={Boolean(notionToken())} />
       </section>
 
       <section className="space-y-3">

@@ -29,24 +29,65 @@ function plainText(rich: unknown): string {
   return rich.map((r: { plain_text?: unknown }) => (typeof r?.plain_text === 'string' ? r.plain_text : '')).join('')
 }
 
-const prop = (page: NotionPage, name: string) => (page.properties[name] ?? {}) as Record<string, unknown>
-const selectName = (page: NotionPage, name: string) => {
-  const select = prop(page, name).select as { name?: string } | null | undefined
-  return select?.name ?? null
+type Column = Record<string, unknown>
+const columns = (properties: Record<string, unknown>) => Object.entries(properties) as [string, Column][]
+const byName = (properties: Record<string, unknown>, name: string) => columns(properties).find(([key]) => normalize(key) === name)?.[1]
+
+/** La columna llamada Fecha o, si no, la única de tipo fecha. Sirve igual para el esquema y para una página. */
+export function dateColumnOf(properties: Record<string, unknown>): { name: string } | { problem: 'no_date_column' | 'ambiguous_date_column' } {
+  const dates = columns(properties).filter(([, column]) => column.type === 'date').map(([name]) => name)
+  const named = dates.find((name) => normalize(name) === 'fecha')
+  if (named) return { name: named }
+  if (dates.length === 1) return { name: dates[0] }
+  return { problem: dates.length ? 'ambiguous_date_column' : 'no_date_column' }
+}
+
+export function missingColumns(properties: Record<string, unknown>): string[] {
+  return ['Estado', 'Formato', 'Plataforma'].filter((name) => !byName(properties, normalize(name)))
+}
+
+/** Cada calendario elige el tipo de sus columnas: una opción, varias o estado. */
+function optionNames(column: Column | undefined): string[] {
+  if (!column) return []
+  const one = (column.select ?? column.status) as { name?: string } | null | undefined
+  if (one?.name) return [one.name]
+  return ((column.multi_select ?? []) as { name: string }[]).map((o) => o.name)
 }
 
 export function readPiece(page: NotionPage): Piece {
-  const title = plainText(prop(page, 'Pieza').title).trim().slice(0, TITLE_LIMIT)
-  const date = prop(page, 'Fecha').date as { start?: string; time_zone?: string | null } | null | undefined
-  const plataformas = prop(page, 'Plataforma').multi_select as { name: string }[] | undefined
+  const titleColumn = columns(page.properties).find(([, column]) => column.type === 'title')?.[1]
+  const title = plainText(titleColumn?.title).trim().slice(0, TITLE_LIMIT)
+  const dateColumn = dateColumnOf(page.properties)
+  const date = ('name' in dateColumn ? (page.properties[dateColumn.name] as Column).date : null) as { start?: string; time_zone?: string | null } | null | undefined
   return {
     pageId: page.id,
     title: title || null,
     date: date?.start ? { start: date.start, timeZone: date.time_zone ?? null } : null,
-    estado: selectName(page, 'Estado'),
-    formato: selectName(page, 'Formato'),
-    plataformas: (plataformas ?? []).map((p) => p.name),
+    estado: optionNames(byName(page.properties, 'estado'))[0] ?? null,
+    formato: optionNames(byName(page.properties, 'formato'))[0] ?? null,
+    plataformas: optionNames(byName(page.properties, 'plataforma')),
   }
+}
+
+const NOTION_HOST = /(^|\.)notion\.(so|site|com)$/
+
+/** Id con guiones a partir del id o de un enlace; el `?v=` de un enlace es la vista, no la base. */
+export function parseNotionId(input: string): string | null {
+  const value = input.trim().toLowerCase()
+  let raw = value
+  if (!/^[0-9a-f-]{32,36}$/.test(value)) {
+    let url: URL
+    try {
+      url = new URL(/^https?:\/\//.test(value) ? value : `https://${value}`)
+    } catch {
+      return null
+    }
+    if (!NOTION_HOST.test(url.hostname)) return null
+    raw = /[0-9a-f]{32}$|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.exec(url.pathname.replace(/\/+$/, ''))?.[0] ?? ''
+  }
+  const hex = raw.replaceAll('-', '')
+  if (!/^[0-9a-f]{32}$/.test(hex)) return null
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
 
 const CONTENT_TYPES: Record<string, ContentType> = {

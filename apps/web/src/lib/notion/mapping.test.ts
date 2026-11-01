@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  blocksToText, captionSections, contentTypeOf, isPublished, isUpcoming, networksOf, notionContext, notionPageUrl, readPiece, scheduledAtOf, targetsFor,
+  blocksToText, captionSections, contentTypeOf, dateColumnOf, isPublished, isUpcoming, missingColumns, networksOf, notionContext, notionPageUrl, parseNotionId, readPiece, scheduledAtOf, targetsFor,
   type NotionBlock, type NotionPage,
 } from './mapping'
 
@@ -30,8 +30,92 @@ describe('readPiece', () => {
   })
 
   it('recorta un nombre muy largo y deja null si está en blanco', () => {
-    expect(readPiece(page({ Pieza: { title: rich('x'.repeat(600)) } })).title).toHaveLength(500)
-    expect(readPiece(page({ Pieza: { title: rich('  ') } })).title).toBeNull()
+    expect(readPiece(page({ Pieza: { type: 'title', title: rich('x'.repeat(600)) } })).title).toHaveLength(500)
+    expect(readPiece(page({ Pieza: { type: 'title', title: rich('  ') } })).title).toBeNull()
+  })
+})
+
+describe('readPiece en calendarios de otras marcas', () => {
+  it('encuentra el título por tipo, sea cual sea su nombre', () => {
+    expect(readPiece(page({ Name: { type: 'title', title: rich('Post de mayo') } })).title).toBe('Post de mayo')
+  })
+
+  it('usa la única columna de fecha si ninguna se llama Fecha', () => {
+    expect(readPiece(page({ Publicación: { type: 'date', date: { start: '2026-11-05' } } })).date?.start).toBe('2026-11-05')
+  })
+
+  it('prefiere Fecha aunque haya otras columnas de fecha', () => {
+    expect(readPiece(page({
+      Entrega: { type: 'date', date: { start: '2026-11-01' } },
+      '📅 fecha': { type: 'date', date: { start: '2026-11-05' } },
+    })).date?.start).toBe('2026-11-05')
+  })
+
+  it('con varias columnas de fecha y ninguna Fecha, no adivina', () => {
+    expect(readPiece(page({
+      Entrega: { type: 'date', date: { start: '2026-11-01' } },
+      Revisión: { type: 'date', date: { start: '2026-11-02' } },
+    })).date).toBeNull()
+  })
+
+  it('ignora una columna llamada Fecha que no es de tipo fecha', () => {
+    expect(readPiece(page({
+      Fecha: { type: 'rich_text', rich_text: rich('mañana') },
+      Día: { type: 'date', date: { start: '2026-11-05' } },
+    })).date?.start).toBe('2026-11-05')
+  })
+
+  it('lee Estado de tipo status, Formato múltiple y Plataforma de una sola opción', () => {
+    expect(readPiece(page({
+      Estado: { type: 'status', status: { name: 'Listo' } },
+      Formato: { type: 'multi_select', multi_select: [{ name: 'Reel' }, { name: 'Carrusel' }] },
+      Plataforma: { type: 'select', select: { name: 'Instagram' } },
+    }))).toMatchObject({ estado: 'Listo', formato: 'Reel', plataformas: ['Instagram'] })
+  })
+
+  it('sin Estado, Formato ni Plataforma no falla', () => {
+    expect(readPiece(page({ Name: { type: 'title', title: rich('x') }, Día: { type: 'date', date: { start: '2026-11-05' } } })))
+      .toMatchObject({ estado: null, formato: null, plataformas: [] })
+  })
+})
+
+describe('dateColumnOf', () => {
+  it('Fecha, la única, ninguna o ambigua', () => {
+    expect(dateColumnOf({ Otra: { type: 'date' }, Fecha: { type: 'date' } })).toEqual({ name: 'Fecha' })
+    expect(dateColumnOf({ Día: { type: 'date' }, Nombre: { type: 'title' } })).toEqual({ name: 'Día' })
+    expect(dateColumnOf({ Nombre: { type: 'title' } })).toEqual({ problem: 'no_date_column' })
+    expect(dateColumnOf({ A: { type: 'date' }, B: { type: 'date' } })).toEqual({ problem: 'ambiguous_date_column' })
+  })
+})
+
+describe('missingColumns', () => {
+  it('nombra lo que falta sin importar mayúsculas ni emojis', () => {
+    expect(missingColumns({ '📌 ESTADO': { type: 'status' }, Formato: { type: 'select' } })).toEqual(['Plataforma'])
+    expect(missingColumns({})).toEqual(['Estado', 'Formato', 'Plataforma'])
+  })
+})
+
+describe('parseNotionId', () => {
+  const id = '3e595835-91a0-4a04-a7e1-188e836e5659'
+  const hex = id.replaceAll('-', '')
+
+  it('acepta el id con o sin guiones y lo deja con guiones', () => {
+    expect(parseNotionId(id)).toBe(id)
+    expect(parseNotionId(` ${hex.toUpperCase()} `)).toBe(id)
+  })
+
+  it.each([
+    `https://www.notion.so/${hex}`,
+    `https://www.notion.so/mi-espacio/Calendario-de-Contenidos-${hex}?v=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
+    `notion.so/${hex}?v=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&pvs=4`,
+    `https://equipo.notion.site/Calendario-${hex}`,
+    `https://app.notion.com/p/${hex}`,
+  ])('toma el id de la ruta y no el de la vista: %s', (url) => {
+    expect(parseNotionId(url)).toBe(id)
+  })
+
+  it.each(['', 'calendario', 'https://www.notion.so/', `https://example.com/${hex}`, `https://notion.so.example.com/${hex}`, 'https://www.notion.so/abc123'])('rechaza %s', (value) => {
+    expect(parseNotionId(value)).toBeNull()
   })
 })
 

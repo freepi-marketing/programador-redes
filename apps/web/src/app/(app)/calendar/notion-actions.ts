@@ -1,40 +1,83 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
+import { teamClient } from '@/lib/notion/access'
 import { createNotionClient, NotionError, notionErrorMessage } from '@/lib/notion/client'
 import { notionToken } from '@/lib/notion/config'
-import { importCalendar, summaryText, type SaveResult } from '@/lib/notion/import'
-import { createClient } from '@/lib/supabase/server'
+import { importPieces, monthRows, queryMonth, summaryText, type MonthRow, type SaveResult } from '@/lib/notion/import'
+import { isMonth, monthRange } from '@/lib/notion/month'
+import { brandLocalToUtc, shiftDay } from '@/lib/time'
 
 export type NotionImportResult = { ok: true; message: string } | { ok: false; error: string }
+export type NotionMonthResult = { ok: true; rows: MonthRow[] } | { ok: false; error: string; unlinked?: boolean }
 
-export async function importFromNotion(brandId: string): Promise<NotionImportResult> {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-  const { data: isMember } = await supabase.rpc('is_team_member')
-  if (!isMember) redirect('/auth/signout')
+const MAX_PIECES = 500
+const NOT_LINKED = 'Esta marca no tiene un calendario de Notion configurado.'
 
-  const token = notionToken()
+async function linkedBrand(supabase: Awaited<ReturnType<typeof teamClient>>, brandId: string) {
   const { data: brand } = await supabase.from('brands').select('id, timezone, notion_calendar_id').eq('id', brandId).maybeSingle()
-  if (!brand) return { ok: false, error: 'Marca no encontrada.' }
-  if (!token || !brand.notion_calendar_id) return { ok: false, error: 'Esta marca no tiene un calendario de Notion configurado.' }
+  const token = notionToken()
+  return brand?.notion_calendar_id && token ? { brand, calendarId: brand.notion_calendar_id, token } : null
+}
+
+function logFailure(failure: unknown) {
+  console.error(`[notion] falló la lectura: ${failure instanceof NotionError ? failure.code : 'desconocido'}`)
+}
+
+/** Lista las piezas del mes sin abrir sus cuerpos. */
+export async function listNotionMonth(brandId: string, month: string): Promise<NotionMonthResult> {
+  const supabase = await teamClient()
+  if (!isMonth(month)) return { ok: false, error: 'Mes inválido.' }
+  const linked = await linkedBrand(supabase, brandId)
+  if (!linked) return { ok: false, error: NOT_LINKED, unlinked: true }
+  try {
+    const client = createNotionClient({ token: linked.token })
+    const pages = await queryMonth(client, await client.readCalendar(linked.calendarId), month)
+    const { data: posts, error } = pages.length
+      ? await supabase
+        .from('posts')
+        .select('notion_page_id, updated_at, notion_synced_at, post_targets(status)')
+        .eq('brand_id', brandId)
+        .in('notion_page_id', pages.map((p) => p.id))
+      : { data: [], error: null }
+    if (error) return { ok: false, error: 'No se pudo revisar qué piezas ya están en Planner.' }
+    return { ok: true, rows: monthRows({ pages, posts: posts ?? [], month, timezone: linked.brand.timezone, now: new Date() }) }
+  } catch (failure) {
+    logFailure(failure)
+    return { ok: false, error: notionErrorMessage(failure) }
+  }
+}
+
+/** Trae las piezas elegidas; Notion vuelve a decir qué pertenece al calendario y al mes. */
+export async function importNotionPieces(brandId: string, month: string, pageIds: string[]): Promise<NotionImportResult> {
+  const supabase = await teamClient()
+  if (!isMonth(month) || !Array.isArray(pageIds) || !pageIds.length || pageIds.length > MAX_PIECES || pageIds.some((id) => typeof id !== 'string')) {
+    return { ok: false, error: 'Elige al menos una pieza del mes.' }
+  }
+  const linked = await linkedBrand(supabase, brandId)
+  if (!linked) return { ok: false, error: NOT_LINKED }
+  const { timezone } = linked.brand
 
   const { data: accounts } = await supabase.from('social_accounts').select('id, network, status').eq('brand_id', brandId)
-  const summary = await importCalendar({
-    client: createNotionClient({ token }),
-    databaseId: brand.notion_calendar_id,
+  const { first, last } = monthRange(month)
+  const summary = await importPieces({
+    client: createNotionClient({ token: linked.token }),
+    databaseId: linked.calendarId,
+    month,
+    pageIds,
     accounts: accounts ?? [],
-    timezone: brand.timezone,
+    timezone,
     now: new Date(),
     linkedDrafts: async () => {
+      const nowIso = new Date().toISOString()
+      const monthStart = brandLocalToUtc(`${first}T00:00`, timezone)
       const { data, error } = await supabase
         .from('posts')
         .select('title, notion_page_id, post_targets(status)')
         .eq('brand_id', brandId)
         .not('notion_page_id', 'is', null)
-        .gte('scheduled_at', new Date().toISOString())
+        .gte('scheduled_at', monthStart > nowIso ? monthStart : nowIso)
+        .lt('scheduled_at', brandLocalToUtc(`${shiftDay(last, 1)}T00:00`, timezone))
       if (error) throw error
       return (data ?? [])
         .filter((p) => p.post_targets.every((t) => t.status === 'draft'))
@@ -62,7 +105,7 @@ export async function importFromNotion(brandId: string): Promise<NotionImportRes
   revalidatePath('/pendientes')
   const saved = summaryText(summary)
   if (summary.failure !== undefined) {
-    console.error(`[notion] falló la lectura: ${summary.failure instanceof NotionError ? summary.failure.code : 'desconocido'}`)
+    logFailure(summary.failure)
     const done = summary.created + summary.updated > 0 ? ` Alcanzó a traer: ${saved}` : ''
     return { ok: false, error: `${notionErrorMessage(summary.failure)}${done}` }
   }
