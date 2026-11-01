@@ -77,14 +77,14 @@ isOneToOne: false
                   ]
                 },"ad_account_state": {
                   Row: {
-                    "account_status": number,"ad_account_external_id": string,"amount_spent": number | null,"balance": number | null,"currency": string,"error": string | null,"spend_cap": number | null,"synced_at": string | null,"timezone_name": string
+                    "account_status": number | null,"ad_account_external_id": string,"amount_spent": number | null,"attempted_at": string | null,"balance": number | null,"currency": string | null,"error": string | null,"spend_cap": number | null,"synced_at": string | null,"timezone_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_status": number,"ad_account_external_id": string,"amount_spent"?: number | null,"balance"?: number | null,"currency": string,"error"?: string | null,"spend_cap"?: number | null,"synced_at"?: string | null,"timezone_name": string
+                    "account_status"?: number | null,"ad_account_external_id": string,"amount_spent"?: number | null,"attempted_at"?: string | null,"balance"?: number | null,"currency"?: string | null,"error"?: string | null,"spend_cap"?: number | null,"synced_at"?: string | null,"timezone_name"?: string | null
                   }
                   Update: {
-                    "account_status"?: number,"ad_account_external_id"?: string,"amount_spent"?: number | null,"balance"?: number | null,"currency"?: string,"error"?: string | null,"spend_cap"?: number | null,"synced_at"?: string | null,"timezone_name"?: string
+                    "account_status"?: number | null,"ad_account_external_id"?: string,"amount_spent"?: number | null,"attempted_at"?: string | null,"balance"?: number | null,"currency"?: string | null,"error"?: string | null,"spend_cap"?: number | null,"synced_at"?: string | null,"timezone_name"?: string | null
                   }
                   Relationships: [
                     

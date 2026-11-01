@@ -297,3 +297,54 @@ describe('comentarios en anuncios', () => {
     expect(telegram.sent[0]).toContain('2 en anuncios')
   })
 })
+
+describe('avisos de anuncios', () => {
+  const notice = (kind: string, entity: string, text: string) => ({ kind, entity, threshold: 80, text })
+  const withAds = (db: Db, telegram: ReturnType<typeof telegramOk>, adNotices: () => Promise<{ alerts: never[] | ReturnType<typeof notice>[]; summary: ReturnType<typeof notice> | null }>) =>
+    notifyTelegram({ db, telegram, log: quiet, adNotices })
+
+  it('van tras lo urgente y antes de hitos y comentarios; el resumen tras las alertas', async () => {
+    const { db } = fakeDb({ reconnects: [reconnect()], milestones: [milestone()], comments: [comment('c1')] })
+    const telegram = telegramOk()
+    await withAds(db, telegram, async () => ({ alerts: [notice('ad_cap', 'e1', 'ALERTA')], summary: notice('ad_summary', 'e2', 'RESUMEN') }))
+    const order = telegram.sent.map((t) => (t.includes('reconectar') ? 'r' : t === 'ALERTA' ? 'a' : t === 'RESUMEN' ? 's' : t.includes('vistas') ? 'm' : 'c'))
+    expect(order).toEqual(['r', 'a', 's', 'm', 'c'])
+  })
+
+  it('la llave evita repetir', async () => {
+    const { db } = fakeDb({}, { claimed: ['ad_cap|e1|80'] })
+    const telegram = telegramOk()
+    await withAds(db, telegram, async () => ({ alerts: [notice('ad_cap', 'e1', 'ALERTA')], summary: null }))
+    expect(telegram.send).not.toHaveBeenCalled()
+  })
+
+  it('un fallo reintentable libera la llave', async () => {
+    const { db, claimed } = fakeDb({})
+    const telegram = telegramOk(() => new TelegramError('no salió', 'retry'))
+    await withAds(db, telegram, async () => ({ alerts: [notice('ad_cap', 'e1', 'ALERTA')], summary: null }))
+    expect(claimed.has('ad_cap|e1|80')).toBe(false)
+  })
+
+  it('respeta el tope por corrida: el resumen queda fuera si no cabe', async () => {
+    const { db } = fakeDb({})
+    const telegram = telegramOk()
+    const alerts = Array.from({ length: 20 }, (_, i) => notice('ad_cap', `e${i}`, `A${i}`))
+    await withAds(db, telegram, async () => ({ alerts, summary: notice('ad_summary', 's', 'RESUMEN') }))
+    expect(telegram.sent).toHaveLength(20)
+    expect(telegram.sent).not.toContain('RESUMEN')
+  })
+
+  it('si fallan, lo demás sigue', async () => {
+    const { db } = fakeDb({ comments: [comment('c1')] })
+    const telegram = telegramOk()
+    await withAds(db, telegram, async () => { throw new Error('base caída') })
+    expect(telegram.sent).toHaveLength(1)
+  })
+
+  it('en la corrida de activación ni se piden', async () => {
+    const { db } = fakeDb({}, { first: true })
+    const adNotices = vi.fn(async () => ({ alerts: [], summary: null }))
+    await withAds(db, telegramOk(), adNotices)
+    expect(adNotices).not.toHaveBeenCalled()
+  })
+})

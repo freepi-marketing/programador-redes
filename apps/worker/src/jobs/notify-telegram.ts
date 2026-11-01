@@ -1,6 +1,7 @@
 import type { Db } from '@programador/db'
 import { sanitize } from '@programador/publishers'
 import { TelegramError, truncate, type Telegram } from '../notify/telegram'
+import type { AdNotice } from './ad-notices'
 
 const MAX_PER_RUN = 20
 const MAX_COMMENTS_READ = 500
@@ -24,6 +25,8 @@ interface Deps {
   telegram: Telegram
   siteUrl?: string
   log?: Pick<Console, 'error' | 'log'>
+  /** Avisos de anuncios: un fallo aquí no detiene los demás. */
+  adNotices?: () => Promise<{ alerts: AdNotice[]; summary: AdNotice | null }>
 }
 
 const lines = (...parts: (string | null | undefined | false)[]) => parts.filter((p) => p || p === '').join('\n')
@@ -33,7 +36,7 @@ const number = new Intl.NumberFormat('es-MX')
 const metric = (emoji: string, n: number | null, one: string, many: string) => (n === null ? null : `${emoji} ${number.format(n)} ${n === 1 ? one : many}`)
 
 /** Envía los avisos pendientes. Nunca lanza por Telegram: el peor caso es que salgan después. */
-export async function notifyTelegram({ db, telegram, siteUrl, log = console }: Deps): Promise<void> {
+export async function notifyTelegram({ db, telegram, siteUrl, log = console, adNotices }: Deps): Promise<void> {
   if (telegram.paused()) return
   const { data: first, error: prepareError } = await db.rpc('telegram_prepare')
   if (prepareError) throw prepareError
@@ -97,6 +100,19 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console }: D
         problem && t.last_error && `Motivo: ${truncate(sanitize(t.last_error), MAX_FREE_TEXT)}`,
         problem ? panel(`/posts/${t.post_id}`) : t.permalink,
       ))
+    }
+  }
+
+  // Alertas antes que el resumen; los dos antes que hitos y comentarios.
+  if (open() && adNotices) {
+    try {
+      const { alerts, summary } = await adNotices()
+      for (const notice of summary ? [...alerts, summary] : alerts) {
+        if (!open()) break
+        await deliver(notice.kind, [notice.entity], notice.threshold, notice.text)
+      }
+    } catch (err) {
+      log.error('[telegram] avisos de anuncios:', sanitize(err instanceof Error ? err.message : (err as { message?: string } | null)?.message ?? 'error desconocido'))
     }
   }
 

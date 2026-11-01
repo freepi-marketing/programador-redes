@@ -31,6 +31,7 @@ export function fakeTables(initial: Record<string, Row[]>) {
         not(c: string, _op: string, v: unknown) { filters.push((r) => r[c] !== v && r[c] !== undefined); return q },
         order: () => q,
         limit: () => q,
+        range: () => q,
         update(value: Row) { change = value; return q },
         delete() { removing = true; return q },
         upsert(rows: Row | Row[], opts: { ignoreDuplicates?: boolean } = {}) {

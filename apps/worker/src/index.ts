@@ -3,6 +3,7 @@ import { createFacebookPublisher, createGraphClient, createInstagramPublisher, c
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { createTelegram } from './notify/telegram'
+import { createAdNotices } from './jobs/ad-notices'
 import { notifyTelegram } from './jobs/notify-telegram'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
@@ -10,6 +11,7 @@ import { purgePublishedMedia } from './jobs/purge-media'
 import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
 import { syncAdInsights } from './jobs/sync-ad-insights'
 import { syncAdPosts } from './jobs/sync-ad-posts'
+import { syncAdSpend } from './jobs/sync-ad-spend'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever } from './loop'
@@ -38,6 +40,7 @@ const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
+const adNotices = createAdNotices({ db, siteUrl: env.SITE_URL, refreshSpend: () => syncAdSpend({ db, graph }) })
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
 
@@ -58,9 +61,11 @@ await runForever(
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
     // Revisa cada 5 minutos; cada cuenta publicitaria se lee como máximo cada hora (guardado en base: reiniciar no gasta).
     { name: 'sync-ad-posts', run: every(5 * 60_000, inBackground('sync-ad-posts', () => syncAdPosts({ db, graph, readers: commentReaders }))) },
+    // Igual: revisa cada 5 minutos y cada cuenta se lee como máximo cada hora. Nunca toca lo programado.
+    { name: 'sync-ad-spend', run: every(5 * 60_000, inBackground('sync-ad-spend', () => syncAdSpend({ db, graph }))) },
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
-    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL }))) }] : []),
+    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices }))) }] : []),
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,

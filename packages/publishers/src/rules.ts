@@ -25,3 +25,25 @@ export function validateDraft(network: Network, draft: TargetDraft): Issue[] {
   if (network === 'tiktok') return validateTikTok(draft)
   return [{ severity: 'error', code: 'network', message: `Todavía no se puede publicar en ${network}.` }]
 }
+
+/** account_status de Meta. Lo que significa, en palabras simples. */
+export const AD_ACCOUNT_STATUS: Record<number, { label: string; meaning: string }> = {
+  1: { label: 'Activa', meaning: 'Todo en orden.' },
+  2: { label: 'Deshabilitada', meaning: 'Meta la deshabilitó y sus anuncios no corren.' },
+  3: { label: 'Pago pendiente', meaning: 'Hay un pago sin liquidar; los anuncios pueden detenerse.' },
+  7: { label: 'En revisión', meaning: 'Meta la está revisando por riesgo.' },
+  8: { label: 'Liquidación pendiente', meaning: 'Meta está esperando liquidar lo que se debe.' },
+  9: { label: 'Periodo de gracia', meaning: 'Hay que resolver el pago antes de que termine el periodo.' },
+  100: { label: 'Por cerrarse', meaning: 'La cuenta está en proceso de cierre.' },
+  101: { label: 'Cerrada', meaning: 'La cuenta está cerrada y sus anuncios no corren.' },
+}
+
+export const AD_CAMPAIGN_STATUS: Record<string, string> = {
+  ACTIVE: 'Activa',
+  PAUSED: 'Pausada',
+  DELETED: 'Borrada',
+  ARCHIVED: 'Archivada',
+  IN_PROCESS: 'En proceso',
+  WITH_ISSUES: 'Con problemas',
+  NOT_LISTED: 'Ya no aparece en Meta',
+}

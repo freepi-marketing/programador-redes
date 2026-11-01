@@ -1,9 +1,11 @@
 import Link from 'next/link'
 import { BrandDot, ButtonLink, Card, EmptyState, Notice, Segmented } from '@/components/ui'
-import { loadAdStats, type AdStatsRow } from '@/lib/planning/queries'
+import { loadAdSpend, loadAdStats, type AdStatsRow } from '@/lib/planning/queries'
+import { buildSpendView } from '@/lib/planning/spend'
 import { accountState, adRunsInPeriod, costPerResult, money, moneyOrDash, plannedToDate, RESULT_LABEL, resultFor, spendShare, summarizeAds, timeAgo } from '@/lib/planning/results'
 import { formatCount, PERIODS } from '@/lib/stats/summary'
 import { dayKeyInTz, TEAM_TZ } from '@/lib/time'
+import { SpendSection } from './spend-section'
 import { Stat } from './stat'
 
 type Brand = { id: string; name: string; color: string; timezone: string }
@@ -16,7 +18,7 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
   brandHref: (id: string | undefined) => string
   periodHref: (days: number) => string
 }) {
-  const { accounts, ads } = await loadAdStats()
+  const [{ accounts, ads }, spendData] = await Promise.all([loadAdStats(), loadAdSpend()])
   if (!accounts.length && !ads.length) {
     return (
       <EmptyState
@@ -29,6 +31,7 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
 
   const nowDate = new Date(now)
   const nowIso = nowDate.toISOString()
+  const spendView = buildSpendView(spendData, nowIso, brand?.id ?? null)
   const todayOf = (brandId: string) => dayKeyInTz(nowIso, brands.find((b) => b.id === brandId)?.timezone ?? TEAM_TZ)
   const ofBrand = ads.filter((a) => !brand || a.brandId === brand.id)
   const visible = ofBrand
@@ -56,6 +59,8 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
       {toReconnect.length > 0 && (
         <Notice>Reconecta {toReconnect.map((a) => a.name).join(', ')} desde su marca para seguir viendo resultados.</Notice>
       )}
+
+      <SpendSection accounts={spendView} brands={brands} now={nowDate} />
 
       {!ofBrand.length ? (
         <EmptyState

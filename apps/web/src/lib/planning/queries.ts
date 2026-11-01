@@ -241,3 +241,27 @@ export async function loadAdStats(): Promise<{ accounts: AdStatsAccount[]; ads: 
     })),
   }
 }
+
+const SPEND_PAGE = 1000
+
+/** Gasto reciente de todas las cuentas: solo lectura. */
+export async function loadAdSpend() {
+  const supabase = await createClient()
+  const from = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10)
+  const [accounts, states, campaigns, caps, scans] = await Promise.all([
+    supabase.from('ad_accounts').select('external_id, name, brand_id').order('created_at'),
+    supabase.from('ad_account_state').select('ad_account_external_id, currency, timezone_name, account_status, balance, synced_at, error'),
+    supabase.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, effective_status, running'),
+    supabase.from('ad_campaign_caps').select('ad_account_external_id, campaign_id, monthly_cap'),
+    supabase.from('ad_post_scans').select('ad_account_external_id, ads_ok, ads_no_id, ads_no_account'),
+  ])
+  for (const result of [accounts, states, campaigns, caps, scans]) if (result.error) throw new Error(result.error.message)
+  const spend = []
+  for (let page = 0; page < 10; page++) {
+    const { data, error } = await supabase.from('ad_spend_daily').select('ad_account_external_id, campaign_id, day, spend, campaign_name, currency').gte('day', from).order('day').order('campaign_id').range(page * SPEND_PAGE, (page + 1) * SPEND_PAGE - 1)
+    if (error) throw new Error(error.message)
+    spend.push(...(data ?? []))
+    if ((data ?? []).length < SPEND_PAGE) break
+  }
+  return { accounts: accounts.data ?? [], states: states.data ?? [], campaigns: campaigns.data ?? [], caps: caps.data ?? [], scans: scans.data ?? [], spend }
+}
