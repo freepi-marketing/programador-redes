@@ -285,7 +285,7 @@ describe('comentarios en anuncios', () => {
     const { db } = fakeDb({ comments: [comment('c1', 'a', { ad_name: 'Promo noviembre' }), comment('c2', 'a', { ad_name: null })] })
     const telegram = telegramOk()
     await run(db, telegram)
-    expect(telegram.sent[0]).toContain('en anuncio: Promo noviembre')
+    expect(telegram.sent[0]).toContain('📣 En anuncio: Promo noviembre')
     expect(telegram.sent[1]).not.toContain('anuncio')
   })
 

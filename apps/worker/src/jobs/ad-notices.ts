@@ -103,7 +103,7 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
       for (const row of sent) if (row.kind === k.kind && row.entity === id) release(row)
     } else if (!taken.has(key(k))) {
       if (!baselined.has(id)) silent.push(k)
-      else ranked.push({ rank: 0, notice: { ...k, text: ['🔌 Hay que reconectar esta cuenta publicitaria', whose(account), 'Mientras tanto no se lee su gasto ni entra en los resúmenes.', siteUrl ? `${siteUrl.replace(/\/+$/, '')}/brands` : null].filter(Boolean).join('\n') } })
+      else ranked.push({ rank: 0, notice: { ...k, text: ['🔌 Esta cuenta publicitaria necesita que la reconectes', whose(account), 'Mientras tanto no se lee su gasto ni entra en los resúmenes.', siteUrl ? `${siteUrl.replace(/\/+$/, '')}/brands` : null].filter(Boolean).join('\n') } })
     }
   }
 
@@ -122,7 +122,7 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
       const balance = state.balance === null ? 0 : Number(state.balance)
       push(id, 0, {
         kind: 'ad_account_problem', entity: id, threshold: status,
-        text: [`🚨 Problema con una cuenta publicitaria`, whose(account), `${info.label}: ${info.meaning}`, balance > 0 && state.currency ? `Por pagar: ${formatMoney(balance, state.currency)}` : null, panel].filter(Boolean).join('\n'),
+        text: ['🚨 Una cuenta publicitaria necesita tu atención', whose(account), `${info.label}: ${info.meaning}`, balance > 0 && state.currency ? `Por pagar: ${formatMoney(balance, state.currency)}` : null, panel].filter(Boolean).join('\n'),
       })
     }
 
@@ -139,7 +139,7 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
       const name = short(campaigns.find((c) => c.ad_account_external_id === id && c.campaign_id === cap.campaign_id)?.name ?? rows[0]?.campaign_name ?? cap.campaign_id)
       const currency = state.currency ?? rows[0]?.currency ?? 'MXN'
       cross('ad_cap', entity, (spent / limit) * 100, id, (t) => [
-        t === 100 ? '🚨 Esta campaña llegó a su tope del mes' : '⚠️ Esta campaña va al 80% de su tope del mes',
+        t === 100 ? '🚨 Esta campaña llegó a su tope del mes' : '👀 Ojo: esta campaña ya va al 80% de su tope del mes',
         name,
         whose(account),
         `Lleva ${formatMoney(spent, currency)} de ${formatMoney(limit, currency)} (estimado)`,
@@ -157,7 +157,7 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
       if (campaign.running) continue
       const finished = campaign.effective_status === 'ACTIVE' && campaign.stop_time
       const label = finished ? 'Llegó a su fecha de fin' : AD_CAMPAIGN_STATUS[campaign.effective_status] ?? campaign.effective_status
-      push(id, 3, { kind: 'ad_campaign_stopped', entity, threshold, text: ['⏸️ Esta campaña dejó de correr', short(campaign.name), whose(account), `Estado: ${label}`, panel].filter(Boolean).join('\n') })
+      push(id, 3, { kind: 'ad_campaign_stopped', entity, threshold, text: ['⏸️ Esta campaña se detuvo', short(campaign.name), whose(account), `Estado: ${label}`, 'Si fue a propósito, todo en orden. Si no, vale la pena revisarla en Meta.', panel].filter(Boolean).join('\n') })
     }
   }
 
@@ -177,7 +177,7 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
       if (row.kind === 'ad_plan_budget' && row.entity === plan.id && plan.budgetChangedAt && Date.parse(plan.budgetChangedAt) > Date.parse(row.sent_at) && ratio < row.threshold) release(row)
     }
     cross('ad_plan_budget', plan.id, ratio, plan.externalId, (t) => [
-      pace ? '⚠️ Este anuncio va por encima de su ritmo' : t === 100 ? '🚨 Este anuncio ya gastó su presupuesto' : '⚠️ Este anuncio va al 80% de su presupuesto',
+      pace ? '👀 Ojo: este anuncio va por encima de su ritmo' : t === 100 ? '🚨 Este anuncio ya gastó su presupuesto' : '👀 Ojo: este anuncio ya va al 80% de su presupuesto',
       short(plan.name),
       whose(account),
       pace
@@ -242,15 +242,15 @@ export function buildSummary(slot: 10 | 18, input: Pick<AlertInput, 'accounts' |
   // Sin cifras no sale un mensaje solo para decir que no hay datos.
   if (!blocks.length) return null
   const notice = stale.length ? `⚠️ Sin datos recientes, no se incluye: ${stale.join(', ')}` : null
-  const totalLine = `Total: ${[...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')}`
+  const totalLine = `💰 Total: ${[...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' + ')}`
   return [
-    slot === 10 ? '📊 Lo que se gastó ayer en anuncios' : '📊 Lo que va de hoy en anuncios',
+    slot === 10 ? '☀️ ¡Buenos días! Así cerró ayer en anuncios' : '🌇 Así va el día en anuncios',
     totalLine,
     '',
     blocks.join('\n\n'),
     '',
     notice,
-    'Cifras estimadas: Meta puede ajustarlas unos 2 días.',
+    '📝 Son cifras estimadas: Meta puede ajustarlas hasta 2 días después.',
   ].filter((part) => part !== null).join('\n')
 }
 
