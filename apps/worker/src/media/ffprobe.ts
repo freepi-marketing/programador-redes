@@ -84,8 +84,9 @@ export function assertMimeMatches(mime: string, codec: string | null): void {
 export const JPEG_MAX_BYTES = 8 * 1024 * 1024 // límite de Meta para imágenes
 const JPEG_QUALITIES = [2, 5, 8] // -q:v de mjpeg: menor es mejor calidad
 // La transparencia se aplana sobre blanco (si no, sale negra) y yuvj420p es el rango completo que esperan los visores.
+// Sin drawbox: el ffmpeg 5.1 del servidor (aarch64) se cae con SIGSEGV al usarlo.
 const FLATTEN_ON_WHITE =
-  '[0:v]format=rgba,split[a][b];[a]drawbox=c=white@1:replace=1:t=fill[bg];[bg][b]overlay=format=auto,format=yuvj420p'
+  'color=c=white:s=2x2[bg];[bg][0:v]scale2ref[bg2][fg];[bg2][fg]overlay=format=auto:shortest=1,format=yuvj420p'
 
 async function encodeJpeg(url: string, quality: number): Promise<Buffer> {
   const { stdout } = await run(
