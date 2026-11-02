@@ -163,7 +163,7 @@ describe('cuenta desconectada', () => {
   it('un solo aviso, sin más alertas de esa cuenta', () => {
     const { alerts } = computeAlerts(input({ accounts: [off], states: [state({ account_status: 3 })], caps: [cap(10)], spend: [spend('9', 100)] }), now)
     expect(alerts.map((a) => a.kind)).toEqual(['ad_account_disconnected'])
-    expect(alerts[0]!.text).toContain('reconectar')
+    expect(alerts[0]!.text).toContain('reconectes')
     expect(computeAlerts(input({ accounts: [off], sent: [baseline, { ...key, sent_at: ago(1) }] }), now).alerts).toEqual([])
   })
   it('sin línea base se registra en silencio; al reconectar se rearma', () => {
@@ -202,7 +202,7 @@ describe('resumen', () => {
 
   it('18:00 es de hoy, por cuenta y campaña, con total y marcado como estimado', () => {
     const text = buildSummary(18, core(), now)!
-    expect(text).toContain('Lo que va de hoy')
+    expect(text).toContain('Así va el día')
     expect(text).toContain('Total: $634.95')
     expect(text).toContain('Freepi Ads · Freeleads / Freepi / SEAL: $634.95')
     expect(text.indexOf('Campaña 8')).toBeLessThan(text.indexOf('Campaña 9'))
