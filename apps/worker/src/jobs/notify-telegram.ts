@@ -19,6 +19,19 @@ const MILESTONES: Record<number, { title: string; cheer: string }> = {
 }
 const TARGET_TITLE: Record<string, string> = { target_published: '🚀 ¡Ya salió!', target_failed: '⚠️ Esta publicación no salió', target_review: '🤔 No sabemos si salió, ¿lo revisas?' }
 const TEAM_TZ = 'America/Mexico_City'
+const NETWORK_ICONS: Record<string, string> = { instagram: '📸', facebook: '📘', tiktok: '🎵', youtube: '▶️' }
+const TEAM_ASKS = [
+  '¿Nos ayudan con un like, un comentario y compartiéndolo? Nos ayuda muchísimo 🙌',
+  '¿Nos echan la mano con un like y un comentario? Si además lo comparten, mejor todavía 💪',
+  'Equipo, ¿nos regalan un ratito para reaccionar y compartir? Se los agradecemos un montón 🫶',
+  'Vamos a darle fuerza: un like, un comentario y a compartirlo, por favor 🔥',
+  '¿Nos apoyan reaccionando y compartiéndolo con su gente? Cada interacción suma mucho 🙏',
+]
+
+interface ShareLink {
+  network: string
+  permalink: string
+}
 
 interface Deps {
   db: Db
@@ -34,6 +47,19 @@ const postDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long
 const number = new Intl.NumberFormat('es-MX')
 /** Solo lo que la red entrega: Facebook no da guardados y no vale la pena decirlo en cada festejo. */
 const metric = (emoji: string, n: number | null, one: string, many: string) => (n === null ? null : `${emoji} ${number.format(n)} ${n === 1 ? one : many}`)
+
+/** Mensaje limpio para reenviar. El texto sale del id del post: un reintento no lo cambia. */
+function teamShareText(postId: string, brand: string, links: ShareLink[]): string {
+  const hash = [...postId].reduce((sum, char) => sum + char.charCodeAt(0), 0)
+  const ask = TEAM_ASKS[hash % TEAM_ASKS.length]!
+  return lines(
+    `🚀 ¡Ya salió lo nuevo de ${brand}!`,
+    '',
+    ask,
+    '',
+    ...links.map((l) => `${NETWORK_ICONS[l.network] ?? '🔗'} ${NETWORKS[l.network] ?? l.network}: ${l.permalink}`),
+  )
+}
 
 /** Envía los avisos pendientes. Nunca lanza por Telegram: el peor caso es que salgan después. */
 export async function notifyTelegram({ db, telegram, siteUrl, log = console, adNotices }: Deps): Promise<void> {
@@ -100,6 +126,15 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
         problem && t.last_error && `Motivo: ${truncate(sanitize(t.last_error), MAX_FREE_TEXT)}`,
         problem ? panel(`/posts/${t.post_id}`) : t.permalink,
       ))
+    }
+  }
+
+  if (open()) {
+    const { data, error } = await db.from('telegram_pending_team_shares').select('*').order('entity').limit(budget)
+    if (error) throw error
+    for (const s of data ?? []) {
+      if (!open()) break
+      await deliver('team_share', [s.entity!], 0, teamShareText(s.entity!, s.brand!, s.links as unknown as ShareLink[]))
     }
   }
 

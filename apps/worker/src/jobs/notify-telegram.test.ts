@@ -4,9 +4,9 @@ import { TelegramError } from '../notify/telegram'
 import { notifyTelegram } from './notify-telegram'
 
 type Row = Record<string, unknown>
-type Pending = Partial<Record<'targets' | 'milestones' | 'comments' | 'reconnects', Row[]>>
+type Pending = Partial<Record<'targets' | 'teamShares' | 'milestones' | 'comments' | 'reconnects', Row[]>>
 
-const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects' } as const
+const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects', telegram_pending_team_shares: 'teamShares' } as const
 const keyOf = (r: Row) => `${r.kind}|${r.entity}|${r.threshold}`
 
 /** Base falsa: las vistas se comportan como las reales, sin lo que ya tiene llave. */
@@ -16,6 +16,7 @@ function fakeDb(pending: Pending, opts: { first?: boolean; claimed?: string[]; o
   const log: string[] = []
   const kindOf: Record<string, (r: Row) => string> = {
     targets: (r) => `${r.kind}|${r.entity}|0`,
+    teamShares: (r) => `team_share|${r.entity}|0`,
     milestones: (r) => `milestone|${r.entity}|${r.threshold}`,
     comments: (r) => `comment|${r.entity}|0`,
     reconnects: (r) => `needs_reconnect|${r.entity}|0`,
@@ -346,5 +347,46 @@ describe('avisos de anuncios', () => {
     const adNotices = vi.fn(async () => ({ alerts: [], summary: null }))
     await withAds(db, telegramOk(), adNotices)
     expect(adNotices).not.toHaveBeenCalled()
+  })
+})
+
+describe('mensaje para el equipo', () => {
+  const links = [{ network: 'instagram', permalink: 'https://ig/1' }, { network: 'facebook', permalink: 'https://fb/1' }, { network: 'tiktok', permalink: 'https://tt/1' }]
+  const share = { entity: 'post-1', brand: 'Freeleads', links }
+
+  it('junta los links de la publicación en un solo mensaje, después del aviso de publicado', async () => {
+    const { db, log } = fakeDb({ targets: [published()], teamShares: [share] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent).toHaveLength(2)
+    expect(telegram.sent[0]).toContain('¡Ya salió!')
+    const text = telegram.sent[1]!
+    expect(text).toContain('🚀 ¡Ya salió lo nuevo de Freeleads!')
+    expect(text).toContain('📸 Instagram: https://ig/1')
+    expect(text).toContain('📘 Facebook: https://fb/1')
+    expect(text).toContain('🎵 TikTok: https://tt/1')
+    expect(log).toContain('claim:team_share|post-1|0')
+  })
+
+  it('no repite un mensaje ya enviado', async () => {
+    const { db } = fakeDb({ teamShares: [share] }, { claimed: ['team_share|post-1|0'] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent).toHaveLength(0)
+  })
+
+  it('usa siempre el mismo texto para la misma publicación', async () => {
+    const first = telegramOk()
+    await run(fakeDb({ teamShares: [share] }).db, first)
+    const second = telegramOk()
+    await run(fakeDb({ teamShares: [share] }).db, second)
+    expect(first.sent[0]).toBe(second.sent[0])
+  })
+
+  it('libera la llave si Telegram falla para reintentar', async () => {
+    const { db, claimed } = fakeDb({ teamShares: [share] })
+    const telegram = telegramOk(() => new TelegramError('caído', 'retry'))
+    await run(db, telegram)
+    expect(claimed.has('team_share|post-1|0')).toBe(false)
   })
 })

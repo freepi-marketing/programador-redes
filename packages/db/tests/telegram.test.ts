@@ -232,3 +232,48 @@ describe('permisos y llave', () => {
     expect((await member.rpc('telegram_prepare')).error).not.toBeNull()
   })
 })
+
+describe('mensaje para el equipo', () => {
+  const pendingShare = async (id: string) => (await admin.from('telegram_pending_team_shares').select('*').eq('entity', id)).data!
+
+  async function post(share = true) {
+    const { data: brand } = await admin.from('brands').insert({ name: `Prueba E ${randomUUID().slice(0, 8)}`, team_share: share }).select('id, name').single()
+    const { data: acc } = await admin.from('social_accounts').insert({ brand_id: brand!.id, network: 'instagram', external_id: randomUUID(), display_name: '@e' }).select('id').single()
+    const { data: fb } = await admin.from('social_accounts').insert({ brand_id: brand!.id, network: 'facebook', external_id: randomUUID(), display_name: '@e' }).select('id').single()
+    const { data: p } = await admin.from('posts').insert({ brand_id: brand!.id }).select('id').single()
+    const add = async (account: string, status: string, permalink: string | null) => {
+      const { error } = await admin.from('post_targets').insert({ post_id: p!.id, brand_id: brand!.id, social_account_id: account, format: 'post', status, permalink } as never)
+      expect(error).toBeNull()
+    }
+    return { id: p!.id, instagram: acc!.id, facebook: fb!.id, add }
+  }
+
+  it('espera a que terminen todas las redes y junta los links', async () => {
+    const p = await post()
+    await p.add(p.instagram, 'published', 'https://ig/1')
+    await p.add(p.facebook, 'scheduled', null)
+    expect(await pendingShare(p.id)).toHaveLength(0)
+    await admin.from('post_targets').update({ status: 'published', permalink: 'https://fb/1' } as never).eq('post_id', p.id).eq('social_account_id', p.facebook)
+    const [row] = await pendingShare(p.id)
+    expect(row!.links).toEqual([{ network: 'instagram', permalink: 'https://ig/1' }, { network: 'facebook', permalink: 'https://fb/1' }])
+  })
+
+  it('sale con los links que hay si una red falla, y sin links no sale', async () => {
+    const p = await post()
+    await p.add(p.instagram, 'failed', null)
+    expect(await pendingShare(p.id)).toHaveLength(0)
+    await p.add(p.facebook, 'published', 'https://fb/1')
+    const [row] = await pendingShare(p.id)
+    expect(row!.links).toEqual([{ network: 'facebook', permalink: 'https://fb/1' }])
+  })
+
+  it('ignora marcas sin mensaje y lo ya enviado', async () => {
+    const off = await post(false)
+    await off.add(off.instagram, 'published', 'https://ig/1')
+    expect(await pendingShare(off.id)).toHaveLength(0)
+    const on = await post()
+    await on.add(on.instagram, 'published', 'https://ig/2')
+    await claim('team_share', on.id)
+    expect(await pendingShare(on.id)).toHaveLength(0)
+  })
+})

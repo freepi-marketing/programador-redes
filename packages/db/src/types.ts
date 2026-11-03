@@ -281,14 +281,14 @@ isOneToOne: false
                   ]
                 },"brands": {
                   Row: {
-                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"timezone": string
+                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"team_share": boolean,"timezone": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"timezone"?: string
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string
                   }
                   Update: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"timezone"?: string
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string
                   }
                   Relationships: [
                     
@@ -665,6 +665,14 @@ isOneToOne: true
                 },"telegram_pending_targets": {
                   Row: {
                     "account": string,"brand": string,"entity": string | null,"kind": string | null,"last_error": string | null,"network": string | null,"permalink": string | null,"post_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"telegram_pending_team_shares": {
+                  Row: {
+                    "brand": string,"entity": string | null,"links": Json | null
                   }
                   ComputedFields: never
                   Relationships: [
