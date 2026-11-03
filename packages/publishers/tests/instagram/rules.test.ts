@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaMeta, TargetDraft } from '../../src/types'
-import { validateInstagram } from '../../src/instagram/rules'
+import { parseCollaborator, readCollaborators, validateInstagram } from '../../src/instagram/rules'
 
 const MB = 1024 * 1024
 const jpg = (w = 1080, h = 1350, size = 2 * MB): MediaMeta => ({ kind: 'image', mime: 'image/jpeg', width: w, height: h, durationSec: null, sizeBytes: size, videoCodec: null })
@@ -45,4 +45,25 @@ describe('validateInstagram', () => {
     expect(codes(draft('post', [jpg()], Array.from({ length: 21 }, (_, i) => `@user${i}`).join(' ')))).toContain('error:mentions')
   })
   it('no publica formatos que Instagram no tiene', () => expect(codes(draft('video', [mp4()]))).toEqual(['error:format']))
+})
+
+describe('colaboradores', () => {
+  const withCollabs = (format: TargetDraft['format'], media: MediaMeta[], collaborators: unknown) => ({ ...draft(format, media), options: { instagram: { collaborators } } })
+  it('limpia lo escrito a mano y rechaza usuarios inválidos', () => {
+    expect(parseCollaborator(' @Ana.Luz_9 ')).toBe('ana.luz_9')
+    expect(parseCollaborator('ana luz')).toBeNull()
+    expect(parseCollaborator('@')).toBeNull()
+    expect(parseCollaborator('a'.repeat(31))).toBeNull()
+  })
+  it('lee lo guardado sin repetidos ni basura', () => {
+    expect(readCollaborators({ instagram: { collaborators: ['@Freeleads', 'freeleads', 3, 'mal usuario', 'freepi'] } })).toEqual(['freeleads', 'freepi'])
+    expect(readCollaborators({})).toEqual([])
+  })
+  it('máximo 3 por publicación', () => {
+    expect(codes(withCollabs('post', [jpg()], ['a', 'b', 'c']))).toEqual([])
+    expect(codes(withCollabs('post', [jpg()], ['a', 'b', 'c', 'd']))).toContain('error:collaborators')
+  })
+  it('avisa que las stories no llevan colaboradores', () => {
+    expect(codes({ ...withCollabs('story', [jpg(1080, 1920)], ['a']), caption: '' })).toEqual(['warning:story_collaborators'])
+  })
 })

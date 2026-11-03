@@ -1,7 +1,7 @@
 import { classifyMetaError, isAmbiguousMetaError } from '../meta/errors'
 import type { GraphClient, GraphParams } from '../meta/graph'
 import type { Checkpoint, PublishResult, Publisher } from '../types'
-import { INSTAGRAM_FORMATS, validateInstagram } from './rules'
+import { INSTAGRAM_FORMATS, readCollaborators, validateInstagram } from './rules'
 
 type State =
   | { step: 'children'; childIds: string[]; polls: number }
@@ -60,6 +60,9 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
       const state = checkpoint ? (saved as unknown as State) : null
       const hasVideo = target.media.some((m) => m.kind === 'video')
 
+      // Van en el contenedor (o el padre del carrusel); Instagram manda la invitación y la otra cuenta la acepta.
+      const invited = readCollaborators(target.options)
+      const collaborators = invited.length ? { collaborators: JSON.stringify(invited) } : {}
       const statusOf = (id: string) => graph.get<{ status_code?: string; status?: string }>(id, { ...tok, fields: 'status_code,status' })
       const createContainer = (params: GraphParams) =>
         graph.post<{ id: string }>(`${ctx.accountId}/media`, { ...tok, ...params }, { timeoutMs: CONTAINER_TIMEOUT_MS })
@@ -71,9 +74,9 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
         const m = target.media[0]
         const params =
           target.format === 'post'
-            ? { image_url: m.url, caption: target.caption }
+            ? { image_url: m.url, caption: target.caption, ...collaborators }
             : target.format === 'reel'
-              ? { media_type: 'REELS', video_url: m.url, caption: target.caption, share_to_feed: target.options.shareToFeed !== false }
+              ? { media_type: 'REELS', video_url: m.url, caption: target.caption, share_to_feed: target.options.shareToFeed !== false, ...collaborators }
               : { media_type: 'STORIES', ...(m.kind === 'image' ? { image_url: m.url } : { video_url: m.url }) }
         const c = await createContainer(params)
         return container(c.id, m.kind === 'video' ? POLL_SEC : 0)
@@ -103,7 +106,7 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
             ? restart('Instagram tardó demasiado en procesar el carrusel.')
             : pending({ ...s, polls: s.polls + 1 }, POLL_SEC)
         }
-        const parent = await createContainer({ media_type: 'CAROUSEL', children: s.childIds.join(','), caption: target.caption })
+        const parent = await createContainer({ media_type: 'CAROUSEL', children: s.childIds.join(','), caption: target.caption, ...collaborators })
         return container(parent.id, 0)
       }
 

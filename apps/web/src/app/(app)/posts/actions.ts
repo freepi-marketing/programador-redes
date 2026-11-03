@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { readTikTokOptions, type Format, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { MAX_COLLABORATORS, readCollaborators, readTikTokOptions, type Format, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride, validatePost } from '@/lib/posts/validate'
 import { loadAccounts, loadBrand, loadLibrary, loadPost, postNeedsApproval, type BrandLite } from '@/lib/posts/queries'
@@ -19,6 +19,8 @@ export interface SaveInput {
   targets: { accountId: string; format: Format; captionOverride: string }[]
   /** Opciones de TikTok; se guardan en todos los destinos y solo TikTok las usa. */
   tiktok?: TikTokOptions
+  /** Colaboradores de Instagram; se guardan en todos los destinos y solo Instagram los usa. */
+  collaborators?: string[]
 }
 
 export type ActionResult =
@@ -62,6 +64,8 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
   const scheduledAt = input.scheduledLocal ? brandLocalToUtc(input.scheduledLocal, brand.timezone) : null
   // Lo que llega del navegador se normaliza; se copia a un objeto literal porque la interfaz no encaja en el tipo Json.
   const tiktok = { ...readTikTokOptions({ tiktok: rawInput.tiktok }) }
+  const collaborators = readCollaborators({ instagram: { collaborators: rawInput.collaborators } })
+  if (collaborators.length > MAX_COLLABORATORS) return { ok: false, error: `Instagram permite máximo ${MAX_COLLABORATORS} colaboradores.`, postId: input.postId ?? undefined }
 
   if (intent === 'schedule') {
     const problem = await checkSchedule(input, brand)
@@ -86,8 +90,8 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
       social_account_id: t.accountId,
       format: t.format,
       caption_override: t.captionOverride,
-      // Se guardan en todos los destinos; Instagram y Facebook las ignoran.
-      options: { tiktok },
+      // Se guardan en todos los destinos; cada red lee solo las suyas.
+      options: collaborators.length ? { tiktok, instagram: { collaborators } } : { tiktok },
       media_ids: input.mediaIds,
     })),
     p_scheduled_at: scheduledAt ?? undefined,

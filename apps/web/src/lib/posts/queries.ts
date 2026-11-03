@@ -1,7 +1,8 @@
 import 'server-only'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
-import { readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { readCollaborators, readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { topCollaborators } from './collaborators'
 import { BOARD_COLUMNS, sortBoardItems, statusesOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
 import { needsApproval, type TargetStatus } from './status'
@@ -186,6 +187,27 @@ export function tiktokOptionsOf(bundle: PostBundle): TikTokOptions | undefined {
   const networkOf = new Map(bundle.accounts.map((a) => [a.id, a.network]))
   const target = bundle.targets.find((t) => networkOf.get(t.social_account_id) === 'tiktok')
   return target ? readTikTokOptions(target.options ?? {}) : undefined
+}
+
+/** Colaboradores guardados en el destino de Instagram, si la publicación tiene uno. */
+export function collaboratorsOf(bundle: PostBundle): string[] {
+  const networkOf = new Map(bundle.accounts.map((a) => [a.id, a.network]))
+  const target = bundle.targets.find((t) => networkOf.get(t.social_account_id) === 'instagram')
+  return target ? readCollaborators(target.options ?? {}) : []
+}
+
+/** Sugerencias: los colaboradores más usados en las publicaciones recientes de Instagram de la marca. */
+export async function loadCollaboratorSuggestions(brandId: string): Promise<string[]> {
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('posts')
+    .select('id, post_targets!inner(options, social_accounts!inner(network))')
+    .eq('brand_id', brandId)
+    .eq('post_targets.social_accounts.network', 'instagram')
+    .not('post_targets.options->instagram->collaborators', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(100)
+  return topCollaborators((data ?? []).flatMap((p) => p.post_targets.map((t) => ({ post_id: p.id, options: t.options }))))
 }
 
 export interface CalendarItem {

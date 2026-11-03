@@ -20,7 +20,8 @@ import { publishNow, savePost, saveSeparatePosts, type SaveInput } from './actio
 import { guardLostResponse, NEEDS_APPROVAL_NOW } from '@/lib/posts/status'
 import { MediaStrip } from './media-strip'
 import { NotionPiece } from './notion-piece'
-import { refreshMedia } from './media-actions'
+import { CollaboratorsField } from './collaborators-field'
+import { collaboratorSuggestions, refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
 import { UPLOAD_ACCEPT, useDirectUpload } from './use-direct-upload'
 
@@ -32,6 +33,7 @@ export interface EditorInitial {
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string }[]
   tiktok?: TikTokOptions
+  collaborators?: string[]
   /** Pieza de Notion de la que viene: solo contexto, no se edita. */
   notion?: NotionContext | null
   /** Por aprobar: "Publicar ahora" vencería sin salir. */
@@ -86,6 +88,8 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [tab, setTab] = useState('general')
   const [campaignId, setCampaignId] = useState(initial.campaignId ?? '')
   const [tiktok, setTiktok] = useState<TikTokOptions>(initial.tiktok ?? DEFAULT_TIKTOK_OPTIONS)
+  const [collaborators, setCollaborators] = useState<string[]>(initial.collaborators ?? [])
+  const [suggestions, setSuggestions] = useState<string[]>([])
   const [showLibrary, setShowLibrary] = useState(false)
   const [separate, setSeparate] = useState(false)
   const [gapHours, setGapHours] = useState(2)
@@ -134,8 +138,15 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const issues: Record<string, Issue[]> = { ...computedIssues, ...serverIssues }
   const tiktokFormats = batches.flatMap((b) => targetsFor(b.contentType)).filter((t) => t.network === 'tiktok').map((t) => t.format)
   const tiktokFormat = tiktokFormats.includes('video') ? 'video' : tiktokFormats[0]
+  // Las stories no llevan colaboradores.
+  const showCollaborators = batches.some((b) => targetsFor(b.contentType).some((t) => t.network === 'instagram' && t.format !== 'story'))
   const times = separateTimes(scheduledLocal, selectedMedia.length, gapHours)
   const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
+
+  useEffect(() => {
+    // Sin sugerencias, el campo funciona igual.
+    collaboratorSuggestions(brand.id).then(setSuggestions).catch(() => undefined)
+  }, [brand.id])
 
   // Mientras el worker procesa los archivos nuevos, se consulta su estado.
   const waiting = selectedMedia.filter((m) => !m.ready && !m.failed && !m.purged).map((m) => m.id).join(',')
@@ -210,6 +221,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       mediaIds,
       targets: enabledTargets.map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
       tiktok,
+      collaborators: showCollaborators ? collaborators : [],
     }
     if (isSeparate) {
       const inputs: SaveInput[] = batches.map((batch, i) => ({
@@ -418,6 +430,8 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
               </div>
             </section>
           )}
+
+          {showCollaborators && <CollaboratorsField value={collaborators} suggestions={suggestions} onChange={setCollaborators} />}
 
           {(campaigns?.length ?? 0) > 0 && (
             <section className="space-y-2">

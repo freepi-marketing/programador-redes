@@ -6,6 +6,22 @@ export const INSTAGRAM_FORMATS = ['post', 'carousel', 'reel', 'story'] as const 
 const VIDEO_MIMES = ['video/mp4', 'video/quicktime']
 const VIDEO_CODECS = ['h264', 'hevc']
 
+export const MAX_COLLABORATORS = 3
+const USERNAME = /^[a-z0-9._]{1,30}$/
+
+/** Usuario de Instagram escrito a mano ("@Ana.Luz " → "ana.luz"); null si no es válido. */
+export function parseCollaborator(text: string): string | null {
+  const name = text.trim().replace(/^@/, '').toLowerCase()
+  return USERNAME.test(name) ? name : null
+}
+
+/** Colaboradores guardados en post_targets.options.instagram, sin repetidos ni inválidos. */
+export function readCollaborators(options: Record<string, unknown>): string[] {
+  const raw = (options.instagram as { collaborators?: unknown } | undefined)?.collaborators
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw.flatMap((v) => (typeof v === 'string' ? parseCollaborator(v) ?? [] : [])))]
+}
+
 const countHashtags = (text: string) => (text.match(/#[\p{L}\p{N}_]+/gu) ?? []).length
 const countMentions = (text: string) => (text.match(/(?:^|[^\w])@[\w.]+/g) ?? []).length
 
@@ -20,9 +36,12 @@ export function validateInstagram(t: TargetDraft): Issue[] {
     return issues
   }
 
+  const collaborators = readCollaborators(t.options)
   if (t.format === 'story') {
     if (t.caption.trim()) warning('story_caption', 'Las stories no llevan texto: el caption se ignora.')
+    if (collaborators.length) warning('story_collaborators', 'Las stories no llevan colaboradores: se ignoran.')
   } else {
+    if (collaborators.length > MAX_COLLABORATORS) error('collaborators', `Instagram permite máximo ${MAX_COLLABORATORS} colaboradores.`)
     if ([...t.caption].length > 2200) error('caption_length', 'El texto pasa de 2,200 caracteres.')
     if (countHashtags(t.caption) > 30) error('hashtags', 'Instagram permite máximo 30 hashtags.')
     if (countMentions(t.caption) > 20) error('mentions', 'Instagram permite máximo 20 menciones.')

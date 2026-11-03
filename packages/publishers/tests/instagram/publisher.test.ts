@@ -329,3 +329,44 @@ describe('Instagram: errores', () => {
     expect(await ig.publish(target('post', [img]), ctx, null)).toMatchObject({ kind: 'error', category: 'account' })
   })
 })
+
+describe('Instagram: colaboradores', () => {
+  const options = { instagram: { collaborators: ['freeleads', 'freepi'] } }
+  it('los manda en el contenedor de una imagen y de un reel', async () => {
+    const forms: URLSearchParams[] = []
+    server.use(http.post(`${G}/1784/media`, async ({ request }) => {
+      forms.push(new URLSearchParams(await request.text()))
+      return HttpResponse.json({ id: 'C1' })
+    }))
+    await ig.publish({ ...target('post', [img]), options }, ctx, null)
+    await ig.publish({ ...target('reel', [vid]), options }, ctx, null)
+    expect(forms.map((f) => f.get('collaborators'))).toEqual(['["freeleads","freepi"]', '["freeleads","freepi"]'])
+  })
+  it('en el carrusel van en el padre, no en los hijos', async () => {
+    const forms: URLSearchParams[] = []
+    server.use(
+      http.post(`${G}/1784/media`, async ({ request }) => {
+        const f = new URLSearchParams(await request.text())
+        forms.push(f)
+        return HttpResponse.json({ id: f.get('media_type') === 'CAROUSEL' ? 'P1' : 'H1' })
+      }),
+      http.get(`${G}/:id`, () => HttpResponse.json({ status_code: 'FINISHED' })),
+    )
+    await ig.publish({ ...target('carousel', [img, img]), options }, ctx, { step: 'children', childIds: ['H1', 'H2'], polls: 0 })
+    expect(forms).toHaveLength(1)
+    expect(forms[0]!.get('media_type')).toBe('CAROUSEL')
+    expect(forms[0]!.get('collaborators')).toBe('["freeleads","freepi"]')
+    await ig.publish({ ...target('carousel', [img, img]), options }, ctx, null)
+    expect(forms[1]!.get('collaborators')).toBeNull()
+  })
+  it('sin colaboradores no manda el campo, y las stories nunca lo llevan', async () => {
+    const forms: URLSearchParams[] = []
+    server.use(http.post(`${G}/1784/media`, async ({ request }) => {
+      forms.push(new URLSearchParams(await request.text()))
+      return HttpResponse.json({ id: 'C1' })
+    }))
+    await ig.publish(target('post', [img]), ctx, null)
+    await ig.publish({ ...target('story', [img]), options }, ctx, null)
+    expect(forms.map((f) => f.has('collaborators'))).toEqual([false, false])
+  })
+})
