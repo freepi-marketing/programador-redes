@@ -445,6 +445,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"pauta_campaigns": {
+                  Row: {
+                    "ad_account_external_id": string,"campaign_id": string,"pauta_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_external_id": string,"campaign_id": string,"pauta_id": string
+                  }
+                  Update: {
+                    "ad_account_external_id"?: string,"campaign_id"?: string,"pauta_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pauta_campaigns_pauta_id_fkey"
+      columns: ["pauta_id"]
+isOneToOne: false
+      referencedRelation: "pauta_costs"
+      referencedColumns: ["pauta_id"]
+    },{
+      foreignKeyName: "pauta_campaigns_pauta_id_fkey"
+      columns: ["pauta_id"]
+isOneToOne: false
+      referencedRelation: "pautas"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"pautas": {
+                  Row: {
+                    "brand_id": string | null,"budget": number | null,"budget_changed_at": string | null,"cancelled": boolean,"commission_pct": number | null,"created_at": string,"created_by": string | null,"ends_on": string | null,"id": string,"imported": boolean,"internal": boolean,"legacy_client": string | null,"manual_cost": number | null,"name": string,"paid": boolean,"paid_on": string | null,"platform": string,"price": number,"starts_on": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"budget"?: number | null,"budget_changed_at"?: string | null,"cancelled"?: boolean,"commission_pct"?: number | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"imported"?: boolean,"internal"?: boolean,"legacy_client"?: string | null,"manual_cost"?: number | null,"name": string,"paid"?: boolean,"paid_on"?: string | null,"platform": string,"price": number,"starts_on"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"budget"?: number | null,"budget_changed_at"?: string | null,"cancelled"?: boolean,"commission_pct"?: number | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"imported"?: boolean,"internal"?: boolean,"legacy_client"?: string | null,"manual_cost"?: number | null,"name"?: string,"paid"?: boolean,"paid_on"?: string | null,"platform"?: string,"price"?: number,"starts_on"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pautas_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"post_comments": {
                   Row: {
                     "author_name": string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id": string,"is_own": boolean,"notified_at": string | null,"parent_external_id": string | null,"replied_at": string | null,"replied_by": string | null,"reply_claimed_at": string | null,"social_account_id": string,"status": string,"synced_at": string,"text": string
@@ -638,7 +684,15 @@ isOneToOne: true
                 }
           }
           Views: {
-            "telegram_pending_comments": {
+            "pauta_costs": {
+                  Row: {
+                    "campaigns": number | null,"cost": number | null,"currency": string | null,"meta_spend": number | null,"pauta_id": string,"running": boolean | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"telegram_pending_comments": {
                   Row: {
                     "account": string,"ad_name": string | null,"author_name": string | null,"brand": string | null,"commented_at": string,"entity": string | null,"external_id": string,"id": string,"network": string | null,"text": string
                   }
@@ -824,6 +878,9 @@ isOneToOne: true
                            },
 "retry_target_as":
 { Args: { "p_actor": string,"p_target_id": string }; Returns: undefined
+                           },
+"save_pauta":
+{ Args: { "p_campaigns": Json,"p_data": Json,"p_id": string }; Returns: string
                            },
 "save_post_draft":
 { Args: { "p_base_caption": string,"p_brand_id": string,"p_post_id"?: string,"p_scheduled_at"?: string,"p_targets": Json }; Returns: string

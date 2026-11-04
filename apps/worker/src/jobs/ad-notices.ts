@@ -17,7 +17,7 @@ const REFRESH_LIMIT_MS = 60_000
 const SUMMARY_KEEP_MS = 7 * 86_400_000
 const MAX_NAME = 120
 const PAGE = 1000
-const ALERT_KINDS = ['ad_cap', 'ad_plan_budget', 'ad_account_problem', 'ad_campaign_stopped', 'ad_account_disconnected']
+const ALERT_KINDS = ['ad_cap', 'ad_plan_budget', 'pauta_budget', 'ad_account_problem', 'ad_campaign_stopped', 'ad_account_disconnected']
 
 export interface NoticeKey {
   kind: string
@@ -35,6 +35,8 @@ export interface SpendRow { ad_account_external_id: string; campaign_id: string;
 export interface CapRow { ad_account_external_id: string; campaign_id: string; monthly_cap: number | string; updated_at: string }
 export interface PlanRow { id: string; name: string; budgetType: 'daily' | 'total'; budget: number; startsOn: string; endsOn: string | null; externalId: string; currency: string; spend: number | null; timezone: string; budgetChangedAt?: string | null }
 export interface SentRow extends NoticeKey { sent_at: string }
+/** Pauta de Meta con su costo real (vista pauta_costs). */
+export interface PautaRow { id: string; name: string; brand: string; budget: number; cost: number | null; currency: string | null; startsOn: string; endsOn: string | null; budgetChangedAt: string | null }
 
 export interface AlertInput {
   accounts: AccountInfo[]
@@ -43,6 +45,7 @@ export interface AlertInput {
   spend: SpendRow[]
   caps: CapRow[]
   plans: PlanRow[]
+  pautas?: PautaRow[]
   sent: SentRow[]
   siteUrl?: string
 }
@@ -69,7 +72,7 @@ const whose = (a: AccountInfo) => `${short(a.name)}${a.brands.length ? ` · ${a.
 const key = (k: NoticeKey) => `${k.kind}|${k.entity}|${k.threshold}`
 
 /** Qué hay que avisar, qué se registra sin enviar y qué llaves se rearman. Sin efectos. */
-export function computeAlerts({ accounts, states, campaigns, spend, caps, plans, sent, siteUrl }: AlertInput, now: Date): { alerts: AdNotice[]; silent: NoticeKey[]; rearm: NoticeKey[] } {
+export function computeAlerts({ accounts, states, campaigns, spend, caps, plans, pautas = [], sent, siteUrl }: AlertInput, now: Date): { alerts: AdNotice[]; silent: NoticeKey[]; rearm: NoticeKey[] } {
   const panel = siteUrl ? `${siteUrl.replace(/\/+$/, '')}/estadisticas?tab=anuncios` : null
   const stateOf = new Map(states.map((s) => [s.ad_account_external_id, s]))
   const taken = new Set(sent.map(key))
@@ -185,6 +188,30 @@ export function computeAlerts({ accounts, states, campaigns, spend, caps, plans,
         : `Lleva ${formatMoney(plan.spend!, 'MXN')} de ${formatMoney(limit, 'MXN')} (estimado)`,
       panel,
     ].filter(Boolean).join('\n'), thresholds)
+  }
+
+  // Pautas: contra su presupuesto. No dependen de la línea base de una cuenta: la pauta nace en Planner.
+  const pautaPanel = siteUrl ? `${siteUrl.replace(/\/+$/, '')}/pautas` : null
+  const teamToday = safeLocalDay(now, TEAM_TZ)
+  for (const pauta of pautas) {
+    if (pauta.cost === null || pauta.budget <= 0 || pauta.startsOn > teamToday) continue
+    if (pauta.endsOn && pauta.endsOn < shiftDay(teamToday, -PLAN_ENDED_DAYS)) continue
+    const ratio = (pauta.cost / pauta.budget) * 100
+    for (const row of sent) {
+      if (row.kind === 'pauta_budget' && row.entity === pauta.id && pauta.budgetChangedAt && Date.parse(pauta.budgetChangedAt) > Date.parse(row.sent_at) && ratio < row.threshold) release(row)
+    }
+    const crossed = THRESHOLDS.filter((t) => ratio >= t && !taken.has(key({ kind: 'pauta_budget', entity: pauta.id, threshold: t })))
+    if (!crossed.length) continue
+    const top = crossed.at(-1)!
+    for (const t of crossed) if (t !== top) silent.push({ kind: 'pauta_budget', entity: pauta.id, threshold: t })
+    const currency = pauta.currency ?? 'MXN'
+    ranked.push({ rank: top >= 100 ? 1 : 2, notice: { kind: 'pauta_budget', entity: pauta.id, threshold: top, text: [
+      top === 100 ? '🚨 Esta pauta ya gastó su presupuesto' : '👀 Ojo: esta pauta ya va al 80% de su presupuesto',
+      `${short(pauta.name)} · ${pauta.brand}`,
+      `Lleva ${formatMoney(pauta.cost, currency)} de ${formatMoney(pauta.budget, currency)} (estimado)`,
+      top === 100 ? 'Lo que pase de aquí se descuenta del saldo del cliente. Si hay que detenerla, es en Meta.' : null,
+      pautaPanel,
+    ].filter(Boolean).join('\n') } })
   }
 
   for (const id of fresh) silent.push({ kind: 'ad_baseline', entity: id, threshold: 0 })
@@ -320,19 +347,26 @@ export function createAdNotices({ db, siteUrl, refreshSpend, refreshLimitMs = RE
     if (!core.accounts.length) return { alerts: [], summary: null }
 
     const slot = dueSlot(now)
-    const [campaigns, caps, plans, baselines, alertKeys, summaryKeys] = await Promise.all([
+    const [campaigns, caps, plans, pautas, baselines, alertKeys, summaryKeys] = await Promise.all([
       db.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, effective_status, stop_time, running, stopped_at'),
       db.from('ad_campaign_caps').select('ad_account_external_id, campaign_id, monthly_cap, updated_at'),
       db.from('ad_plans')
         .select('id, name, budget_type, budget_mxn, starts_on, ends_on, budget_changed_at, ad_accounts(external_id, currency), brands(timezone), ad_insights_totals(spend)')
         .not('meta_campaign_id', 'is', null)
         .not('ad_account_id', 'is', null),
+      db.from('pautas')
+        .select('id, name, budget, starts_on, ends_on, budget_changed_at, brands(name)')
+        .eq('platform', 'meta')
+        .eq('cancelled', false)
+        .not('budget', 'is', null)
+        .not('starts_on', 'is', null)
+        .not('brand_id', 'is', null),
       allSent((from, to) => db.from('notifications_sent').select('kind, entity, threshold, sent_at').eq('kind', 'ad_baseline').order('entity').range(from, to)),
       allSent((from, to) => db.from('notifications_sent').select('kind, entity, threshold, sent_at').in('kind', ALERT_KINDS).order('kind').order('entity').order('threshold').range(from, to)),
       // Solo el horario vigente: el historial no cabe y no hace falta.
       slot ? db.from('notifications_sent').select('kind, entity, threshold, sent_at').eq('kind', 'ad_summary').eq('entity', slot.entity) : Promise.resolve({ data: [], error: null }),
     ])
-    for (const result of [campaigns, caps, plans, summaryKeys]) if (result.error) throw result.error
+    for (const result of [campaigns, caps, plans, pautas, summaryKeys]) if (result.error) throw result.error
 
     const planRows: PlanRow[] = (plans.data ?? []).flatMap((p) => {
       const account = one(p.ad_accounts)
@@ -343,8 +377,20 @@ export function createAdNotices({ db, siteUrl, refreshSpend, refreshLimitMs = RE
         externalId: account.external_id, currency: account.currency, spend: spend === null || spend === undefined ? null : Number(spend), timezone: one(p.brands)?.timezone ?? TEAM_TZ, budgetChangedAt: p.budget_changed_at,
       }]
     })
+    // La vista de costos no se puede incrustar: se lee aparte.
+    const ids = (pautas.data ?? []).map((p) => p.id)
+    const { data: costRows, error: costError } = ids.length ? await db.from('pauta_costs').select('pauta_id, cost, currency').in('pauta_id', ids) : { data: [], error: null }
+    if (costError) throw costError
+    const costOf = new Map((costRows ?? []).map((c) => [c.pauta_id, c]))
+    const pautaRows: PautaRow[] = (pautas.data ?? []).map((p) => {
+      const c = costOf.get(p.id)
+      return {
+        id: p.id, name: p.name, brand: one(p.brands)?.name ?? '', budget: Number(p.budget), cost: c?.cost === null || c?.cost === undefined ? null : Number(c.cost),
+        currency: c?.currency ?? null, startsOn: p.starts_on!, endsOn: p.ends_on, budgetChangedAt: p.budget_changed_at,
+      }
+    })
     const sentRows = [...baselines, ...alertKeys]
-    const { alerts, silent, rearm } = computeAlerts({ ...core, campaigns: (campaigns.data ?? []) as CampaignState[], caps: (caps.data ?? []) as CapRow[], plans: planRows, sent: sentRows, siteUrl }, now)
+    const { alerts, silent, rearm } = computeAlerts({ ...core, campaigns: (campaigns.data ?? []) as CampaignState[], caps: (caps.data ?? []) as CapRow[], plans: planRows, pautas: pautaRows, sent: sentRows, siteUrl }, now)
 
     for (const k of rearm) {
       const { error } = await db.from('notifications_sent').delete().eq('kind', k.kind).eq('entity', k.entity).eq('threshold', k.threshold)

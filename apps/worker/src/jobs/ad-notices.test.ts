@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { buildSummary, computeAlerts, createAdNotices, dueSlot, formatMoney, planLimit, type AlertInput, type PlanRow } from './ad-notices'
+import { buildSummary, computeAlerts, createAdNotices, dueSlot, formatMoney, planLimit, type AlertInput, type PautaRow, type PlanRow } from './ad-notices'
 import { fakeTables } from './fake-tables.test-helper'
 
 // 12:00 en Ciudad de México.
@@ -337,5 +337,36 @@ describe('createAdNotices', () => {
     await createAdNotices({ db })(now)
     expect(data.notifications_sent!.some((s) => s.kind === 'ad_account_problem')).toBe(false)
     expect(data.notifications_sent!.some((s) => s.kind === 'ad_baseline')).toBe(true)
+  })
+})
+
+describe('pautas', () => {
+  const pauta = (extra: Partial<PautaRow> = {}): PautaRow => ({ id: 'pa1', name: 'SEAL - VISAS - NOV', brand: 'SEAL Internacional', budget: 1600, cost: 1280, currency: 'MXN', startsOn: '2026-11-01', endsOn: '2026-11-20', budgetChangedAt: null, ...extra })
+  const sentPauta = (threshold: number, sent_at = ago(50)) => ({ kind: 'pauta_budget', entity: 'pa1', threshold, sent_at })
+
+  it('80% avisa con marca y montos; 100% después; sin repetir', () => {
+    const eighty = computeAlerts(input({ pautas: [pauta()] }), now).alerts
+    expect(eighty.map((a) => [a.kind, a.entity, a.threshold])).toEqual([['pauta_budget', 'pa1', 80]])
+    expect(eighty[0]!.text).toContain('SEAL - VISAS - NOV · SEAL Internacional')
+    expect(eighty[0]!.text).toContain('$1,280.00 de $1,600.00')
+    expect(computeAlerts(input({ pautas: [pauta()], sent: [baseline, sentPauta(80)] }), now).alerts).toEqual([])
+    const full = computeAlerts(input({ pautas: [pauta({ cost: 1700 })], sent: [baseline, sentPauta(80)] }), now).alerts
+    expect(full.map((a) => a.threshold)).toEqual([100])
+    expect(full[0]!.text).toContain('saldo del cliente')
+  })
+  it('si cruza los dos a la vez solo avisa 100 y registra 80', () => {
+    const { alerts, silent } = computeAlerts(input({ pautas: [pauta({ cost: 2000 })] }), now)
+    expect(alerts.map((a) => a.threshold)).toEqual([100])
+    expect(silent).toContainEqual({ kind: 'pauta_budget', entity: 'pa1', threshold: 80 })
+  })
+  it('no avisa antes de empezar, ni si terminó hace más de 7 días, ni sin costo', () => {
+    expect(computeAlerts(input({ pautas: [pauta({ startsOn: '2026-11-16' })] }), now).alerts).toEqual([])
+    expect(computeAlerts(input({ pautas: [pauta({ endsOn: '2026-11-07' })] }), now).alerts).toEqual([])
+    expect(computeAlerts(input({ pautas: [pauta({ cost: null })] }), now).alerts).toEqual([])
+  })
+  it('subir el presupuesto rearma si quedó debajo', () => {
+    const { rearm, alerts } = computeAlerts(input({ pautas: [pauta({ budget: 2000, budgetChangedAt: ago(1) })], sent: [baseline, sentPauta(80)] }), now)
+    expect(rearm).toEqual([{ kind: 'pauta_budget', entity: 'pa1', threshold: 80 }])
+    expect(alerts).toEqual([])
   })
 })
