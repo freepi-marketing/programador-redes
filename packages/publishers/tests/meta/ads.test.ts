@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { createGraphClient, GraphError } from '../../src/meta/graph'
-import { fetchCampaignInsights, listAdAccounts, listCampaigns, parseInsight } from '../../src/meta/ads'
+import { fetchCampaignInsights, getCampaignDetails, listAdAccounts, listCampaigns, parseInsight } from '../../src/meta/ads'
 import { server, useMsw } from '../msw'
 
 useMsw()
@@ -30,6 +30,51 @@ describe('Meta Ads', () => {
   it('lista campañas de una cuenta', async () => {
     server.use(http.get(`${G}/act_1/campaigns`, () => HttpResponse.json({ data: [{ id: '9', name: 'Leads', effective_status: 'ACTIVE', objective: 'OUTCOME_LEADS' }] })))
     expect(await listCampaigns(client(), 'U', 'act_1')).toEqual([{ id: '9', name: 'Leads', status: 'ACTIVE', objective: 'OUTCOME_LEADS' }])
+  })
+
+  it('trae el detalle de una campaña con su gasto total', async () => {
+    server.use(
+      http.get(`${G}/9`, ({ request }) => {
+        expect(new URL(request.url).searchParams.get('fields')).toContain('lifetime_budget')
+        return HttpResponse.json({ id: '9', name: 'SEAL NOV', effective_status: 'ACTIVE', start_time: '2026-11-01T10:00:00-0600', daily_budget: '0', lifetime_budget: '160000' })
+      }),
+      http.get(`${G}/9/insights`, ({ request }) => {
+        expect(new URL(request.url).searchParams.get('date_preset')).toBe('maximum')
+        return HttpResponse.json({ data: [{ spend: '523.40' }] })
+      }),
+      http.get(`${G}/9/adsets`, () => HttpResponse.json({ data: [{ daily_budget: '5000', effective_status: 'ACTIVE' }] })),
+    )
+    expect(await getCampaignDetails(client(), 'U', '9')).toEqual({
+      id: '9', name: 'SEAL NOV', status: 'ACTIVE', startTime: '2026-11-01T10:00:00-0600', stopTime: null, dailyBudget: null, lifetimeBudget: '160000', spend: 523.4,
+    })
+  })
+
+  it('sin gasto, el detalle trae spend null', async () => {
+    server.use(
+      http.get(`${G}/9`, () => HttpResponse.json({ id: '9', name: 'X', effective_status: 'PAUSED' })),
+      http.get(`${G}/9/insights`, () => HttpResponse.json({ data: [] })),
+      http.get(`${G}/9/adsets`, () => HttpResponse.json({ data: [] })),
+    )
+    expect((await getCampaignDetails(client(), 'U', '9')).spend).toBeNull()
+  })
+
+  it('sin presupuesto en la campaña, suma los conjuntos vivos y toma el último fin si todos tienen', async () => {
+    const adsets = (withEnd: boolean) => [
+      { daily_budget: '20000', lifetime_budget: '0', end_time: withEnd ? '2026-11-10T23:00:00-0600' : undefined, effective_status: 'ACTIVE' },
+      { daily_budget: '5000', end_time: '2026-11-12T23:00:00-0600', effective_status: 'PAUSED' },
+      { daily_budget: '99999', end_time: '2026-12-31T23:00:00-0600', effective_status: 'DELETED' },
+    ]
+    for (const withEnd of [true, false]) {
+      server.use(
+        http.get(`${G}/9`, () => HttpResponse.json({ id: '9', name: 'X', effective_status: 'ACTIVE', start_time: '2026-11-01T10:00:00-0600', daily_budget: '0' })),
+        http.get(`${G}/9/insights`, () => HttpResponse.json({ data: [] })),
+        http.get(`${G}/9/adsets`, () => HttpResponse.json({ data: adsets(withEnd) })),
+      )
+      const d = await getCampaignDetails(client(), 'U', '9')
+      expect(d.dailyBudget).toBe('25000')
+      expect(d.lifetimeBudget).toBeNull()
+      expect(d.stopTime).toBe(withEnd ? '2026-11-12T23:00:00-0600' : null)
+    }
   })
 
   it('lee una fila de insights con sus acciones', () => {

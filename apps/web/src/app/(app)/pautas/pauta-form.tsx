@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Save, Trash2 } from 'lucide-react'
+import { Download, Save, Trash2 } from 'lucide-react'
 import { Button, Card, Field, Input, Notice, Select } from '@/components/ui'
 import { suggestedBudget } from '@/lib/pautas/calc'
+import { guessBrand } from '@/lib/pautas/from-meta'
 import type { CampaignChoice } from '@/lib/pautas/queries'
 import { exactMoney } from '@/lib/planning/spend'
 import { cn } from '@/lib/ui/cn'
-import { deletePauta, savePauta, type PautaInput } from './actions'
+import { deletePauta, importFromMeta, savePauta, type PautaInput } from './actions'
 
 export interface FormInitial {
   id: string | null
@@ -42,13 +43,28 @@ export function PautaForm({ initial, brands, balances, choices }: {
   const [pending, startTransition] = useTransition()
   const [f, setF] = useState(initial)
   const [error, setError] = useState<string | null>(null)
-  const set = <K extends keyof FormInitial>(k: K, v: FormInitial[K]) => setF((prev) => ({ ...prev, [k]: v }))
+  const [pick, setPick] = useState('')
+  const [imported, setImported] = useState<string | null>(null)
+  // Con el presupuesto ya conocido (traído de Meta), el % sale solo del precio hasta que se escriba a mano.
+  const [pctAuto, setPctAuto] = useState(false)
+  const set = <K extends keyof FormInitial>(k: K, v: FormInitial[K]) => setF((prev) => withAutoPct({ ...prev, [k]: v }))
+  function withAutoPct(next: FormInitial, auto = pctAuto): FormInitial {
+    const price = toNumber(next.price)
+    const budget = toNumber(next.budget)
+    if (!auto || next.internal || price === null || budget === null || !Number.isFinite(price) || !Number.isFinite(budget) || price <= 0) return next
+    return { ...next, commissionPct: String(Math.round(((price - budget) / price) * 10000) / 100) }
+  }
 
   const balance = f.brandId && !f.internal ? balances[f.brandId] ?? 0 : 0
   const price = toNumber(f.price)
   const pct = toNumber(f.commissionPct)
   const suggestion = price !== null && Number.isFinite(price) ? suggestedBudget(price, f.internal ? null : pct, balance) : null
-  const ofBrand = choices.filter((c) => c.brandIds.includes(f.brandId) || f.campaigns.some((l) => sameLink(l, c)))
+  const [showAll, setShowAll] = useState(false)
+  // Una cuenta puede ser de varias marcas: se esconden las campañas cuyo nombre es claramente de otra.
+  const linked = (c: CampaignChoice) => f.campaigns.some((l) => sameLink(l, c))
+  const ofAccounts = choices.filter((c) => c.brandIds.includes(f.brandId) || linked(c))
+  const ofBrand = showAll ? ofAccounts : ofAccounts.filter((c) => linked(c) || [null, f.brandId].includes(guessBrand(c.name, brands, c.brandIds)))
+  const hidden = ofAccounts.length - ofBrand.length
 
   function submit() {
     const input: PautaInput = {
@@ -65,6 +81,43 @@ export function PautaForm({ initial, brands, balances, choices }: {
     })
   }
 
+  /** Llena nombre, fechas, presupuesto, campaña y marca desde Meta. El precio y el % siguen siendo a mano. */
+  function bringFromMeta() {
+    const choice = choices.find((c) => `${c.account}:${c.campaign}` === pick)
+    if (!choice) return
+    setError(null)
+    setImported(null)
+    startTransition(async () => {
+      const result = await importFromMeta(choice.account, choice.campaign)
+      if (!result.ok) return setError(result.error)
+      const { pauta } = result
+      // Presupuesto final: el total de Meta, o lo gastado si la campaña ya no corre.
+      const finalBudget = pauta.budget ?? (!choice.running && pauta.spend !== null ? pauta.spend : null)
+      const link = { account: result.account, campaign: result.campaign }
+      const brandId = f.brandId || guessBrand(pauta.name, brands, choice.brandIds) || ''
+      setPctAuto(finalBudget !== null)
+      setF((prev) => withAutoPct({
+        ...prev,
+        platform: 'meta',
+        brandId,
+        internal: prev.id || prev.brandId ? prev.internal : brands.find((b) => b.id === brandId)?.internal ?? false,
+        name: pauta.name,
+        startsOn: pauta.startsOn ?? prev.startsOn,
+        endsOn: pauta.endsOn ?? '',
+        budget: finalBudget !== null ? String(finalBudget) : prev.budget,
+        campaigns: prev.campaigns.some((l) => sameLink(l, link)) ? prev.campaigns : [...prev.campaigns, link],
+      }, finalBudget !== null))
+      setImported([
+        `Listo: se llenó con "${pauta.name}".`,
+        pauta.spend !== null ? `Meta lleva gastado ${exactMoney(pauta.spend, 'MXN')} en total.` : null,
+        finalBudget !== null
+          ? `Presupuesto: ${exactMoney(finalBudget, 'MXN')} (${pauta.budget !== null ? 'el total en Meta' : 'lo gastado, porque ya no corre'}). Escribe el precio y la comisión se calcula sola.`
+          : `${pauta.daily !== null ? `En Meta va con ${exactMoney(pauta.daily, 'MXN')} diarios y sin total. ` : ''}Escribe el precio y el %: el presupuesto sale de ahí.`,
+        brandId ? null : 'No se pudo saber la marca por el nombre: elígela.',
+      ].filter(Boolean).join(' '))
+    })
+  }
+
   function remove() {
     if (!f.id || !confirm('¿Eliminar esta pauta? No se puede deshacer.')) return
     startTransition(async () => {
@@ -77,6 +130,20 @@ export function PautaForm({ initial, brands, balances, choices }: {
 
   return (
     <Card className="space-y-5 p-4">
+      {choices.length > 0 && (
+        <section className="space-y-2 rounded-row border border-line bg-bg p-3" aria-label="Traer de Meta">
+          <h3 className="eyebrow">Traer de Meta</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select inline className="min-w-0 max-w-full flex-1" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Campaña de Meta">
+              <option value="">Elige una campaña</option>
+              {choices.map((c) => <option key={`${c.account}:${c.campaign}`} value={`${c.account}:${c.campaign}`}>{c.running ? '● ' : ''}{c.name}</option>)}
+            </Select>
+            <Button size="sm" disabled={!pick || pending} onClick={bringFromMeta}><Download aria-hidden />Traer</Button>
+          </div>
+          <p className="text-meta text-muted">{imported ?? 'Llena el nombre, las fechas, el presupuesto y la campaña ligada. Las que están corriendo tienen ●.'}</p>
+        </section>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Marca">
           <Select
@@ -117,13 +184,13 @@ export function PautaForm({ initial, brands, balances, choices }: {
           <Input inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} placeholder="2000" />
         </Field>
         {!f.internal && (
-          <Field label="% de comisión" hint={price !== null && pct !== null ? `${exactMoney(Math.round(price * pct) / 100, 'MXN')} de comisión objetivo` : undefined}>
-            <Input inputMode="decimal" value={f.commissionPct} onChange={(e) => set('commissionPct', e.target.value)} placeholder="20" />
+          <Field label="% de comisión" hint={price !== null && pct !== null ? `${exactMoney(Math.round(price * pct) / 100, 'MXN')} de comisión${pctAuto ? ' (precio − presupuesto)' : ' objetivo'}` : undefined}>
+            <Input inputMode="decimal" value={f.commissionPct} onChange={(e) => { setPctAuto(false); setF((prev) => ({ ...prev, commissionPct: e.target.value })) }} placeholder="20" />
           </Field>
         )}
         <Field
           label="Presupuesto para la plataforma"
-          hint={suggestion !== null ? (
+          hint={pctAuto ? 'Viene de Meta; si lo cambias, la comisión se recalcula.' : suggestion !== null ? (
             <span>
               Sugerido {exactMoney(suggestion, 'MXN')}
               {!f.internal && balance !== 0 && <> (incluye {balance > 0 ? 'saldo a favor' : 'lo que se pasó'}: {exactMoney(balance, 'MXN')})</>}
@@ -176,7 +243,12 @@ export function PautaForm({ initial, brands, balances, choices }: {
               })}
             </ul>
           )}
-          <p className="text-meta text-muted">El costo es lo que gastaron estas campañas entre el inicio y el fin (o hoy).</p>
+          <p className="text-meta text-muted">
+            El costo es lo que gastaron estas campañas entre el inicio y el fin (o hoy).
+            {(hidden > 0 || showAll) && (
+              <> <button type="button" className="text-pink hover:underline" onClick={() => setShowAll(!showAll)}>{showAll ? 'Solo las de esta marca' : `Ver ${hidden} de otras marcas`}</button></>
+            )}
+          </p>
         </section>
       )}
 

@@ -1,7 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { readSecret } from '@programador/db'
+import { getCampaignDetails, isMetaRateLimit, isMetaTokenError } from '@programador/publishers'
+import { metaClient } from '@/lib/meta'
+import { pautaFromMeta, type FromMeta } from '@/lib/pautas/from-meta'
 import { createClient } from '@/lib/supabase/server'
+import { createService } from '@/lib/supabase/service'
 import { dbErrorMessage } from '@/lib/posts/errors'
 
 export interface PautaInput {
@@ -64,4 +69,33 @@ export async function deletePauta(id: string): Promise<{ ok: boolean; error?: st
   const { error } = await supabase.from('pautas').delete().eq('id', id)
   revalidatePath('/pautas')
   return error ? { ok: false, error: dbErrorMessage(error) } : { ok: true }
+}
+
+export type FromMetaResult = { ok: true; pauta: FromMeta; account: string; campaign: string } | { ok: false; error: string }
+
+/** Lee la campaña en Meta (solo lectura) para llenar el formulario. */
+export async function importFromMeta(account: string, campaign: string): Promise<FromMetaResult> {
+  // RLS: solo el equipo ve la cuenta; el token se lee con el service role.
+  const supabase = await createClient()
+  const { data: visible } = await supabase.from('ad_accounts').select('id').eq('external_id', account).limit(1)
+  if (!visible?.length) return { ok: false, error: 'Cuenta publicitaria no encontrada.' }
+  const service = createService()
+  const [{ data: rows }, { data: state }] = await Promise.all([
+    service.from('ad_accounts').select('id, access_token_secret_id').eq('external_id', account).eq('status', 'active').order('created_at').limit(1),
+    service.from('ad_account_state').select('currency, timezone_name').eq('ad_account_external_id', account).maybeSingle(),
+  ])
+  const row = rows?.[0]
+  const token = row ? await readSecret(service, row.access_token_secret_id) : null
+  if (!row || !token) return { ok: false, error: 'Reconecta la cuenta publicitaria desde la marca.' }
+  try {
+    const details = await getCampaignDetails(metaClient(), token, campaign)
+    return { ok: true, pauta: pautaFromMeta(details, state?.currency ?? 'MXN', state?.timezone_name ?? null), account, campaign }
+  } catch (err) {
+    if (isMetaTokenError(err)) {
+      await service.from('ad_accounts').update({ status: 'needs_reconnect', last_error: 'Meta rechazó el acceso.' }).eq('id', row.id).eq('access_token_secret_id', row.access_token_secret_id)
+      return { ok: false, error: 'Meta rechazó el acceso. Reconecta la cuenta publicitaria.' }
+    }
+    if (isMetaRateLimit(err)) return { ok: false, error: 'Meta pidió esperar por exceso de llamadas. Intenta en unos minutos.' }
+    return { ok: false, error: 'No se pudo leer la campaña en Meta.' }
+  }
 }

@@ -51,6 +51,52 @@ export async function listCampaigns(client: GraphClient, userToken: string, adAc
   return rows.map((c) => ({ id: c.id, name: c.name, status: c.effective_status, objective: c.objective }))
 }
 
+/** Una campaña con lo necesario para crear una pauta. Montos en unidad mínima de la moneda (como los da Meta). */
+export interface MetaCampaignDetails {
+  id: string
+  name: string
+  status: string
+  startTime: string | null
+  stopTime: string | null
+  dailyBudget: string | null
+  lifetimeBudget: string | null
+  /** Gasto de toda la vida de la campaña, en unidades mayores; null si Meta no dio fila. */
+  spend: number | null
+}
+
+const positive = (v: string | undefined) => (v && v !== '0' ? v : null)
+const sumMinor = (values: (string | null)[]) => {
+  const present = values.filter((v): v is string => v !== null)
+  return present.length ? String(present.reduce((t, v) => t + Number(v), 0)) : null
+}
+
+/**
+ * El presupuesto y el fin pueden estar en la campaña o en sus conjuntos de anuncios: si la campaña no los tiene,
+ * se suman los de los conjuntos vivos y el fin es el último (solo si todos tienen fin).
+ */
+export async function getCampaignDetails(client: GraphClient, token: string, campaignId: string): Promise<MetaCampaignDetails> {
+  type AdSet = { start_time?: string; end_time?: string; daily_budget?: string; lifetime_budget?: string; effective_status?: string }
+  const [c, insights, adsets] = await Promise.all([
+    client.get<{ id: string; name: string; effective_status: string; start_time?: string; stop_time?: string; daily_budget?: string; lifetime_budget?: string }>(campaignId, {
+      fields: 'id,name,effective_status,start_time,stop_time,daily_budget,lifetime_budget', access_token: token,
+    }),
+    client.get<{ data: { spend?: string }[] }>(`${campaignId}/insights`, { fields: 'spend', date_preset: 'maximum', access_token: token }),
+    all((after) => client.get<Paged<AdSet>>(`${campaignId}/adsets`, { fields: 'start_time,end_time,daily_budget,lifetime_budget,effective_status', limit: 100, after, access_token: token })),
+  ])
+  const live = adsets.filter((a) => a.effective_status !== 'DELETED' && a.effective_status !== 'ARCHIVED')
+  const ends = live.map((a) => a.end_time ?? null)
+  const adsetEnd = live.length && ends.every((e) => e !== null) ? ends.reduce((max, e) => (Date.parse(e!) > Date.parse(max!) ? e : max)) : null
+  const campaignBudget = positive(c.daily_budget) ?? positive(c.lifetime_budget)
+  const spend = insights.data[0]?.spend
+  return {
+    id: c.id, name: c.name, status: c.effective_status, startTime: c.start_time ?? null, stopTime: c.stop_time ?? adsetEnd,
+    // "0" es "sin presupuesto en la campaña": entonces va en los conjuntos.
+    dailyBudget: campaignBudget ? positive(c.daily_budget) : sumMinor(live.map((a) => positive(a.daily_budget))),
+    lifetimeBudget: campaignBudget ? positive(c.lifetime_budget) : sumMinor(live.map((a) => positive(a.lifetime_budget))),
+    spend: spend === undefined || !Number.isFinite(Number(spend)) ? null : Number(spend),
+  }
+}
+
 /** Sin fila no hay dato. En una fila, acción ausente = 0; gasto, alcance o impresiones ausentes o no numéricos = null. */
 export interface InsightRow {
   /** Día (diarios) o null (totales del rango). */
