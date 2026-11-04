@@ -64,7 +64,7 @@ export async function loadCampaignChoices(): Promise<CampaignChoice[]> {
   const supabase = await createClient()
   const [{ data: accounts }, { data: campaigns }] = await Promise.all([
     supabase.from('ad_accounts').select('external_id, name, brand_id'),
-    supabase.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, running, synced_at').order('running', { ascending: false }).order('synced_at', { ascending: false }),
+    supabase.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, running'),
   ])
   const byAccount = new Map<string, { name: string; brands: string[] }>()
   for (const a of accounts ?? []) {
@@ -72,7 +72,9 @@ export async function loadCampaignChoices(): Promise<CampaignChoice[]> {
     if (a.brand_id && !entry.brands.includes(a.brand_id)) entry.brands.push(a.brand_id)
     byAccount.set(a.external_id, entry)
   }
-  return (campaigns ?? []).map((c) => ({
+  // Los ids de Meta crecen con el tiempo: el más grande es la campaña más nueva.
+  const newest = (a: string, b: string) => b.length - a.length || (b > a ? 1 : b < a ? -1 : 0)
+  return [...(campaigns ?? [])].sort((a, b) => newest(a.campaign_id, b.campaign_id)).map((c) => ({
     account: c.ad_account_external_id, accountName: byAccount.get(c.ad_account_external_id)?.name ?? c.ad_account_external_id,
     brandIds: byAccount.get(c.ad_account_external_id)?.brands ?? [], campaign: c.campaign_id, name: c.name || c.campaign_id, running: c.running,
   }))
