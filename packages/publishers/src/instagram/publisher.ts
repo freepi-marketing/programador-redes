@@ -1,7 +1,7 @@
 import { classifyMetaError, isAmbiguousMetaError } from '../meta/errors'
 import type { GraphClient, GraphParams } from '../meta/graph'
 import type { Checkpoint, PublishResult, Publisher } from '../types'
-import { INSTAGRAM_FORMATS, readCollaborators, validateInstagram } from './rules'
+import { INSTAGRAM_FORMATS, readCollaborators, readCover, validateInstagram } from './rules'
 
 type State =
   | { step: 'children'; childIds: string[]; polls: number }
@@ -63,6 +63,10 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
       // Van en el contenedor (o el padre del carrusel); Instagram manda la invitación y la otra cuenta la acepta.
       const invited = readCollaborators(target.options)
       const collaborators = invited.length ? { collaborators: JSON.stringify(invited) } : {}
+      // El worker entrega la imagen de portada ya firmada en coverUrl; sin ella, Instagram elige su portada.
+      const cover = readCover(target.options)
+      const coverUrl = typeof target.options.coverUrl === 'string' ? target.options.coverUrl : null
+      const reelCover = cover?.kind === 'frame' ? { thumb_offset: cover.offsetMs } : cover?.kind === 'image' && coverUrl ? { cover_url: coverUrl } : {}
       const statusOf = (id: string) => graph.get<{ status_code?: string; status?: string }>(id, { ...tok, fields: 'status_code,status' })
       const createContainer = (params: GraphParams) =>
         graph.post<{ id: string }>(`${ctx.accountId}/media`, { ...tok, ...params }, { timeoutMs: CONTAINER_TIMEOUT_MS })
@@ -76,7 +80,7 @@ export function createInstagramPublisher(graph: GraphClient, opts: InstagramPubl
           target.format === 'post'
             ? { image_url: m.url, caption: target.caption, ...collaborators }
             : target.format === 'reel'
-              ? { media_type: 'REELS', video_url: m.url, caption: target.caption, share_to_feed: target.options.shareToFeed !== false, ...collaborators }
+              ? { media_type: 'REELS', video_url: m.url, caption: target.caption, share_to_feed: target.options.shareToFeed !== false, ...collaborators, ...reelCover }
               : { media_type: 'STORIES', ...(m.kind === 'image' ? { image_url: m.url } : { video_url: m.url }) }
         const c = await createContainer(params)
         return container(c.id, m.kind === 'video' ? POLL_SEC : 0)

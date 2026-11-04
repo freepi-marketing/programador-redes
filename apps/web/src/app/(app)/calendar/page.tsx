@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { CalendarClock, ChevronLeft, ChevronRight, Flag, Megaphone, Plus, Send } from 'lucide-react'
 import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
-import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf } from '@/lib/posts/queries'
+import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
 import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
 import { activityToForm, adToForm, campaignToForm, newActivityForm, newAdForm, newCampaignForm } from '@/lib/planning/form-values'
 import { loadActivity, loadAd, loadAdAccountOptions, loadLinkedAds, loadCampaign, loadCampaignOptions, loadPlanning, loadTeam } from '@/lib/planning/queries'
@@ -67,7 +67,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     const bundle = await loadPost(editar)
     if (bundle) {
       if (!isEditable(bundle.targets)) redirect(`/posts/${editar}`)
-      const [library, campaigns] = await Promise.all([loadLibrary(bundle.brand.id, bundle.mediaIds), loadCampaignOptions(bundle.brand.id)])
+      const [library, campaigns] = await Promise.all([loadLibrary(bundle.brand.id, coverMediaIds(bundle)), loadCampaignOptions(bundle.brand.id)])
       modal = (
         <PostModal
           closeHref={closeHref}
@@ -86,6 +86,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             targets: bundle.targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '' })),
             tiktok: tiktokOptionsOf(bundle),
             collaborators: collaboratorsOf(bundle),
+            cover: coverOf(bundle),
             notion: notionContext(bundle.post),
           }}
         />

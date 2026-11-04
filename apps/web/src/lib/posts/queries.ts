@@ -1,7 +1,7 @@
 import 'server-only'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
-import { readCollaborators, readTikTokOptions, type Format, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { readCollaborators, readCover, readTikTokOptions, type Format, type ReelCover, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { topCollaborators } from './collaborators'
 import { BOARD_COLUMNS, sortBoardItems, statusesOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
@@ -139,6 +139,14 @@ export async function loadLibrary(brandId: string, includeIds: string[] = []): P
   return toLibraryItems(rows as MediaRow[])
 }
 
+/** URL firmada del video para elegir el cuadro de portada; null si no es un video disponible de la marca (RLS). */
+export async function loadVideoUrl(brandId: string, mediaId: string): Promise<string | null> {
+  const supabase = await createClient()
+  const { data } = await supabase.from('media_assets').select('kind, publish_path, storage_path, purged_at').eq('brand_id', brandId).eq('id', mediaId).maybeSingle()
+  if (!data || data.kind !== 'video' || data.purged_at) return null
+  return mediaStorage().presignGet(data.publish_path ?? data.storage_path)
+}
+
 /** Solo esos archivos de la marca (el editor los consulta mientras se procesan). */
 export async function loadMediaByIds(brandId: string, ids: string[]): Promise<LibraryItem[]> {
   if (!ids.length) return []
@@ -194,6 +202,19 @@ export function collaboratorsOf(bundle: PostBundle): string[] {
   const networkOf = new Map(bundle.accounts.map((a) => [a.id, a.network]))
   const target = bundle.targets.find((t) => networkOf.get(t.social_account_id) === 'instagram')
   return target ? readCollaborators(target.options ?? {}) : []
+}
+
+/** Portada guardada en el destino de Instagram, si la publicación tiene uno. */
+export function coverOf(bundle: PostBundle): ReelCover | null {
+  const networkOf = new Map(bundle.accounts.map((a) => [a.id, a.network]))
+  const target = bundle.targets.find((t) => networkOf.get(t.social_account_id) === 'instagram')
+  return target ? readCover(target.options ?? {}) : null
+}
+
+/** Archivos que el editor debe tener a la mano: los de la publicación y la imagen de portada, aunque sea vieja. */
+export function coverMediaIds(bundle: PostBundle): string[] {
+  const cover = coverOf(bundle)
+  return cover?.kind === 'image' && !bundle.mediaIds.includes(cover.mediaId) ? [...bundle.mediaIds, cover.mediaId] : bundle.mediaIds
 }
 
 /** Sugerencias: los colaboradores más usados en las publicaciones recientes de Instagram de la marca. */

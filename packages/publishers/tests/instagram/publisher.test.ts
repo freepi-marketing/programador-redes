@@ -370,3 +370,29 @@ describe('Instagram: colaboradores', () => {
     expect(forms.map((f) => f.has('collaborators'))).toEqual([false, false])
   })
 })
+
+describe('Instagram: portada del reel', () => {
+  const formOf = async (options: Record<string, unknown>) => {
+    let form: URLSearchParams | null = null
+    server.use(http.post(`${G}/1784/media`, async ({ request }) => {
+      form = new URLSearchParams(await request.text())
+      return HttpResponse.json({ id: 'C1' })
+    }))
+    await ig.publish({ ...target('reel', [vid]), options }, ctx, null)
+    return form!
+  }
+  it('un cuadro va como thumb_offset en milisegundos', async () => {
+    const f = await formOf({ instagram: { cover: { kind: 'frame', offsetMs: 2500 } } })
+    expect(f.get('thumb_offset')).toBe('2500')
+    expect(f.has('cover_url')).toBe(false)
+  })
+  it('una imagen va como cover_url con la URL que firmó el worker', async () => {
+    const f = await formOf({ instagram: { cover: { kind: 'image', mediaId: 'm1' } }, coverUrl: 'https://r2/portada.jpg' })
+    expect(f.get('cover_url')).toBe('https://r2/portada.jpg')
+    expect(f.has('thumb_offset')).toBe(false)
+  })
+  it('sin portada no manda ninguno de los dos', async () => {
+    const f = await formOf({})
+    expect(f.has('cover_url') || f.has('thumb_offset')).toBe(false)
+  })
+})

@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { MAX_COLLABORATORS, readCollaborators, readTikTokOptions, type Format, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { MAX_COLLABORATORS, readCollaborators, readCover, readTikTokOptions, type Format, type ReelCover, type Issue, type Network, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride, validatePost } from '@/lib/posts/validate'
 import { loadAccounts, loadBrand, loadLibrary, loadPost, postNeedsApproval, type BrandLite } from '@/lib/posts/queries'
@@ -21,6 +21,8 @@ export interface SaveInput {
   tiktok?: TikTokOptions
   /** Colaboradores de Instagram; se guardan en todos los destinos y solo Instagram los usa. */
   collaborators?: string[]
+  /** Portada del reel de Instagram. */
+  cover?: ReelCover | null
 }
 
 export type ActionResult =
@@ -51,6 +53,12 @@ async function checkSchedule(input: SaveInput, brand: BrandLite): Promise<Action
   if (Object.values(issues).some((list) => list.some((i) => i.severity === 'error'))) {
     return { ok: false, error: 'Corrige los avisos en rojo antes de programar.', issues }
   }
+  const cover = readCover({ instagram: { cover: input.cover } })
+  if (cover?.kind === 'image') {
+    const [image] = await loadLibrary(brand.id, [cover.mediaId]).then((items) => items.filter((m) => m.id === cover.mediaId))
+    if (!image || image.kind !== 'image') return { ok: false, error: 'La imagen de portada ya no existe en la biblioteca de la marca.' }
+    if (!image.ready) return { ok: false, error: 'La imagen de portada todavía se está procesando. Espera un momento.' }
+  }
   return null
 }
 
@@ -65,6 +73,8 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
   // Lo que llega del navegador se normaliza; se copia a un objeto literal porque la interfaz no encaja en el tipo Json.
   const tiktok = { ...readTikTokOptions({ tiktok: rawInput.tiktok }) }
   const collaborators = readCollaborators({ instagram: { collaborators: rawInput.collaborators } })
+  const cover = readCover({ instagram: { cover: rawInput.cover } })
+  const instagram = { ...(collaborators.length ? { collaborators } : {}), ...(cover ? { cover } : {}) }
   if (collaborators.length > MAX_COLLABORATORS) return { ok: false, error: `Instagram permite máximo ${MAX_COLLABORATORS} colaboradores.`, postId: input.postId ?? undefined }
 
   if (intent === 'schedule') {
@@ -91,7 +101,7 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
       format: t.format,
       caption_override: t.captionOverride,
       // Se guardan en todos los destinos; cada red lee solo las suyas.
-      options: collaborators.length ? { tiktok, instagram: { collaborators } } : { tiktok },
+      options: Object.keys(instagram).length ? { tiktok, instagram } : { tiktok },
       media_ids: input.mediaIds,
     })),
     p_scheduled_at: scheduledAt ?? undefined,

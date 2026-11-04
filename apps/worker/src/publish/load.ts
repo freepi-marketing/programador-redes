@@ -1,5 +1,6 @@
 import { readSecret, type Db } from '@programador/db'
 import type { Format, MediaInput, Network } from '@programador/publishers'
+import { readCover } from '@programador/publishers/rules'
 import type { Storage } from '@programador/storage'
 import { LoadError, type Claimed, type Loaded } from './engine'
 
@@ -8,6 +9,22 @@ export type ClaimedRow = Claimed & { post_id: string; format: Format; caption_ov
 const URL_TTL_SEC = 24 * 3600 // Meta descarga el archivo cuando procesa; 24 h cubre los reintentos del día
 
 export function createLoader(db: Db, storage: Storage) {
+  /** La imagen de portada no va en post_target_media: se firma aparte. Si falta o no está lista, el reel no sale. */
+  async function loadCoverUrl(options: Record<string, unknown>): Promise<string | null> {
+    const cover = readCover(options)
+    if (cover?.kind !== 'image') return null
+    const { data, error } = await db
+      .from('media_assets')
+      .select('kind, publish_path, publish_mime, probed_at, probe_error, purged_at')
+      .eq('id', cover.mediaId)
+      .maybeSingle()
+    if (error) throw error
+    if (!data || data.kind !== 'image' || !data.probed_at || data.probe_error || data.purged_at || !data.publish_path || data.publish_mime !== 'image/jpeg') {
+      throw new LoadError('content', 'La imagen de portada ya no existe o no está lista.')
+    }
+    return storage.presignGet(data.publish_path, URL_TTL_SEC)
+  }
+
   return async function load(t: ClaimedRow): Promise<Loaded> {
     const [post, account, links] = await Promise.all([
       db.from('posts').select('base_caption').eq('id', t.post_id).single(),
@@ -52,10 +69,11 @@ export function createLoader(db: Db, storage: Storage) {
       caption: t.caption_override ?? post.data!.base_caption,
       options: (t.options ?? {}) as Record<string, unknown>,
     }
+    const coverUrl = acc.network === 'instagram' && t.format === 'reel' ? await loadCoverUrl(base.options) : null
     return {
       network: acc.network as Network,
       draft: { ...base, media: media.map(({ url: _url, ...m }) => m) },
-      input: { ...base, media },
+      input: { ...base, options: coverUrl ? { ...base.options, coverUrl } : base.options, media },
       ctx: { accessToken: token, accountId: acc.external_id, meta: (acc.meta ?? {}) as Record<string, unknown> },
     }
   }

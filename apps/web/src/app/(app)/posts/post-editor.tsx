@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CircleAlert, Images, Rocket, Save, Send, TriangleAlert, Upload } from 'lucide-react'
-import { DEFAULT_TIKTOK_OPTIONS, type Format, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
+import { DEFAULT_TIKTOK_OPTIONS, type Format, type ReelCover, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
 import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
@@ -21,6 +21,7 @@ import { guardLostResponse, NEEDS_APPROVAL_NOW } from '@/lib/posts/status'
 import { MediaStrip } from './media-strip'
 import { NotionPiece } from './notion-piece'
 import { CollaboratorsField } from './collaborators-field'
+import { CoverField } from './cover-field'
 import { collaboratorSuggestions, refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
 import { UPLOAD_ACCEPT, useDirectUpload } from './use-direct-upload'
@@ -34,6 +35,7 @@ export interface EditorInitial {
   targets: { accountId: string; format: Format; captionOverride: string }[]
   tiktok?: TikTokOptions
   collaborators?: string[]
+  cover?: ReelCover | null
   /** Pieza de Notion de la que viene: solo contexto, no se edita. */
   notion?: NotionContext | null
   /** Por aprobar: "Publicar ahora" vencería sin salir. */
@@ -90,6 +92,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [tiktok, setTiktok] = useState<TikTokOptions>(initial.tiktok ?? DEFAULT_TIKTOK_OPTIONS)
   const [collaborators, setCollaborators] = useState<string[]>(initial.collaborators ?? [])
   const [suggestions, setSuggestions] = useState<string[]>([])
+  const [cover, setCover] = useState<ReelCover | null>(initial.cover ?? null)
   const [showLibrary, setShowLibrary] = useState(false)
   const [separate, setSeparate] = useState(false)
   const [gapHours, setGapHours] = useState(2)
@@ -140,6 +143,9 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const tiktokFormat = tiktokFormats.includes('video') ? 'video' : tiktokFormats[0]
   // Las stories no llevan colaboradores.
   const showCollaborators = batches.some((b) => targetsFor(b.contentType).some((t) => t.network === 'instagram' && t.format !== 'story'))
+  // La portada es de un reel de Instagram con su único video; en "por separado" cada video llevaría la suya.
+  const reelVideo = !isSeparate && enabledTargets.some((t) => t.network === 'instagram' && t.format === 'reel') && selectedMedia.length === 1 && selectedMedia[0].kind === 'video' ? selectedMedia[0] : null
+  const coverImage = reelVideo && cover?.kind === 'image' ? byId.get(cover.mediaId) : undefined
   const times = separateTimes(scheduledLocal, selectedMedia.length, gapHours)
   const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
 
@@ -149,7 +155,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   }, [brand.id])
 
   // Mientras el worker procesa los archivos nuevos, se consulta su estado.
-  const waiting = selectedMedia.filter((m) => !m.ready && !m.failed && !m.purged).map((m) => m.id).join(',')
+  const waiting = [...selectedMedia, ...(coverImage ? [coverImage] : [])].filter((m) => !m.ready && !m.failed && !m.purged).map((m) => m.id).join(',')
   useEffect(() => {
     if (!waiting) return
     const timer = setInterval(async () => {
@@ -222,6 +228,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       targets: enabledTargets.map(({ accountId, format, captionOverride }) => ({ accountId, format, captionOverride })),
       tiktok,
       collaborators: showCollaborators ? collaborators : [],
+      cover: reelVideo ? cover : null,
     }
     if (isSeparate) {
       const inputs: SaveInput[] = batches.map((batch, i) => ({
@@ -429,6 +436,22 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
                 ))}
               </div>
             </section>
+          )}
+
+          {reelVideo && (
+            <CoverField
+              brandId={brand.id}
+              video={reelVideo}
+              localVideoUrl={localUrls[reelVideo.id]}
+              images={items.filter((m) => m.kind === 'image')}
+              value={cover}
+              onChange={setCover}
+              previewUrl={previewUrl}
+              onUploaded={(item, localUrl) => {
+                setItems((prev) => [item, ...prev.filter((m) => m.id !== item.id)])
+                setLocalUrls((prev) => ({ ...prev, [item.id]: localUrl }))
+              }}
+            />
           )}
 
           {showCollaborators && <CollaboratorsField value={collaborators} suggestions={suggestions} onChange={setCollaborators} />}

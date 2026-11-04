@@ -6,7 +6,8 @@ import type { Format, Issue, Network, TargetDraft } from './types'
 
 export type { Format, Issue, MediaMeta, Network, TargetDraft } from './types'
 export { FACEBOOK_FORMATS, INSTAGRAM_FORMATS, TIKTOK_FORMATS, validateFacebook, validateInstagram, validateTikTok }
-export { MAX_COLLABORATORS, parseCollaborator, readCollaborators } from './instagram/rules'
+export { MAX_COLLABORATORS, parseCollaborator, readCollaborators, readCover } from './instagram/rules'
+export type { ReelCover } from './instagram/rules'
 export { DEFAULT_TIKTOK_OPTIONS, TIKTOK_PRIVACY, readTikTokOptions } from './tiktok/rules'
 export type { TikTokOptions, TikTokPrivacy } from './tiktok/rules'
 

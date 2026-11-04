@@ -22,6 +22,19 @@ export function readCollaborators(options: Record<string, unknown>): string[] {
   return [...new Set(raw.flatMap((v) => (typeof v === 'string' ? parseCollaborator(v) ?? [] : [])))]
 }
 
+/** Portada del reel: un cuadro del video (milisegundos desde el inicio) o una imagen de la biblioteca. */
+export type ReelCover = { kind: 'frame'; offsetMs: number } | { kind: 'image'; mediaId: string }
+
+/** Portada guardada en post_targets.options.instagram.cover; null si no hay o no es válida. */
+export function readCover(options: Record<string, unknown>): ReelCover | null {
+  const raw = (options.instagram as { cover?: Record<string, unknown> } | undefined)?.cover
+  if (raw?.kind === 'frame' && typeof raw.offsetMs === 'number' && Number.isFinite(raw.offsetMs) && raw.offsetMs >= 0) {
+    return { kind: 'frame', offsetMs: Math.round(raw.offsetMs) }
+  }
+  if (raw?.kind === 'image' && typeof raw.mediaId === 'string' && raw.mediaId) return { kind: 'image', mediaId: raw.mediaId }
+  return null
+}
+
 const countHashtags = (text: string) => (text.match(/#[\p{L}\p{N}_]+/gu) ?? []).length
 const countMentions = (text: string) => (text.match(/(?:^|[^\w])@[\w.]+/g) ?? []).length
 
@@ -86,6 +99,9 @@ export function validateInstagram(t: TargetDraft): Issue[] {
       else {
         video(t.media[0], 3, 900, 300, 'El reel')
         if (!isNineSixteen(t.media[0])) warning('ratio', 'Instagram recomienda reels verticales 9:16.')
+        const cover = readCover(t.options)
+        const durationMs = (t.media[0].durationSec ?? 0) * 1000
+        if (cover?.kind === 'frame' && durationMs > 0 && cover.offsetMs > durationMs) error('cover_offset', 'El cuadro de la portada pasa del final del video.')
       }
       break
     case 'story':

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaMeta, TargetDraft } from '../../src/types'
-import { parseCollaborator, readCollaborators, validateInstagram } from '../../src/instagram/rules'
+import { parseCollaborator, readCollaborators, readCover, validateInstagram } from '../../src/instagram/rules'
 
 const MB = 1024 * 1024
 const jpg = (w = 1080, h = 1350, size = 2 * MB): MediaMeta => ({ kind: 'image', mime: 'image/jpeg', width: w, height: h, durationSec: null, sizeBytes: size, videoCodec: null })
@@ -65,5 +65,20 @@ describe('colaboradores', () => {
   })
   it('avisa que las stories no llevan colaboradores', () => {
     expect(codes({ ...withCollabs('story', [jpg(1080, 1920)], ['a']), caption: '' })).toEqual(['warning:story_collaborators'])
+  })
+})
+
+describe('portada del reel', () => {
+  it('lee cuadro o imagen y descarta lo inválido', () => {
+    expect(readCover({ instagram: { cover: { kind: 'frame', offsetMs: 1500.4 } } })).toEqual({ kind: 'frame', offsetMs: 1500 })
+    expect(readCover({ instagram: { cover: { kind: 'image', mediaId: 'm1' } } })).toEqual({ kind: 'image', mediaId: 'm1' })
+    expect(readCover({ instagram: { cover: { kind: 'frame', offsetMs: -1 } } })).toBeNull()
+    expect(readCover({ instagram: { cover: { kind: 'image' } } })).toBeNull()
+    expect(readCover({})).toBeNull()
+  })
+  it('el cuadro no puede pasar del final del video', () => {
+    const reel = (offsetMs: number) => ({ ...draft('reel', [mp4(30)]), options: { instagram: { cover: { kind: 'frame', offsetMs } } } })
+    expect(codes(reel(29_000))).toEqual([])
+    expect(codes(reel(31_000))).toContain('error:cover_offset')
   })
 })
