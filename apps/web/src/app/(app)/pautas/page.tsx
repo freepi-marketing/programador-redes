@@ -12,36 +12,57 @@ const TEAM_TZ = 'America/Mexico_City'
 const TONE: Record<PautaStatus, Tone> = { activa: 'success', por_activar: 'info', pausada: 'active', concluida: 'neutral', cancelada: 'danger', sin_fecha: 'neutral' }
 const shortDay = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : '—')
 
+/** Costo contra presupuesto: rojo solo al pasarse; amarillo desde 80% mientras corre; gris si ya cerró en orden. */
+function BudgetBar({ p, live }: { p: Pauta; live: boolean }) {
+  if (p.budget === null || p.budget <= 0 || p.cost === null || p.cancelled) return null
+  const share = Math.round((p.cost / p.budget) * 100)
+  const over = share > 100
+  const near = live && share >= 80
+  const tone = over ? 'bg-danger-text' : near ? 'bg-active-text' : live ? 'bg-pink' : 'bg-line-strong'
+  return (
+    <div className="flex items-center gap-2">
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={`Costo contra presupuesto de ${p.name}`} aria-valuenow={Math.min(100, share)} aria-valuemin={0} aria-valuemax={100}>
+        <div className={cn('h-full rounded-full motion-safe:transition-[width] motion-safe:duration-500', tone)} style={{ width: `${Math.min(100, share)}%` }} />
+      </div>
+      <span className={cn('w-10 text-right font-mono text-meta tabular-nums', over ? 'text-danger-text' : near ? 'text-active-text' : 'text-muted')}>{share}%</span>
+    </div>
+  )
+}
+
 function Row({ p, today }: { p: Pauta; today: string }) {
   const status = pautaStatus(p, today)
-  const share = p.budget && p.cost !== null ? Math.round((p.cost / p.budget) * 100) : null
   const c = commission(p)
   const balance = pautaBalance(p)
   return (
     <li>
-      <Link href={`/pautas/${p.id}`} className="block space-y-1.5 px-3 py-2.5 hover:bg-line/30">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <p className="min-w-0 break-words text-body text-fg">{p.name}</p>
-          <span className="flex flex-wrap items-center gap-1.5">
-            {p.internal && <Badge size="xs">Interna</Badge>}
-            <Badge size="xs">{p.platform === 'meta' ? 'Meta' : 'Google'}</Badge>
+      <Link href={`/pautas/${p.id}`} className="group grid gap-x-4 gap-y-2 px-4 py-3 transition-colors hover:bg-line/30 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0 space-y-1">
+          <p className="break-words text-group text-fg group-hover:text-primary-text">{p.name}</p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted">
+            <span className="inline-flex items-center gap-1">{p.color && <BrandDot color={p.color} />}{p.client}</span>
+            <span className="font-mono tabular-nums">{shortDay(p.startsOn)} → {shortDay(p.endsOn)}</span>
             <Badge size="xs" tone={TONE[status]}>{STATUS_LABEL[status]}</Badge>
+            <Badge size="xs">{p.platform === 'meta' ? 'Meta' : 'Google'}</Badge>
+            {p.internal && <Badge size="xs">Interna</Badge>}
             {!p.internal && !p.cancelled && !p.imported && <Badge size="xs" tone={p.paid ? 'success' : 'active'}>{p.paid ? 'Pagada' : 'Por cobrar'}</Badge>}
-          </span>
+          </p>
         </div>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta text-muted">
-          <span className="inline-flex items-center gap-1">{p.color && <BrandDot color={p.color} />}{p.client}</span>
-          <span className="font-mono">{shortDay(p.startsOn)} → {shortDay(p.endsOn)}</span>
-          {!p.internal && <span>Precio {exactMoney(p.price, p.currency)}</span>}
-          <span>Costo {exactMoney(p.cost, p.currency)}{p.budget !== null && ` de ${exactMoney(p.budget, p.currency)}`}</span>
-          {c !== null && <span className={cn(c < 0 && 'text-danger-text')}>Comisión {exactMoney(c, p.currency)}</span>}
-          {!p.internal && balance !== 0 && <span className={balance < 0 ? 'text-danger-text' : 'text-success-text'}>Saldo {exactMoney(balance, p.currency)}</span>}
-        </p>
-        {share !== null && !p.cancelled && (
-          <div className="h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-label={`Costo contra presupuesto de ${p.name}`} aria-valuenow={Math.min(100, share)} aria-valuemin={0} aria-valuemax={100}>
-            <div className={cn('h-full', share >= 100 ? 'bg-danger-text' : 'bg-pink')} style={{ width: `${Math.min(100, share)}%` }} />
+        <dl className="grid grid-cols-3 gap-x-4 text-right sm:min-w-[300px]">
+          <div>
+            <dt className="text-meta text-muted">{p.internal ? 'Planeado' : 'Precio'}</dt>
+            <dd className="font-mono text-body tabular-nums text-fg-2">{exactMoney(p.price, p.currency)}</dd>
           </div>
-        )}
+          <div>
+            <dt className="text-meta text-muted">Costo</dt>
+            <dd className="font-mono text-body tabular-nums text-fg">{exactMoney(p.cost, p.currency)}</dd>
+          </div>
+          <div>
+            <dt className="text-meta text-muted">Comisión</dt>
+            <dd className={cn('font-mono text-body tabular-nums', c !== null && c < 0 ? 'text-danger-text' : 'text-fg')}>{p.internal ? '—' : exactMoney(c, p.currency)}</dd>
+            {!p.internal && balance !== 0 && <dd className={cn('font-mono text-meta tabular-nums', balance < 0 ? 'text-danger-text' : 'text-success-text')}>{balance > 0 ? '+' : ''}{exactMoney(balance, p.currency)} saldo</dd>}
+          </div>
+        </dl>
+        <div className="sm:col-span-2"><BudgetBar p={p} live={status === 'activa' || status === 'pausada'} /></div>
       </Link>
     </li>
   )
@@ -84,21 +105,28 @@ export default async function PautasPage({ searchParams }: { searchParams: Promi
         {(marca || mes || estado) && <Link href="/pautas" className="text-meta text-muted hover:text-fg">Quitar filtros</Link>}
       </form>
 
-      <Card className="grid grid-cols-2 gap-x-3 gap-y-2 px-3 py-2.5 sm:grid-cols-3 lg:grid-cols-6">
-        {([
-          ['Pautas', String(t.count)],
-          ['Cobrado', exactMoney(t.charged, 'MXN')],
-          ['Costo', exactMoney(t.cost, 'MXN')],
-          ['Comisión', exactMoney(t.commission, 'MXN')],
-          ['Gasto interno', exactMoney(t.internal, 'MXN')],
-          ['Por cobrar', exactMoney(t.unpaid, 'MXN')],
-        ] as const).map(([label, value]) => (
-          <div key={label} className="min-w-0">
-            <p className="truncate text-meta text-muted">{label}</p>
-            <p className="text-group text-fg">{value}</p>
+      <section aria-label="Totales" className="grid gap-px overflow-hidden rounded-row border border-line bg-line lg:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="space-y-1 bg-surface px-4 py-4">
+          <p className="eyebrow">Comisión</p>
+          <p className={cn('font-mono text-[28px] font-bold leading-none tabular-nums tracking-tight', t.commission < 0 ? 'text-danger-text' : 'text-fg')}>{exactMoney(t.commission, 'MXN')}</p>
+          <p className="text-meta text-muted">de <span className="font-mono tabular-nums text-fg-2">{exactMoney(t.charged, 'MXN')}</span> cobrado en {t.count} {t.count === 1 ? 'pauta' : 'pautas'}</p>
+        </div>
+        <dl className="grid grid-cols-2 gap-3 bg-surface px-4 py-4 lg:grid-cols-1">
+          <div>
+            <dt className="text-meta text-muted">Costo en plataformas</dt>
+            <dd className="font-mono text-stat tabular-nums text-fg">{exactMoney(t.cost, 'MXN')}</dd>
           </div>
-        ))}
-      </Card>
+          <div>
+            <dt className="text-meta text-muted">Gasto interno</dt>
+            <dd className="font-mono text-section tabular-nums text-fg-2">{exactMoney(t.internal, 'MXN')}</dd>
+          </div>
+        </dl>
+        <div className={cn('space-y-1 px-4 py-4', t.unpaid > 0 ? 'bg-active-soft' : 'bg-surface')}>
+          <p className={cn('text-meta', t.unpaid > 0 ? 'text-active-text' : 'text-muted')}>Por cobrar</p>
+          <p className={cn('font-mono text-stat tabular-nums', t.unpaid > 0 ? 'text-active-text' : 'text-fg')}>{exactMoney(t.unpaid, 'MXN')}</p>
+          <p className="text-meta text-muted">{t.unpaid > 0 ? 'Pautas de clientes sin marcar como pagadas.' : 'Todo lo de este filtro está cobrado.'}</p>
+        </div>
+      </section>
 
       <section className="space-y-1.5">
         <h2 className="eyebrow px-1">Saldo de cada cliente</h2>
@@ -108,7 +136,7 @@ export default async function PautasPage({ searchParams }: { searchParams: Promi
             return (
               <span key={c.key} className="inline-flex items-center gap-1.5 rounded-badge border border-line px-2 py-1 text-meta text-fg-2">
                 {c.color && <BrandDot color={c.color} />}{c.name}
-                <span className={cn('font-mono', b < 0 ? 'text-danger-text' : b > 0 ? 'text-success-text' : 'text-fg')}>{exactMoney(b, 'MXN')}</span>
+                <span className={cn('font-mono tabular-nums', b < 0 ? 'text-danger-text' : b > 0 ? 'text-success-text' : 'text-fg')}>{exactMoney(b, 'MXN')}</span>
               </span>
             )
           })}
@@ -116,8 +144,14 @@ export default async function PautasPage({ searchParams }: { searchParams: Promi
         <p className="px-1 text-meta text-muted">Positivo: sobró y queda a favor del cliente. Negativo: se gastó de más y se descuenta de la siguiente pauta.</p>
       </section>
 
-      {shown.length === 0 ? (
-        <EmptyState title="No hay pautas con estos filtros" />
+      {all.length === 0 ? (
+        <EmptyState
+          title="Todavía no hay pautas"
+          body="Cada pauta guarda lo que se le cobra a un cliente, lo que gastó la campaña y el saldo que se arrastra."
+          action={<ButtonLink variant="primary" href="/pautas/nueva"><Plus aria-hidden />Crear la primera</ButtonLink>}
+        />
+      ) : shown.length === 0 ? (
+        <EmptyState title="No hay pautas con estos filtros" body="Prueba con otro mes o estado." action={<ButtonLink href="/pautas">Quitar filtros</ButtonLink>} />
       ) : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-line">{shown.map((p) => <Row key={p.id} p={p} today={today} />)}</ul>

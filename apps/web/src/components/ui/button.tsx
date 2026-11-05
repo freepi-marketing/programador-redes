@@ -22,7 +22,7 @@ const SIZE: Record<ButtonSize, string> = {
 export function buttonClass(variant: ButtonVariant = 'secondary', size: ButtonSize = 'md', extra?: string) {
   return cn(
     'inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-ctrl text-control transition',
-    'disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-3.5',
+    'disabled:pointer-events-none disabled:opacity-40 motion-safe:active:scale-[0.98] [&_svg]:size-3.5',
     VARIANT[variant],
     SIZE[size],
     extra,
