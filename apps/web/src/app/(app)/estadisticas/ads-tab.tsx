@@ -85,7 +85,7 @@ export async function AdsTab({ brands, brand, days, now, brandHref, periodHref }
                   <p className="eyebrow">Gasto vs. planeado</p>
                   <p className="font-mono text-meta text-muted">{share === null ? '—' : `${share}%`}</p>
                 </div>
-                <p className="text-stat text-fg">{summary.currency === null ? '—' : moneyOrDash(summary.spend, summary.currency)} <span className="text-body text-muted">de {money(summary.planned, 'MXN')}</span></p>
+                <p className="font-mono text-stat tabular-nums text-fg">{summary.currency === null ? '—' : moneyOrDash(summary.spend, summary.currency)} <span className="text-body text-muted">de {money(summary.planned, 'MXN')}</span></p>
                 {share !== null && (
                   <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-label="Gastado contra planeado" aria-valuenow={Math.min(100, share)} aria-valuemin={0} aria-valuemax={100}>
                     <div className="h-full bg-pink" style={{ width: `${Math.min(100, share)}%` }} />
@@ -148,7 +148,7 @@ function AdRow({ ad, today, now, color }: { ad: AdStatsRow; today: string; now: 
         {numbers.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="truncate text-meta text-muted">{label}</dt>
-            <dd className="text-group text-fg">{value}</dd>
+            <dd className="font-mono text-group tabular-nums text-fg">{value}</dd>
           </div>
         ))}
       </dl>

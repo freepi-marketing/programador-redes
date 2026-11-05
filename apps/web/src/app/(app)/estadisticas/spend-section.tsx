@@ -61,7 +61,7 @@ export function SpendSection({ accounts, brands, now }: { accounts: AccountSpend
                 {([['Hoy', a.today], ['7 días', a.week], ['Este mes', a.month], ['Por pagar', a.balance]] as const).map(([label, value]) => (
                   <div key={label} className="min-w-0">
                     <dt className="truncate text-meta text-muted">{label}</dt>
-                    <dd className="text-group text-fg">{exactMoney(value, a.currency)}</dd>
+                    <dd className="font-mono text-group tabular-nums text-fg">{exactMoney(value, a.currency)}</dd>
                   </div>
                 ))}
               </dl>

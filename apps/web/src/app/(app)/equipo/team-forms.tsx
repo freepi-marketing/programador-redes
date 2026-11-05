@@ -30,7 +30,8 @@ export function RemoveMemberButton({ email, name }: { email: string; name: strin
       {error && <span className="text-meta text-danger-text">{error}</span>}
       <Button
         size="sm"
-        variant="danger"
+        variant="ghost"
+        className="text-muted hover:bg-danger-soft hover:text-danger-text"
         disabled={pending}
         onClick={() => confirm(`¿Quitar el acceso de ${name}?`) && start(async () => setError((await removeTeamMember(email)).error ?? null))}
       >

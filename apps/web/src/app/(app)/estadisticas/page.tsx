@@ -193,7 +193,7 @@ function PostRow({ post, accounts, timezone }: { post: StatsPostRow; accounts: S
         {numbers.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="truncate text-meta text-muted">{label}</dt>
-            <dd className="text-group text-fg">{value}</dd>
+            <dd className="font-mono text-group tabular-nums text-fg">{value}</dd>
           </div>
         ))}
       </dl>

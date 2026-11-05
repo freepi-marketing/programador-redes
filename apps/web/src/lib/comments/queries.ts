@@ -1,4 +1,5 @@
 import 'server-only'
+import { chunks } from '@/lib/supabase/chunks'
 import { createClient } from '@/lib/supabase/server'
 import type { Network } from '@programador/publishers/rules'
 import { accountKey, type StatsNetwork } from '@/lib/stats/summary'
@@ -61,18 +62,22 @@ export async function loadInbox({ brandId, network, status, origin }: { brandId:
   const postIds = [...new Set((matched ?? []).map((m) => m.external_post_id))]
   if (!postIds.length) return empty
 
-  const [comments, posts] = await Promise.all([
-    supabase
+  // Por grupos de cuentas (la URL tiene límite); se junta, se reordena y se recorta.
+  const groups = chunks(ids)
+  const [commentResults, postResults] = await Promise.all([
+    Promise.all(groups.map((group) => supabase
       .from('post_comments')
       .select('id, social_account_id, external_comment_id, external_post_id, parent_external_id, author_name, text, commented_at, is_own, status')
-      .in('social_account_id', ids)
+      .in('social_account_id', group)
       .in('external_post_id', postIds)
       .order('commented_at', { ascending: false })
-      .limit(THREAD_ROWS_LIMIT),
-    supabase.from('comment_posts').select('social_account_id, external_post_id, caption, permalink, thumbnail_url, is_ad, ad_name').in('social_account_id', ids).in('external_post_id', postIds),
+      .limit(THREAD_ROWS_LIMIT))),
+    Promise.all(groups.map((group) => supabase.from('comment_posts').select('social_account_id, external_post_id, caption, permalink, thumbnail_url, is_ad, ad_name').in('social_account_id', group).in('external_post_id', postIds))),
   ])
-  if (comments.error) throw new Error(comments.error.message)
-  if (posts.error) throw new Error(posts.error.message)
+  const failed = [...commentResults, ...postResults].find((r) => r.error)
+  if (failed?.error) throw new Error(failed.error.message)
+  const comments = { data: commentResults.flatMap((r) => r.data ?? []).sort((a, b) => b.commented_at.localeCompare(a.commented_at)).slice(0, THREAD_ROWS_LIMIT) }
+  const posts = { data: postResults.flatMap((r) => r.data ?? []) }
 
   const rows: InboxComment[] = (comments.data ?? []).map((c) => ({
     id: c.id,

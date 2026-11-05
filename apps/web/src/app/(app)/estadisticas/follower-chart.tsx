@@ -17,7 +17,7 @@ export function FollowerChart({ name, network, series }: { name: string; network
           <span className="truncate">{name}</span>
         </p>
         <p className="shrink-0 text-meta text-muted">
-          <span className="text-group text-fg">{formatCount(current)}</span>
+          <span className="font-mono text-group tabular-nums text-fg">{formatCount(current)}</span>
           {delta !== null && <> · {formatDelta(delta)}</>}
         </p>
       </div>

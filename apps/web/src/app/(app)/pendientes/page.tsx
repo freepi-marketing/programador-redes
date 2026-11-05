@@ -5,7 +5,7 @@ import { BOARD_COLUMNS, isBoardEmpty } from '@/lib/posts/board'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBoard, type BoardItem } from '@/lib/posts/queries'
 import { STATUS_LABEL } from '@/lib/posts/status'
-import { utcToBrandLocal } from '@/lib/time'
+
 import { CopyLink } from '../posts/copy-link'
 import { cn } from '@/lib/ui/cn'
 import type { Tone } from '@/lib/ui/tone'
@@ -16,6 +16,12 @@ const HELP: Record<string, string> = {
   expired: 'No salió a tiempo. Reprográmala o reinténtala.',
   paused: 'La cuenta necesita reconectarse; al reconectar se reanuda sola.',
   pending_approval: 'La creó Claude: revísala y apruébala.',
+}
+
+/** "4 nov · 12:59" en la zona de la marca. */
+const shortWhen = (iso: string, tz: string) => {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
+  return `${parts.day} ${String(parts.month).replace('.', '')} · ${parts.hour}:${parts.minute}`
 }
 
 const TONE_DOT: Record<Tone, string> = {
@@ -40,7 +46,7 @@ export default async function PendingPage() {
           {BOARD_COLUMNS.map((col) => {
             const { items, total } = board[col.id]
             return (
-              <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-60 lg:flex-1 lg:basis-0">
+              <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-0 lg:flex-1 lg:basis-0">
                 <h2 className="flex items-center gap-2 px-1">
                   <span aria-hidden className={cn('size-2 shrink-0 rounded-full', TONE_DOT[col.tone])} />
                   <span className="text-group text-fg">{col.label}</span>
@@ -68,14 +74,14 @@ function BoardCard({ item: i, problems }: { item: BoardItem; problems: boolean }
   return (
     <div className="relative">
     <Link href={`/posts/${i.postId}`} className="flex gap-2.5 rounded-row border border-line bg-surface p-2.5 hover:border-line-strong">
-      <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-ctrl bg-line text-muted">
+      <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-ctrl" style={i.thumbUrl ? undefined : { backgroundColor: `${i.brand.color}26`, color: i.brand.color }}>
         {i.thumbUrl ? <img src={i.thumbUrl} alt="" className="size-full object-cover" /> : <NetworkIcon network={i.network} className="size-5" />}
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-1.5">
           <BrandDot color={i.brand.color} />
           <span className="truncate text-meta font-medium text-fg">{i.brand.name}</span>
-          {when && <span className="ml-auto shrink-0 font-mono text-meta text-muted">{utcToBrandLocal(when, i.brand.timezone).slice(5).replace('T', ' ')}</span>}
+          {when && <span className="ml-auto shrink-0 font-mono text-meta tabular-nums text-muted">{shortWhen(when, i.brand.timezone)}</span>}
         </div>
         <div className="flex items-center gap-1.5 text-meta text-muted">
           <NetworkIcon network={i.network} className="size-3.5 shrink-0" />

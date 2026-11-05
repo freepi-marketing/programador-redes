@@ -1,5 +1,6 @@
 import { ExternalLink } from 'lucide-react'
 import { COMMENT_TEXT_LIMIT } from '@programador/publishers/rules'
+import { cn } from '@/lib/ui/cn'
 import { Badge, BrandDot, ButtonLink, Card, EmptyState, Notice, PageHeader, Segmented } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { countNewComments, loadInbox, type InboxAccount } from '@/lib/comments/queries'
@@ -96,23 +97,23 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         subtitle={`${unread} ${unread === 1 ? 'comentario nuevo' : 'comentarios nuevos'}${lastSync ? ` · revisada ${timeAgo(lastSync, now)}` : ''}`}
       />
 
-      <div className="space-y-2">
-        <nav aria-label="Marca" className="flex gap-1.5 overflow-x-auto pb-1">
-          <ButtonLink href={href({ marca: undefined })} size="sm" variant={brand ? 'secondary' : 'primary'}>Todas</ButtonLink>
+      {/* Primero lo que más se usa (nuevos o respondidos); todo en una franja que se desliza en el celular. */}
+      <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">
+        <Segmented items={STATUS_FILTERS.map((s) => ({ label: s.label, href: href({ estado: s.id === 'nuevos' ? undefined : s.id }), active: status === s.id }))} />
+        <Segmented items={[
+          { label: 'Todas', href: href({ red: undefined }), active: !network },
+          ...STATS_NETWORKS.map((n) => ({ label: NETWORK_LABEL[n], href: href({ red: n }), active: network === n })),
+        ]} />
+        <Segmented items={ORIGIN_FILTERS.map((o) => ({ label: o.label, href: href({ origen: o.id === 'todos' ? undefined : o.id }), active: origin === o.id }))} />
+        <span aria-hidden className="h-5 w-px shrink-0 bg-line" />
+        <nav aria-label="Marca" className="flex shrink-0 gap-1.5">
+          <ButtonLink href={href({ marca: undefined })} size="sm" variant="secondary" className={cn(!brand && 'border-pink/50 bg-primary-soft text-primary-text')}>Todas</ButtonLink>
           {brands.map((b) => (
-            <ButtonLink key={b.id} href={href({ marca: b.id })} size="sm" variant={brand?.id === b.id ? 'primary' : 'secondary'}>
+            <ButtonLink key={b.id} href={href({ marca: b.id })} size="sm" variant="secondary" className={cn(brand?.id === b.id && 'border-pink/50 bg-primary-soft text-primary-text')}>
               <BrandDot color={b.color} />{b.name}
             </ButtonLink>
           ))}
         </nav>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented items={[
-            { label: 'Todas', href: href({ red: undefined }), active: !network },
-            ...STATS_NETWORKS.map((n) => ({ label: NETWORK_LABEL[n], href: href({ red: n }), active: network === n })),
-          ]} />
-          <Segmented items={STATUS_FILTERS.map((s) => ({ label: s.label, href: href({ estado: s.id === 'nuevos' ? undefined : s.id }), active: status === s.id }))} />
-          <Segmented items={ORIGIN_FILTERS.map((o) => ({ label: o.label, href: href({ origen: o.id === 'todos' ? undefined : o.id }), active: origin === o.id }))} />
-        </div>
       </div>
 
       {errors.length > 0 && (

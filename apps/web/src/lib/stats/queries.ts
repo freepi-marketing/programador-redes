@@ -1,4 +1,5 @@
 import 'server-only'
+import { chunks } from '@/lib/supabase/chunks'
 import { createClient } from '@/lib/supabase/server'
 import type { Network } from '@programador/publishers/rules'
 import { TEAM_TZ } from '@/lib/time'
@@ -49,28 +50,31 @@ export async function loadStats({ brandId, network, days, now }: { brandId: stri
   const ids = accounts.map((a) => a.id)
   const keyById = new Map(accounts.map((a) => [a.id, accountKey(a)]))
   const { day: sinceDay, iso: since } = periodStart(now, days, TEAM_TZ)
-  const [postRows, followerRows] = await Promise.all([
-    allPages((from, to) =>
+  // Por grupos de cuentas (la URL tiene límite); el orden final se rehace al juntar.
+  const [postGroups, followerGroups] = await Promise.all([
+    Promise.all(chunks(ids).map((group) => allPages((from, to) =>
       supabase
         .from('post_stats')
         .select('id, social_account_id, brand_id, external_post_id, published_at, caption, permalink, thumbnail_url, media_type, views, reach, likes, comments, shares, saves, completion_rate, synced_at')
-        .in('social_account_id', ids)
+        .in('social_account_id', group)
         .gte('published_at', since)
         .order('published_at', { ascending: false })
         .order('id')
         .range(from, to),
-    ),
-    allPages((from, to) =>
+    ))),
+    Promise.all(chunks(ids).map((group) => allPages((from, to) =>
       supabase
         .from('account_stats_daily')
         .select('social_account_id, day, followers')
-        .in('social_account_id', ids)
+        .in('social_account_id', group)
         .gte('day', sinceDay)
         .order('day')
         .order('social_account_id')
         .range(from, to),
-    ),
+    ))),
   ])
+  const postRows = postGroups.flat().sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '') || a.id.localeCompare(b.id))
+  const followerRows = followerGroups.flat().sort((a, b) => a.day.localeCompare(b.day) || a.social_account_id.localeCompare(b.social_account_id))
 
   const posts: StatsPostRow[] = postRows.map((p) => ({
     id: p.id,

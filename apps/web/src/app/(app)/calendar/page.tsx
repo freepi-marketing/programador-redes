@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { CalendarClock, ChevronLeft, ChevronRight, Flag, Megaphone, Plus, Send } from 'lucide-react'
+import { CalendarClock, Check, ChevronLeft, ChevronRight, Flag, Megaphone, Plus, Send } from 'lucide-react'
 import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
 import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
 import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
@@ -221,13 +221,22 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ))}
       </nav>
       <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Prendida: rosa suave con palomita. Apagada: gris tenue. Así se distingue aunque estén todas prendidas. */}
       <nav aria-label="Capas" className="flex flex-wrap gap-1.5">
         {LAYERS.map((layer: Layer) => {
           const Icon = { pub: Send, act: CalendarClock, camp: Flag, ads: Megaphone }[layer]
           const on = layers.includes(layer)
           return (
-            <ButtonLink key={layer} href={href({ capas: toggleLayer(layers, layer) })} size="sm" variant={on ? 'primary' : 'secondary'} aria-pressed={on}>
-              <Icon aria-hidden />{LAYER_LABEL[layer]}
+            <ButtonLink
+              key={layer}
+              href={href({ capas: toggleLayer(layers, layer) })}
+              size="sm"
+              variant="secondary"
+              aria-pressed={on}
+              title={on ? `Ocultar ${LAYER_LABEL[layer].toLowerCase()}` : `Mostrar ${LAYER_LABEL[layer].toLowerCase()}`}
+              className={on ? 'border-pink/50 bg-primary-soft text-primary-text hover:bg-primary-soft hover:text-primary-text' : 'border-dashed text-muted opacity-70 hover:opacity-100'}
+            >
+              {on ? <Check aria-hidden /> : <Icon aria-hidden />}{LAYER_LABEL[layer]}
             </ButtonLink>
           )
         })}
