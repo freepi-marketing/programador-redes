@@ -234,7 +234,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </nav>
       {notionBrands.length > 0 && <NotionImportButton key={brandId ?? 'todas'} brands={notionBrands} brandId={brandId ?? null} month={anchor.slice(0, 7)} />}
       </div>
-      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} />
+      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} weekHref={href({ vista: 'semana', dia: '__DIA__' })} />
       {modal}
     </div>
   )

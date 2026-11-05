@@ -73,4 +73,18 @@ describe('pautas', () => {
     const { error } = await outsider.rpc('save_pauta', { p_id: null, p_data: data(), p_campaigns: [] })
     expect(error).not.toBeNull()
   })
+
+  it('cambiar fechas o campañas pide releer el gasto en Meta', async () => {
+    const { data: id } = await team.rpc('save_pauta', { p_id: null, p_data: data(), p_campaigns: [{ account, campaign: 'c1' }] })
+    const synced = async () => (await admin.from('pautas').select('spend_synced_at').eq('id', id!).single()).data!.spend_synced_at
+    const mark = () => admin.from('pautas').update({ spend_synced_at: new Date().toISOString() }).eq('id', id!)
+    await mark()
+    expect(await synced()).not.toBeNull()
+    await team.rpc('save_pauta', { p_id: id, p_data: data({ name: 'Otro nombre' }), p_campaigns: [{ account, campaign: 'c1' }] })
+    // Guardar vuelve a ligar las campañas: también pide releer.
+    expect(await synced()).toBeNull()
+    await mark()
+    await admin.from('pautas').update({ ends_on: '2026-11-04' }).eq('id', id!)
+    expect(await synced()).toBeNull()
+  })
 })

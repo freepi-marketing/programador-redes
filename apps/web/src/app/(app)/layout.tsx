@@ -47,7 +47,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         />
       </Suspense>
       <main className="min-w-0 flex-1 px-1 pb-24 pt-2 md:px-4 md:pb-8">{children}</main>
-      <MobileTabBar pending={pending} theme={theme} />
+      <MobileTabBar pending={pending} newComments={newComments} theme={theme} />
     </div>
   )
 }

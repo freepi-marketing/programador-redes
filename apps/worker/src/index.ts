@@ -12,6 +12,7 @@ import { refreshInstagramTokens } from './jobs/refresh-instagram-tokens'
 import { syncAdInsights } from './jobs/sync-ad-insights'
 import { syncAdPosts } from './jobs/sync-ad-posts'
 import { syncAdSpend } from './jobs/sync-ad-spend'
+import { syncPautaSpend } from './jobs/sync-pauta-spend'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever, singleFlight } from './loop'
@@ -64,6 +65,7 @@ await runForever(
     { name: 'sync-ad-posts', run: every(5 * 60_000, inBackground('sync-ad-posts', () => syncAdPosts({ db, graph, readers: commentReaders }))) },
     // Igual: revisa cada 5 minutos y cada cuenta se lee como máximo cada hora. Nunca toca lo programado.
     { name: 'sync-ad-spend', run: every(5 * 60_000, inBackground('sync-ad-spend', readAdSpend)) },
+    { name: 'sync-pauta-spend', run: every(5 * 60_000, inBackground('sync-pauta-spend', () => syncPautaSpend({ db, graph }))) },
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
     ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices }))) }] : []),

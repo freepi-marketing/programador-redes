@@ -473,14 +473,14 @@ isOneToOne: false
                   ]
                 },"pautas": {
                   Row: {
-                    "brand_id": string | null,"budget": number | null,"budget_changed_at": string | null,"cancelled": boolean,"commission_pct": number | null,"created_at": string,"created_by": string | null,"ends_on": string | null,"id": string,"imported": boolean,"internal": boolean,"legacy_client": string | null,"manual_cost": number | null,"name": string,"paid": boolean,"paid_on": string | null,"platform": string,"price": number,"starts_on": string | null,"updated_at": string
+                    "brand_id": string | null,"budget": number | null,"budget_changed_at": string | null,"cancelled": boolean,"commission_pct": number | null,"created_at": string,"created_by": string | null,"ends_on": string | null,"id": string,"imported": boolean,"internal": boolean,"legacy_client": string | null,"manual_cost": number | null,"name": string,"paid": boolean,"paid_on": string | null,"platform": string,"price": number,"spend_synced_at": string | null,"starts_on": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id"?: string | null,"budget"?: number | null,"budget_changed_at"?: string | null,"cancelled"?: boolean,"commission_pct"?: number | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"imported"?: boolean,"internal"?: boolean,"legacy_client"?: string | null,"manual_cost"?: number | null,"name": string,"paid"?: boolean,"paid_on"?: string | null,"platform": string,"price": number,"starts_on"?: string | null,"updated_at"?: string
+                    "brand_id"?: string | null,"budget"?: number | null,"budget_changed_at"?: string | null,"cancelled"?: boolean,"commission_pct"?: number | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"imported"?: boolean,"internal"?: boolean,"legacy_client"?: string | null,"manual_cost"?: number | null,"name": string,"paid"?: boolean,"paid_on"?: string | null,"platform": string,"price": number,"spend_synced_at"?: string | null,"starts_on"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "brand_id"?: string | null,"budget"?: number | null,"budget_changed_at"?: string | null,"cancelled"?: boolean,"commission_pct"?: number | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"imported"?: boolean,"internal"?: boolean,"legacy_client"?: string | null,"manual_cost"?: number | null,"name"?: string,"paid"?: boolean,"paid_on"?: string | null,"platform"?: string,"price"?: number,"starts_on"?: string | null,"updated_at"?: string
+                    "brand_id"?: string | null,"budget"?: number | null,"budget_changed_at"?: string | null,"cancelled"?: boolean,"commission_pct"?: number | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string | null,"id"?: string,"imported"?: boolean,"internal"?: boolean,"legacy_client"?: string | null,"manual_cost"?: number | null,"name"?: string,"paid"?: boolean,"paid_on"?: string | null,"platform"?: string,"price"?: number,"spend_synced_at"?: string | null,"starts_on"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {

@@ -6,13 +6,23 @@ import { dayKeyInTz, timeInTz } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import { KIND_ICON } from '../planning/activity-modal'
 
-/** Campañas (barra), actividades y anuncios de un día de la cuadrícula. */
-export function DayPlanning({ day, rowStart, planning, baseHref }: { day: string; rowStart: boolean; planning: PlanningCalendar; baseHref: string }) {
-  const bars = planning.campaigns.filter((c) => c.startsOn <= day && day <= c.endsOn)
-  const activities = planning.activities
-    .filter((a) => dayKeyInTz(a.startsAt, a.tz) === day)
-    .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startsAt.localeCompare(b.startsAt))
-  const ads = planning.ads.filter((a) => a.startsOn === day)
+/** Lo de un día: campañas que lo cruzan, actividades y anuncios que empiezan. */
+export function planningOf(day: string, planning: PlanningCalendar) {
+  return {
+    bars: planning.campaigns.filter((c) => c.startsOn <= day && day <= c.endsOn),
+    activities: planning.activities
+      .filter((a) => dayKeyInTz(a.startsAt, a.tz) === day)
+      .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startsAt.localeCompare(b.startsAt)),
+    ads: planning.ads.filter((a) => a.startsOn === day),
+  }
+}
+
+/** Campañas (barra), actividades y anuncios de un día. `max` limita actividades y anuncios (las barras siempre van). */
+export function DayPlanning({ day, rowStart, planning, baseHref, max }: { day: string; rowStart: boolean; planning: PlanningCalendar; baseHref: string; max?: number }) {
+  const all = planningOf(day, planning)
+  const bars = all.bars
+  const activities = max === undefined ? all.activities : all.activities.slice(0, max)
+  const ads = max === undefined ? all.ads : all.ads.slice(0, Math.max(0, max - activities.length))
   if (!bars.length && !activities.length && !ads.length) return null
 
   return (

@@ -13,12 +13,74 @@ import type { PlanningCalendar } from '@/lib/planning/queries'
 import { dayKeyInTz, timeInTz } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import { reschedulePost } from '../posts/actions'
-import { DayPlanning } from './day-planning'
+import { DayPlanning, planningOf } from './day-planning'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MOVABLE = ['draft', 'scheduled', 'pending_approval', 'failed', 'expired', 'paused']
+// En el mes, cada día muestra hasta 3 cosas (publicaciones primero) y un "+N más" que abre la semana.
+const MONTH_MAX = 3
+const dayTitle = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 
-export function CalendarGrid({ days, items, currentMonth, today, baseHref, planning }: {
+function PostCard({ item, baseHref, onDrag }: { item: CalendarItem; baseHref: string; onDrag?: (id: string | null) => void }) {
+  const movable = item.targets.every((t) => MOVABLE.includes(t.status))
+  return (
+    <Link
+      href={movable ? `${baseHref}&editar=${item.postId}` : `/posts/${item.postId}`}
+      scroll={false}
+      draggable={movable && Boolean(onDrag)}
+      onDragStart={() => onDrag?.(item.postId)}
+      onDragEnd={() => onDrag?.(null)}
+      className={cn('relative block overflow-hidden rounded-ctrl border border-line bg-surface-2 px-1.5 pb-1 pt-1.5 hover:border-line-strong', movable && onDrag && 'cursor-grab active:cursor-grabbing')}
+      title={item.caption || item.title || undefined}
+    >
+      <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.brand.color }} />
+      <div className="flex items-center gap-1.5">
+        {item.thumbUrl && <img src={item.thumbUrl} alt="" draggable={false} className="size-6 shrink-0 rounded-badge object-cover" />}
+        <span className="font-mono text-meta text-fg">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
+        <span className="truncate text-meta text-fg-2">{item.caption || item.title || item.brand.name}</span>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-0.5">
+        {item.targets.map((t, i) => (
+          <Badge key={i} size="xs" tone={STATUS_TONE[t.status]} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
+            <NetworkIcon network={t.network} className="size-3.5" />
+            <span className="sr-only">{NETWORK_LABEL[t.network]}: {STATUS_LABEL[t.status]}</span>
+          </Badge>
+        ))}
+      </div>
+    </Link>
+  )
+}
+
+/** En el celular: los días con algo, uno debajo de otro. */
+function Agenda({ days, byDay, today, baseHref, planning, currentMonth }: { days: string[]; byDay: Map<string, CalendarItem[]>; today: string; baseHref: string; planning: PlanningCalendar; currentMonth: string | null }) {
+  const shown = days.filter((d) => (currentMonth === null || d.startsWith(currentMonth)) && (d === today || (byDay.get(d)?.length ?? 0) > 0 || Object.values(planningOf(d, planning)).some((l) => l.length > 0)))
+  if (!shown.length) return <p className="rounded-row border border-dashed border-line-strong px-4 py-8 text-center text-body text-muted">Nada en estas fechas.</p>
+  return (
+    <ol className="space-y-3">
+      {shown.map((day) => (
+        <li key={day} className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <p className={cn('text-group first-letter:uppercase', day === today ? 'text-primary-text' : day < today ? 'text-muted' : 'text-fg')}>
+              {dayTitle.format(new Date(`${day}T12:00:00Z`))}{day === today && ' · hoy'}
+            </p>
+            {day >= today && (
+              <Link href={`${baseHref}&crear=1&fecha=${day}`} scroll={false} className="grid size-7 place-items-center rounded-ctrl text-muted hover:bg-line hover:text-fg" aria-label="Crear en este día">
+                <Plus className="size-4" aria-hidden />
+              </Link>
+            )}
+          </div>
+          <div className="space-y-1 rounded-row border border-line bg-surface p-2">
+            <DayPlanning day={day} rowStart planning={planning} baseHref={baseHref} />
+            {(byDay.get(day) ?? []).map((item) => <PostCard key={item.postId} item={item} baseHref={baseHref} />)}
+            {(byDay.get(day)?.length ?? 0) === 0 && !Object.values(planningOf(day, planning)).some((l) => l.length > 0) && <p className="px-1 py-1 text-meta text-muted">Nada programado.</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+export function CalendarGrid({ days, items, currentMonth, today, baseHref, planning, weekHref }: {
   days: string[]
   items: CalendarItem[]
   currentMonth: string | null // 'YYYY-MM' en vista mensual; null en semanal
@@ -26,6 +88,8 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
   /** URL actual del calendario (con '?'); se le agregan los parámetros de la ventana. */
   baseHref: string
   planning: PlanningCalendar
+  /** Enlace a la semana de un día, con __DIA__ en lugar de la fecha. */
+  weekHref: string
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -57,7 +121,10 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
   return (
     <div className="space-y-3">
       {error && <Notice>{error}</Notice>}
-      <div className="overflow-x-auto pb-1">
+      <div className="sm:hidden">
+        <Agenda days={days} byDay={byDay} today={today} baseHref={baseHref} planning={planning} currentMonth={currentMonth} />
+      </div>
+      <div className="hidden overflow-x-auto pb-1 sm:block">
         <div className="min-w-[720px] space-y-2">
           {weekView ? (
             <div className="grid grid-cols-7 gap-2">
@@ -101,44 +168,34 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
                       </Link>
                     )}
                   </div>
-                  <DayPlanning day={day} rowStart={index % 7 === 0} planning={planning} baseHref={baseHref} />
-                  {(byDay.get(day) ?? []).map((item) => {
-                    const movable = item.targets.every((t) => MOVABLE.includes(t.status))
+                  {(() => {
+                    const posts = byDay.get(day) ?? []
+                    const plan = planningOf(day, planning)
+                    const extra = plan.activities.length + plan.ads.length
+                    // En la semana cabe todo; en el mes, publicaciones primero y el resto en "+N más".
+                    const cap = weekView || posts.length + extra <= MONTH_MAX + 1 ? null : MONTH_MAX
+                    const shownPosts = cap === null ? posts : posts.slice(0, cap)
+                    const planMax = cap === null ? undefined : Math.max(0, cap - shownPosts.length)
+                    const hidden = cap === null ? 0 : posts.length - shownPosts.length + extra - Math.min(extra, planMax ?? extra)
                     return (
-                      <Link
-                        key={item.postId}
-                        href={movable ? `${baseHref}&editar=${item.postId}` : `/posts/${item.postId}`}
-                        scroll={false}
-                        draggable={movable}
-                        onDragStart={() => setDragging(item.postId)}
-                        onDragEnd={() => setDragging(null)}
-                        className={cn('relative block overflow-hidden rounded-ctrl border border-line bg-surface-2 px-1.5 pb-1 pt-1.5 hover:border-line-strong', movable && 'cursor-grab active:cursor-grabbing')}
-                        title={item.caption || item.title || undefined}
-                      >
-                        <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.brand.color }} />
-                        <div className="flex items-center gap-1.5">
-                          {item.thumbUrl && <img src={item.thumbUrl} alt="" draggable={false} className="size-6 shrink-0 rounded-badge object-cover" />}
-                          <span className="font-mono text-meta text-fg">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
-                          <span className="truncate text-meta text-fg-2">{item.caption || item.title || item.brand.name}</span>
-                        </div>
-                        <div className="mt-1 flex flex-wrap gap-0.5">
-                          {item.targets.map((t, i) => (
-                            <Badge key={i} size="xs" tone={STATUS_TONE[t.status]} title={`${t.accountName}: ${STATUS_LABEL[t.status]}`}>
-                              <NetworkIcon network={t.network} className="size-3.5" />
-                              <span className="sr-only">{NETWORK_LABEL[t.network]}: {STATUS_LABEL[t.status]}</span>
-                            </Badge>
-                          ))}
-                        </div>
-                      </Link>
+                      <>
+                        <DayPlanning day={day} rowStart={index % 7 === 0} planning={planning} baseHref={baseHref} max={planMax} />
+                        {shownPosts.map((item) => <PostCard key={item.postId} item={item} baseHref={baseHref} onDrag={setDragging} />)}
+                        {hidden > 0 && (
+                          <Link href={weekHref.replace('__DIA__', day)} className="block rounded-ctrl px-1.5 py-0.5 text-meta text-muted hover:bg-line/40 hover:text-fg">
+                            +{hidden} más
+                          </Link>
+                        )}
+                      </>
                     )
-                  })}
+                  })()}
                 </div>
               )
             })}
           </div>
         </div>
       </div>
-      <p className="text-meta text-muted">Arrastra una publicación a otro día para moverla (conserva la hora). Cada publicación se muestra en la zona horaria de su marca.</p>
+      <p className="hidden text-meta text-muted sm:block">Arrastra una publicación a otro día para moverla (conserva la hora). Cada publicación se muestra en la zona horaria de su marca.</p>
     </div>
   )
 }
