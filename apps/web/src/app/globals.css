@@ -197,3 +197,4 @@
 @media (prefers-reduced-motion: reduce) { .wordmark-text { animation: none; } }
 
 @keyframes sheet-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(300%); } }

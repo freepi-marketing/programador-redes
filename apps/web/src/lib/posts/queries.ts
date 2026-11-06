@@ -74,7 +74,13 @@ export async function loadAccounts(brandId: string): Promise<AccountLite[]> {
     .select('id, brand_id, network, display_name, status, avatar_url')
     .eq('brand_id', brandId)
     .order('network')
-  return (data ?? []) as AccountLite[]
+  return withAvatars((data ?? []) as AccountLite[])
+}
+
+/** La foto vive en R2 (el worker la renueva a diario): los enlaces de las redes caducan en días. */
+export async function withAvatars<T extends { id: string; avatar_url: string | null }>(accounts: T[]): Promise<T[]> {
+  const storage = mediaStorage()
+  return Promise.all(accounts.map(async (a) => ({ ...a, avatar_url: await storage.presignGet(`avatars/${a.id}.jpg`) })))
 }
 
 const MEDIA_COLUMNS = 'id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path, purged_at'

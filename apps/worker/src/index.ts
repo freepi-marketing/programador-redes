@@ -13,6 +13,7 @@ import { syncAdInsights } from './jobs/sync-ad-insights'
 import { syncAdPosts } from './jobs/sync-ad-posts'
 import { syncAdSpend } from './jobs/sync-ad-spend'
 import { syncPautaSpend } from './jobs/sync-pauta-spend'
+import { refreshAvatars } from './jobs/refresh-avatars'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever, singleFlight } from './loop'
@@ -55,6 +56,7 @@ await runForever(
     { name: 'refresh-instagram-tokens', run: every(6 * 60 * 60_000, () => refreshInstagramTokens({ db })) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },
     { name: 'purge-media', run: every(24 * 60 * 60_000, () => purgePublishedMedia(db, storage, 30)) },
+    { name: 'refresh-avatars', run: every(24 * 60 * 60_000, inBackground('refresh-avatars', () => refreshAvatars({ db, storage, graph, instagramGraph }))) },
     // En segundo plano: leer cien publicaciones por cuenta no debe retrasar lo programado.
     { name: 'sync-stats', run: every(10 * 60_000, inBackground('sync-stats', () => syncStats({ db, readers: statsReaders }))) },
     // Revisa cada 5 minutos, pero cada cuenta se lee como máximo cada 15: la cuota es la misma de publicar.

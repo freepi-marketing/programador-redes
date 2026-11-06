@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Film, X } from 'lucide-react'
 import type { LibraryItem } from '@/lib/posts/queries'
 import { cn } from '@/lib/ui/cn'
+import { MediaThumb } from './media-thumb'
 import type { UploadingItem } from './use-direct-upload'
 
 /** Archivos elegidos (ordenables arrastrando o con flechas) y los que se están subiendo. */
@@ -42,10 +43,18 @@ export function MediaStrip({ media, previewUrl, uploads, onRemove, onMove, onReo
               {m.failed ? (
                 <span className="absolute inset-0 grid place-items-center p-1 text-center text-meta text-danger-text">No se pudo procesar; quítalo</span>
               ) : url ? (
-                <img src={url} alt="" className="absolute inset-0 size-full object-cover" />
+                <MediaThumb url={url} kind={m.kind} className="absolute inset-0 size-full object-cover" />
               ) : null}
               {m.purged && <span className="absolute inset-x-0 bottom-0 bg-scrim px-1 py-0.5 text-center text-badge text-white">Archivado · súbelo de nuevo</span>}
-              {!m.ready && !m.failed && !m.purged && <span className="absolute inset-x-0 bottom-0 bg-scrim px-1 py-0.5 text-center text-badge text-white">Procesando…</span>}
+              {!m.ready && !m.failed && !m.purged && (
+                <span className="absolute inset-x-0 bottom-0 space-y-1 bg-scrim px-1.5 pb-1.5 pt-1 text-center text-badge text-white" role="status">
+                  Procesando…
+                  {/* El servidor no da porcentaje: la barra solo dice que sigue trabajando. */}
+                  <span className="relative block h-1 overflow-hidden rounded-full bg-white/20" aria-hidden>
+                    <span className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-pink motion-safe:animate-[indeterminate_1.2s_ease-in-out_infinite]" />
+                  </span>
+                </span>
+              )}
               {m.kind === 'video' && <Film className="absolute left-1 top-1 size-4 text-white drop-shadow" aria-label="Video" />}
               <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-scrim font-mono text-badge text-white">{i + 1}</span>
             </div>
@@ -60,7 +69,7 @@ export function MediaStrip({ media, previewUrl, uploads, onRemove, onMove, onReo
       {uploads.map((u) => (
         <li key={u.key} className="w-24 overflow-hidden rounded-chip border border-line bg-bg">
           <div className="relative aspect-[3/4] bg-line">
-            {u.kind === 'image' ? <img src={u.localUrl} alt="" className="absolute inset-0 size-full object-cover opacity-50" /> : <Film className="absolute inset-0 m-auto size-6 text-muted" aria-hidden />}
+            <MediaThumb url={u.localUrl} kind={u.kind} className="absolute inset-0 size-full object-cover opacity-50" />
             {u.error ? (
               <span className="absolute inset-0 grid place-items-center bg-danger-soft p-1 text-center text-meta text-danger-text">{u.error}</span>
             ) : (

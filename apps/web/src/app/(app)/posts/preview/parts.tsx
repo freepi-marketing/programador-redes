@@ -1,3 +1,4 @@
+import { FallbackImg } from '@/components/ui/fallback-img'
 import type { PreviewMedia } from '@/lib/posts/preview'
 
 /** Marco de teléfono blanco: las redes se ven en claro aunque el panel esté en oscuro. */
@@ -6,12 +7,12 @@ export function Phone({ children }: { children: React.ReactNode }) {
 }
 
 export function Avatar({ url, name }: { url: string | null; name: string }) {
-  if (url) return <img src={url} alt="" className="size-7 shrink-0 rounded-full object-cover" />
-  return (
+  const initial = (
     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-tr from-yellow to-pink text-[11px] font-bold text-white">
       {name.replace(/^@/, '').slice(0, 1).toUpperCase()}
     </span>
   )
+  return <FallbackImg src={url} className="size-7 shrink-0 rounded-full object-cover" fallback={initial} />
 }
 
 /** Llena a su contenedor (que debe ser relative). */

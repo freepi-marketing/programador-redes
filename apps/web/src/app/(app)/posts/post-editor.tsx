@@ -19,6 +19,7 @@ import { AccountPicker } from './account-picker'
 import { publishNow, savePost, saveSeparatePosts, type SaveInput } from './actions'
 import { guardLostResponse, NEEDS_APPROVAL_NOW } from '@/lib/posts/status'
 import { MediaStrip } from './media-strip'
+import { MediaThumb } from './media-thumb'
 import { NotionPiece } from './notion-piece'
 import { CollaboratorsField } from './collaborators-field'
 import { CoverField } from './cover-field'
@@ -343,7 +344,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
                         title={m.name}
                         className={cn('relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip bg-line', position >= 0 && 'ring-2 ring-pink')}
                       >
-                        {url ? <img src={url} alt="" className="absolute inset-0 size-full object-cover" /> : <span className="p-1 text-meta text-muted">{m.ready ? m.name : 'Procesando…'}</span>}
+                        {url ? <MediaThumb url={url} kind={m.kind} className="absolute inset-0 size-full object-cover" /> : <span className="p-1 text-meta text-muted">{m.ready ? m.name : 'Procesando…'}</span>}
                         {position >= 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-pink text-badge text-white">{position + 1}</span>}
                         {m.kind === 'video' && <span className="absolute bottom-1 left-1 rounded-badge bg-scrim px-1.5 text-badge text-white">Video</span>}
                       </button>

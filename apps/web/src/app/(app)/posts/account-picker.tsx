@@ -4,6 +4,7 @@ import type { Network } from '@programador/publishers/rules'
 import { NETWORK_COLOR, NetworkIcon } from '@/components/ui/network-icon'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import type { AccountLite } from '@/lib/posts/queries'
+import { FallbackImg } from '@/components/ui/fallback-img'
 import { cn } from '@/lib/ui/cn'
 
 /** Círculos de cuentas con la insignia de su red; activa = anillo rosa. */
@@ -32,7 +33,7 @@ export function AccountPicker({ accounts, enabled, comingSoon, onToggle }: {
           >
             <span className={cn('relative grid size-11 place-items-center rounded-full', on && 'ring-2 ring-pink ring-offset-2 ring-offset-surface')}>
               <span className="grid size-full place-items-center overflow-hidden rounded-full bg-line text-group text-fg">
-                {a.avatar_url ? <img src={a.avatar_url} alt="" className="size-full object-cover" /> : a.display_name.replace(/^@/, '').slice(0, 1).toUpperCase()}
+                <FallbackImg src={a.avatar_url} className="size-full object-cover" fallback={a.display_name.replace(/^@/, '').slice(0, 1).toUpperCase()} />
               </span>
               <span className="absolute -bottom-0.5 -right-0.5 grid size-[18px] place-items-center rounded-full text-white ring-2 ring-surface" style={{ backgroundColor: NETWORK_COLOR[a.network] }}>
                 <NetworkIcon network={a.network} className="size-3" />

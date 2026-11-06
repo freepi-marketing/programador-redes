@@ -1,3 +1,5 @@
+import { FallbackImg } from '@/components/ui/fallback-img'
+import { withAvatars } from '@/lib/posts/queries'
 import { notFound } from 'next/navigation'
 import { AtSign, Images, Link2, Plus } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, Notice, PageHeader } from '@/components/ui'
@@ -30,11 +32,12 @@ export default async function BrandPage({
   const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path, notion_calendar_id').eq('id', id).maybeSingle()
   if (!brand) notFound()
   const logoUrl = brand.logo_path ? await mediaStorage().presignGet(brand.logo_path) : null
-  const { data: accounts } = await supabase
+  const { data: rawAccounts } = await supabase
     .from('social_accounts')
     .select('id, network, display_name, avatar_url, status, meta')
     .eq('brand_id', id)
     .order('network')
+  const accounts = rawAccounts ? await withAvatars(rawAccounts) : rawAccounts
   const { data: adAccounts } = await supabase
     .from('ad_accounts')
     .select('id, name, external_id, currency, status, token_expires_at, last_synced_at, last_error')
@@ -88,7 +91,7 @@ export default async function BrandPage({
             {accounts.map((a) => (
               <li key={a.id}>
                 <ListRow
-                  thumb={a.avatar_url ? <img src={a.avatar_url} alt="" className="size-full object-cover" /> : <span className="text-group text-muted">{a.display_name.slice(0, 1)}</span>}
+                  thumb={<FallbackImg src={a.avatar_url} className="size-full object-cover" fallback={<span className="text-group text-muted">{a.display_name.slice(0, 1)}</span>} />}
                   title={a.display_name}
                   meta={[NETWORK_LABEL[a.network], connectedVia(a.network, a.meta)].filter(Boolean).join(' · ')}
                   aside={<Badge tone={a.status === 'active' ? 'success' : 'danger'}>{STATUS_LABEL[a.status]}</Badge>}
