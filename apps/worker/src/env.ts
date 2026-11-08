@@ -16,6 +16,10 @@ export const workerEnv = () =>
       META_GRAPH_VERSION: z.string().default('v26.0'),
       TELEGRAM_BOT_TOKEN: optional,
       TELEGRAM_CHAT_ID: optional,
+      /** Versión de la API de LinkedIn (AAAAMM); LinkedIn retira las de más de un año. */
+      LINKEDIN_API_VERSION: optional,
+      /** Llave de Claude para variar el mensaje al equipo; sin ella se usan textos fijos. */
+      ANTHROPIC_API_KEY: optional,
       // Solo arma enlaces en los avisos: si está mal, salen sin enlace.
       SITE_URL: z.string().url().optional().catch(undefined),
       LOOP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),

@@ -3,7 +3,7 @@ import { chunks } from '@/lib/supabase/chunks'
 import { createClient } from '@/lib/supabase/server'
 import type { Network } from '@programador/publishers/rules'
 import { TEAM_TZ } from '@/lib/time'
-import { accountKey, periodStart, type FollowerRow, type StatsNetwork, type StatsPost } from './summary'
+import { accountKey, periodStart, STATS_NETWORKS, type FollowerRow, type StatsNetwork, type StatsPost } from './summary'
 
 export interface StatsAccount {
   id: string
@@ -39,7 +39,8 @@ async function allPages<T>(fetchPage: (from: number, to: number) => PromiseLike<
 
 export async function loadStats({ brandId, network, days, now }: { brandId: string | null; network: StatsNetwork | null; days: number; now: number }) {
   const supabase = await createClient()
-  let accountsQuery = supabase.from('social_accounts').select('id, brand_id, network, external_id, display_name, stats_synced_at, stats_error').order('display_name')
+  // LinkedIn (perfiles personales) no da estadísticas: no entra aquí.
+  let accountsQuery = supabase.from('social_accounts').select('id, brand_id, network, external_id, display_name, stats_synced_at, stats_error').in('network', [...STATS_NETWORKS]).order('display_name')
   if (brandId) accountsQuery = accountsQuery.eq('brand_id', brandId)
   if (network) accountsQuery = accountsQuery.eq('network', network)
   const { data, error } = await accountsQuery

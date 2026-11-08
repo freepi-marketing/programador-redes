@@ -1,5 +1,6 @@
 import type { Db } from '@programador/db'
 import { sanitize } from '@programador/publishers'
+import type { WriteTeamAsk } from '../notify/team-ask'
 import { TelegramError, truncate, type Telegram } from '../notify/telegram'
 import type { AdNotice } from './ad-notices'
 
@@ -19,6 +20,7 @@ const MILESTONES: Record<number, { title: string; cheer: string }> = {
 }
 const TARGET_TITLE: Record<string, string> = { target_published: '🚀 ¡Ya salió!', target_failed: '⚠️ Esta publicación no salió', target_review: '🤔 No sabemos si salió, ¿lo revisas?' }
 const TEAM_TZ = 'America/Mexico_City'
+const LINKEDIN_WARN_DAYS = 5
 const NETWORK_ICONS: Record<string, string> = { instagram: '📸', facebook: '📘', tiktok: '🎵', youtube: '▶️' }
 const TEAM_ASKS = [
   '¿Nos ayudan con un like, un comentario y compartiéndolo? Nos ayuda muchísimo 🙌',
@@ -37,6 +39,8 @@ interface Deps {
   db: Db
   telegram: Telegram
   siteUrl?: string
+  /** Escribe el pedido de apoyo al equipo con IA; sin él, textos fijos. */
+  writeAsk?: WriteTeamAsk
   log?: Pick<Console, 'error' | 'log'>
   /** Avisos de anuncios: un fallo aquí no detiene los demás. */
   adNotices?: () => Promise<{ alerts: AdNotice[]; summary: AdNotice | null }>
@@ -49,9 +53,9 @@ const number = new Intl.NumberFormat('es-MX')
 const metric = (emoji: string, n: number | null, one: string, many: string) => (n === null ? null : `${emoji} ${number.format(n)} ${n === 1 ? one : many}`)
 
 /** Mensaje limpio para reenviar. El texto sale del id del post: un reintento no lo cambia. */
-function teamShareText(postId: string, brand: string, links: ShareLink[]): string {
+function teamShareText(postId: string, brand: string, links: ShareLink[], written?: string | null): string {
   const hash = [...postId].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-  const ask = TEAM_ASKS[hash % TEAM_ASKS.length]!
+  const ask = written || TEAM_ASKS[hash % TEAM_ASKS.length]!
   return lines(
     `🚀 ¡Ya salió lo nuevo de ${brand}!`,
     '',
@@ -62,7 +66,7 @@ function teamShareText(postId: string, brand: string, links: ShareLink[]): strin
 }
 
 /** Envía los avisos pendientes. Nunca lanza por Telegram: el peor caso es que salgan después. */
-export async function notifyTelegram({ db, telegram, siteUrl, log = console, adNotices }: Deps): Promise<void> {
+export async function notifyTelegram({ db, telegram, siteUrl, log = console, adNotices, writeAsk }: Deps): Promise<void> {
   if (telegram.paused()) return
   const { data: first, error: prepareError } = await db.rpc('telegram_prepare')
   if (prepareError) throw prepareError
@@ -113,6 +117,24 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
     }
   }
 
+  // LinkedIn no renueva el permiso: 5 días antes se avisa para reconectar. La llave cambia con cada vencimiento.
+  if (open()) {
+    const soon = new Date(Date.now() + LINKEDIN_WARN_DAYS * 86_400_000).toISOString()
+    const { data, error } = await db.from('social_accounts').select('id, display_name, token_expires_at, brands(name)').eq('network', 'linkedin').eq('status', 'active').lt('token_expires_at', soon)
+    if (error) throw error
+    for (const a of data ?? []) {
+      if (!open()) break
+      const expires = new Date(a.token_expires_at!)
+      const brand = (Array.isArray(a.brands) ? a.brands[0] : a.brands)?.name ?? ''
+      await deliver('token_expiring', [a.id], Math.floor(expires.getTime() / 86_400_000), lines(
+        '🔑 Un perfil de LinkedIn necesita reconectarse pronto',
+        `${brand} en LinkedIn (${a.display_name})`,
+        `El permiso vence el ${postDate.format(expires)}. Hasta reconectarlo, lo programado para este perfil queda en pausa.`,
+        panel('/brands'),
+      ))
+    }
+  }
+
   if (open()) {
     const { data, error } = await db.from('telegram_pending_targets').select('*').order('kind').order('entity').limit(budget)
     if (error) throw error
@@ -134,7 +156,10 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
     if (error) throw error
     for (const s of data ?? []) {
       if (!open()) break
-      await deliver('team_share', [s.entity!], 0, teamShareText(s.entity!, s.brand!, s.links as unknown as ShareLink[]))
+      const links = s.links as unknown as ShareLink[]
+      // Con IA el pedido varía según la publicación; si no responde, sale uno de los textos fijos.
+      const written = writeAsk ? await writeAsk({ brand: s.brand!, networks: links.map((l) => NETWORKS[l.network] ?? l.network), caption: s.caption ?? '' }) : null
+      await deliver('team_share', [s.entity!], 0, teamShareText(s.entity!, s.brand!, links, written))
     }
   }
 

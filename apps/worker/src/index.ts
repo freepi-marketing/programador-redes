@@ -1,5 +1,5 @@
 import { createServiceClient } from '@programador/db'
-import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createTikTokPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
+import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createLinkedInPublisher, createTikTokPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { createTelegram } from './notify/telegram'
@@ -14,6 +14,7 @@ import { syncAdPosts } from './jobs/sync-ad-posts'
 import { syncAdSpend } from './jobs/sync-ad-spend'
 import { syncPautaSpend } from './jobs/sync-pauta-spend'
 import { refreshAvatars } from './jobs/refresh-avatars'
+import { createTeamAskWriter } from './notify/team-ask'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever, singleFlight } from './loop'
@@ -37,10 +38,12 @@ const publishers = {
   instagram: routeInstagram(createInstagramPublisher(graph), createInstagramPublisher(instagramGraph)),
   facebook: createFacebookPublisher(graph),
   tiktok: createTikTokPublisher(),
+  linkedin: createLinkedInPublisher({ version: env.LINKEDIN_API_VERSION }),
 }
 const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
+const writeAsk = env.ANTHROPIC_API_KEY ? createTeamAskWriter(env.ANTHROPIC_API_KEY) : undefined
 const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
 const readAdSpend = singleFlight(() => syncAdSpend({ db, graph }))
 const adNotices = createAdNotices({ db, siteUrl: env.SITE_URL, refreshSpend: readAdSpend })
@@ -70,7 +73,7 @@ await runForever(
     { name: 'sync-pauta-spend', run: every(5 * 60_000, inBackground('sync-pauta-spend', () => syncPautaSpend({ db, graph }))) },
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
-    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices }))) }] : []),
+    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices, writeAsk }))) }] : []),
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,

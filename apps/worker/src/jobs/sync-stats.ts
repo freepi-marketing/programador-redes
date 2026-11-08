@@ -182,6 +182,8 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
     .from('social_accounts')
     .select('id, brand_id, network, external_id, meta, access_token_secret_id, stats_full_synced_at, brands(timezone)')
     .eq('status', 'active')
+    // LinkedIn (perfiles personales) no da estadísticas.
+    .in('network', ['instagram', 'facebook', 'tiktok'])
     .or(`quota_high_until.is.null,quota_high_until.lt.${now.toISOString()}`)
     .or(due.join(','))
     .order('stats_synced_at', { ascending: true, nullsFirst: true })

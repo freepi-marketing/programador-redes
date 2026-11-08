@@ -726,7 +726,7 @@ isOneToOne: true
                   ]
                 },"telegram_pending_team_shares": {
                   Row: {
-                    "brand": string,"entity": string | null,"links": Json | null
+                    "brand": string,"caption": string,"entity": string | null,"links": Json | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -926,7 +926,7 @@ isOneToOne: true
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disabled","activity_kind": "junta"|"grabacion"|"tarea","ad_account_status": "active"|"needs_reconnect","ad_budget_type": "daily"|"total","ad_objective": "awareness"|"traffic"|"engagement"|"leads"|"sales","ad_status": "planned"|"in_review"|"active"|"paused"|"finished","campaign_status": "planned"|"active"|"finished","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","recurrence": "none"|"daily"|"weekly"|"biweekly"|"monthly","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"
+            "account_status": "active"|"needs_reconnect"|"disabled","activity_kind": "junta"|"grabacion"|"tarea","ad_account_status": "active"|"needs_reconnect","ad_budget_type": "daily"|"total","ad_objective": "awareness"|"traffic"|"engagement"|"leads"|"sales","ad_status": "planned"|"in_review"|"active"|"paused"|"finished","campaign_status": "planned"|"active"|"finished","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube"|"linkedin","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","recurrence": "none"|"daily"|"weekly"|"biweekly"|"monthly","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1046,7 +1046,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disabled"],"activity_kind": ["junta", "grabacion", "tarea"],"ad_account_status": ["active", "needs_reconnect"],"ad_budget_type": ["daily", "total"],"ad_objective": ["awareness", "traffic", "engagement", "leads", "sales"],"ad_status": ["planned", "in_review", "active", "paused", "finished"],"campaign_status": ["planned", "active", "finished"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"recurrence": ["none", "daily", "weekly", "biweekly", "monthly"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review"]
+            "account_status": ["active", "needs_reconnect", "disabled"],"activity_kind": ["junta", "grabacion", "tarea"],"ad_account_status": ["active", "needs_reconnect"],"ad_budget_type": ["daily", "total"],"ad_objective": ["awareness", "traffic", "engagement", "leads", "sales"],"ad_status": ["planned", "in_review", "active", "paused", "finished"],"campaign_status": ["planned", "active", "finished"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube", "linkedin"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"recurrence": ["none", "daily", "weekly", "biweekly", "monthly"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review"]
           }
         }
 } as const

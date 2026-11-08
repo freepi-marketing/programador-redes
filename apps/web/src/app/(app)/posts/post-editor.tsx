@@ -43,7 +43,7 @@ export interface EditorInitial {
   needsApproval?: boolean
 }
 
-const CAPTION_LIMIT: Record<Network, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000 }
+const CAPTION_LIMIT: Record<Network, number> = { instagram: 2200, facebook: 63206, tiktok: 2200, youtube: 5000, linkedin: 3000 }
 const SOON: Network[] = ['youtube']
 const POLL_MS = 3000
 

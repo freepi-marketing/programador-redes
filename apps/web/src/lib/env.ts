@@ -18,6 +18,9 @@ const schema = z.object({
   ZERNIO_API_KEY: z.string().min(1).optional(),
   /** Token de lectura de la integración de Notion; sin él no aparece "Traer de Notion". */
   NOTION_TOKEN: z.string().min(1).optional(),
+  /** App de LinkedIn (Sign In with LinkedIn + Share on LinkedIn); sin ellas no aparece "Conectar LinkedIn". */
+  LINKEDIN_CLIENT_ID: z.string().min(1).optional(),
+  LINKEDIN_CLIENT_SECRET: z.string().min(1).optional(),
   OAUTH_STATE_SECRET: z.string().min(32),
   R2_ACCOUNT_ID: z.string().min(1),
   R2_ACCESS_KEY_ID: z.string().min(1),

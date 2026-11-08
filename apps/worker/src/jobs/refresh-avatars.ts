@@ -1,5 +1,5 @@
 import { readSecret, type Db } from '@programador/db'
-import { createZernioClient, sanitize, type GraphClient, type ZernioClient } from '@programador/publishers'
+import { createZernioClient, fetchLinkedInProfile, sanitize, type GraphClient, type ZernioClient } from '@programador/publishers'
 import type { Storage } from '@programador/storage'
 import { isInstagramLogin } from '../publish/route-instagram'
 
@@ -46,6 +46,8 @@ export async function refreshAvatars({ db, storage, graph, instagramGraph, zerni
           zernioAccounts.set(token, zernio(token).listAccounts('tiktok').then((list) => new Map(list.map((z) => [z._id, z.profilePicture]))))
         }
         url = (await zernioAccounts.get(token)!).get(a.external_id)
+      } else if (a.network === 'linkedin') {
+        url = (await fetchLinkedInProfile(token, fetchImpl)).pictureUrl
       }
       if (!url) continue
       const res = await fetchImpl(url)

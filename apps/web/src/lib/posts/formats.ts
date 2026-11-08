@@ -1,6 +1,6 @@
 import { FORMATS_BY_NETWORK, type Format, type Network } from '@programador/publishers/rules'
 
-export const NETWORK_LABEL: Record<Network, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube' }
+export const NETWORK_LABEL: Record<Network, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' }
 
 export const FORMAT_LABEL: Record<Format, string> = {
   post: 'Publicación',

@@ -1,4 +1,4 @@
-export type Network = 'instagram' | 'facebook' | 'tiktok' | 'youtube'
+export type Network = 'instagram' | 'facebook' | 'tiktok' | 'youtube' | 'linkedin'
 export type Format = 'post' | 'carousel' | 'reel' | 'story' | 'video' | 'short' | 'photo_carousel'
 /** uncertain: no se sabe si salió (falla en el punto sin retorno); lo resuelve una persona. */
 export type ErrorCategory = 'transient' | 'account' | 'content' | 'uncertain'

@@ -4,7 +4,7 @@ import { TelegramError } from '../notify/telegram'
 import { notifyTelegram } from './notify-telegram'
 
 type Row = Record<string, unknown>
-type Pending = Partial<Record<'targets' | 'teamShares' | 'milestones' | 'comments' | 'reconnects', Row[]>>
+type Pending = Partial<Record<'targets' | 'teamShares' | 'milestones' | 'comments' | 'reconnects' | 'expiring', Row[]>>
 
 const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects', telegram_pending_team_shares: 'teamShares' } as const
 const keyOf = (r: Row) => `${r.kind}|${r.entity}|${r.threshold}`
@@ -58,6 +58,11 @@ function fakeDb(pending: Pending, opts: { first?: boolean; claimed?: string[]; o
             return q
           },
         }
+      }
+      if (table === 'social_accounts') {
+        // Perfiles de LinkedIn por vencer: ninguno, salvo que la prueba los dé.
+        const q = { select: () => q, eq: () => q, lt: async () => ({ data: pending.expiring ?? [], error: null }) }
+        return q
       }
       if (table === 'post_comments') {
         return { update: () => ({ in: async (_c: string, ids: unknown[]) => { notified.push(...ids); return { error: null } } }) }
@@ -388,5 +393,35 @@ describe('mensaje para el equipo', () => {
     const telegram = telegramOk(() => new TelegramError('caído', 'retry'))
     await run(db, telegram)
     expect(claimed.has('team_share|post-1|0')).toBe(false)
+  })
+})
+
+describe('LinkedIn por vencer', () => {
+  it('avisa una vez por vencimiento con la fecha', async () => {
+    const expiring = [{ id: 'li1', display_name: 'Ana López', token_expires_at: '2026-11-12T18:00:00.000Z', brands: { name: 'Freeleads' } }]
+    const { db, log } = fakeDb({ expiring })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toContain('Freeleads en LinkedIn (Ana López)')
+    expect(telegram.sent[0]).toContain('12 de noviembre de 2026')
+    expect(log.some((l) => l.startsWith('claim:token_expiring|li1|'))).toBe(true)
+  })
+})
+
+describe('mensaje para el equipo con IA', () => {
+  const share = { entity: 'post-1', brand: 'Freeleads', links: [{ network: 'instagram', permalink: 'https://ig/1' }], caption: 'Cómo vender más con WhatsApp' }
+  it('usa el texto de la IA con la marca, las redes y el texto de la publicación', async () => {
+    const writeAsk = vi.fn(async () => '¡Ya está el post de WhatsApp! Denle amor con like y compártanlo 💬')
+    const telegram = telegramOk()
+    await notifyTelegram({ db: fakeDb({ teamShares: [share] }).db, telegram, writeAsk, log: quiet })
+    expect(writeAsk).toHaveBeenCalledWith({ brand: 'Freeleads', networks: ['Instagram'], caption: 'Cómo vender más con WhatsApp' })
+    expect(telegram.sent[0]).toContain('Denle amor con like')
+    expect(telegram.sent[0]).toContain('📸 Instagram: https://ig/1')
+  })
+  it('si la IA no responde, sale un texto fijo', async () => {
+    const telegram = telegramOk()
+    await notifyTelegram({ db: fakeDb({ teamShares: [share] }).db, telegram, writeAsk: async () => null, log: quiet })
+    expect(telegram.sent[0]).toContain('🚀 ¡Ya salió lo nuevo de Freeleads!')
+    expect(telegram.sent[0]).toMatch(/like|reaccionar|reaccionando/)
   })
 })

@@ -6,6 +6,7 @@ import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, No
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { connectedVia } from '@/lib/accounts'
 import { instagramLoginEnabled } from '@/lib/instagram'
+import { linkedInEnabled } from '@/lib/linkedin'
 import { notionToken } from '@/lib/notion/config'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
@@ -16,7 +17,7 @@ import { BrandForm } from '../brand-form'
 import { LogoUploader } from '../logo-uploader'
 import { updateBrand } from '../actions'
 
-const NETWORK_LABEL = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube' } as const
+const NETWORK_LABEL = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' } as const
 const STATUS_LABEL = { active: 'Conectada', needs_reconnect: 'Reconectar', disabled: 'Deshabilitada' } as const
 
 export default async function BrandPage({
@@ -60,7 +61,13 @@ export default async function BrandPage({
   const connectTikTok = zernioEnabled() ? (
     <ButtonLink href={`/brands/${id}/connect/tiktok`}><NetworkIcon network="tiktok" />Conectar TikTok</ButtonLink>
   ) : null
-  const connectButtons = <div className="flex flex-wrap gap-2">{connectMeta}{connectInstagram}{connectTikTok}</div>
+  const connectLinkedIn = linkedInEnabled() ? (
+    // Enlace normal (no Link): inicia el OAuth y no debe precargarse.
+    <a href={`/api/oauth/linkedin/start?brandId=${id}`} className={buttonClass('secondary')}>
+      <NetworkIcon network="linkedin" />Conectar LinkedIn
+    </a>
+  ) : null
+  const connectButtons = <div className="flex flex-wrap gap-2">{connectMeta}{connectInstagram}{connectTikTok}{connectLinkedIn}</div>
 
   return (
     <div className="space-y-8">
@@ -79,6 +86,7 @@ export default async function BrandPage({
       {connected && <Notice tone="success">Se conectaron {connected} cuenta(s).</Notice>}
       {omitidas && /^\d+$/.test(omitidas) && <Notice tone="active">No se pudieron guardar {omitidas} cuenta(s) publicitaria(s). Intenta de nuevo.</Notice>}
       {error === 'meta' && <Notice>No se pudo conectar con Meta. Intenta de nuevo.</Notice>}
+      {error === 'linkedin' && <Notice>No se pudo conectar con LinkedIn. Intenta de nuevo; si sigue, revisa que la app tenga los productos de inicio de sesión y de compartir.</Notice>}
       {error === 'instagram' && <Notice>No se pudo conectar con Instagram. Revisa que la cuenta sea profesional (Empresa o Creador) y vuelve a intentarlo.</Notice>}
 
       <section className="space-y-3">

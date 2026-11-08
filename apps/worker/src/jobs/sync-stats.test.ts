@@ -31,6 +31,7 @@ function fakeDb(accounts: Acc[], existing: Record<string, unknown>[] = [], lastO
         const q = {
           eq: (_c: string, v: string) => { selection.status = v; return q },
           or: (v: string) => { selection.or = v; return q },
+          in: () => q,
           order: (...args: unknown[]) => { selection.order = args; return q },
           limit: async (n: number) => { selection.limit = n; return { data: accounts, error: null } },
         }

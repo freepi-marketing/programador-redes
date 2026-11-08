@@ -19,6 +19,8 @@ const MAP: Record<Network, Partial<Record<ContentType, Format>>> = {
   facebook: { imagen: 'post', carrusel: 'post', story: 'story', reel: 'reel', video: 'video' },
   tiktok: { imagen: 'photo_carousel', carrusel: 'photo_carousel', reel: 'video', video: 'video' },
   youtube: {},
+  // LinkedIn: texto solo, una o varias imágenes, o un video.
+  linkedin: { imagen: 'post', carrusel: 'post', reel: 'video', video: 'video' },
 }
 
 export function canPublish(network: Network): boolean {
