@@ -14,6 +14,7 @@ import { syncAdPosts } from './jobs/sync-ad-posts'
 import { syncAdSpend } from './jobs/sync-ad-spend'
 import { syncPautaSpend } from './jobs/sync-pauta-spend'
 import { refreshAvatars } from './jobs/refresh-avatars'
+import { beat, createFailureWatch, registerWatchdog } from './jobs/watchdog'
 import { createTeamAskWriter } from './notify/team-ask'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
@@ -45,6 +46,9 @@ const commentReaders = createCommentReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const writeAsk = env.ANTHROPIC_API_KEY ? createTeamAskWriter(env.ANTHROPIC_API_KEY) : undefined
 const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
+// Avisa si publicar o procesar archivos se rompen aunque el worker siga vivo; sin bot, no hace nada.
+const watched = telegram ? createFailureWatch({ send: (text) => telegram.send(text) }) : (_label: string, run: () => Promise<void>) => run
+if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) await registerWatchdog(db, env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID)
 const readAdSpend = singleFlight(() => syncAdSpend({ db, graph }))
 const adNotices = createAdNotices({ db, siteUrl: env.SITE_URL, refreshSpend: readAdSpend })
 const controller = new AbortController()
@@ -53,8 +57,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => co
 console.log(`worker iniciado (ciclo de ${env.LOOP_INTERVAL_MS} ms)`)
 await runForever(
   [
-    { name: 'probe-media', run: () => probePendingMedia({ db, storage }) },
-    { name: 'publish', run: () => publishDueTargets(publishDeps, 4, controller.signal) },
+    { name: 'probe-media', run: watched('Procesar archivos', () => probePendingMedia({ db, storage })) },
+    { name: 'publish', run: watched('Publicar', () => publishDueTargets(publishDeps, 4, controller.signal)) },
     { name: 'purge-oauth-sessions', run: every(60 * 60_000, () => purgeExpiredOauthSessions(db)) },
     { name: 'refresh-instagram-tokens', run: every(6 * 60 * 60_000, () => refreshInstagramTokens({ db })) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },
@@ -74,6 +78,8 @@ await runForever(
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
     ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices, writeAsk }))) }] : []),
+    // Al final: si algo de arriba se queda colgado, el latido no llega y el vigilante de Supabase avisa.
+    { name: 'heartbeat', run: () => beat(db) },
   ],
   env.LOOP_INTERVAL_MS,
   controller.signal,

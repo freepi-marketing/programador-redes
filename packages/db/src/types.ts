@@ -681,6 +681,20 @@ isOneToOne: true
       referencedColumns: ["email"]
     }
                   ]
+                },"worker_heartbeat": {
+                  Row: {
+                    "down_alerted_at": string | null,"id": number,"last_tick_at": string,"resumed_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "down_alerted_at"?: string | null,"id"?: number,"last_tick_at"?: string,"resumed_at"?: string | null
+                  }
+                  Update: {
+                    "down_alerted_at"?: string | null,"id"?: number,"last_tick_at"?: string,"resumed_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -897,6 +911,9 @@ isOneToOne: true
 "set_post_campaign":
 { Args: { "p_campaign_id"?: string,"p_post_id": string }; Returns: undefined
                            },
+"set_watchdog_telegram":
+{ Args: { "p_chat_id": string,"p_token": string }; Returns: undefined
+                           },
 "target_overdue":
 { Args: { "p_attempts": number,"p_checkpoint": Json,"p_due": string,"p_grace": string,"p_retry_window": string,"p_status": Database["public"]['Enums']["target_status"] }; Returns: boolean
                            },
@@ -923,6 +940,15 @@ isOneToOne: true
                            },
 "vault_store_secret":
 { Args: { "p_secret": string }; Returns: string
+                           },
+"watch_worker":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"watchdog_send":
+{ Args: { "p_text": string }; Returns: undefined
+                           },
+"worker_beat":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            }
           }
           Enums: {
