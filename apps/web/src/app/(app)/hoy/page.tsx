@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ChevronRight, MessagesSquare, Wallet } from 'lucide-react'
-import { BrandDot, Card, PageHeader } from '@/components/ui'
+import { BrandDot, Card, Notice, PageHeader } from '@/components/ui'
+import { connectionsNeedingAttention } from '@/lib/connections/queries'
 import { countNewComments } from '@/lib/comments/queries'
 import { pautaStatus } from '@/lib/pautas/calc'
 import { loadPautas } from '@/lib/pautas/queries'
@@ -42,7 +43,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const count = (q: PromiseLike<{ count: number | null }>) => Promise.resolve(q).then((r) => r.count ?? 0)
   const targets = () => supabase.from('post_targets').select('id, posts!inner(scheduled_at)', { count: 'exact', head: true })
 
-  const [profile, brands, items, planning, scheduled, approval, problems, published, upcoming, comments, pautas] = await Promise.all([
+  const [profile, brands, items, planning, scheduled, approval, problems, published, upcoming, comments, pautas, connections] = await Promise.all([
     supabase.from('team_profiles').select('display_name').eq('email', email).maybeSingle(),
     loadBrands(),
     loadCalendar(fromIso, toIso),
@@ -57,6 +58,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     loadCalendar(nowIso, weekAhead),
     countNewComments(),
     loadPautas(),
+    // Si falla, Hoy se ve igual: solo sin el aviso.
+    connectionsNeedingAttention(now).catch(() => 0),
   ])
   const today = dayKeyInTz(nowIso, TEAM_TZ)
   // Los próximos 7 días, contados por día en la zona del equipo.
@@ -116,6 +119,11 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-5">
       <PageHeader title={`Hola, ${name}`} subtitle={<TodayDate />} actions={<QuickActions hrefs={hrefs} />} />
+      {connections > 0 && (
+        <Notice tone="active">
+          <Link href="/conexiones" className="hover:underline">{connections === 1 ? '1 conexión necesita' : `${connections} conexiones necesitan`} atención. Ver conexiones →</Link>
+        </Notice>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((s) => (
           <Link key={s.label} href={s.href} className="group rounded-row focus-visible:outline-offset-2">

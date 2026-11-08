@@ -920,6 +920,9 @@ isOneToOne: true
 "telegram_brands":
 { Args: { "p_external_id": string,"p_network": Database["public"]['Enums']["network"] }; Returns: string
                            },
+"telegram_configured":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "telegram_milestone":
 { Args: { "p_views": number }; Returns: number
                            },
