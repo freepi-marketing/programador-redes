@@ -16,6 +16,8 @@ import { syncPautaSpend } from './jobs/sync-pauta-spend'
 import { refreshAvatars } from './jobs/refresh-avatars'
 import { beat, createFailureWatch, registerWatchdog } from './jobs/watchdog'
 import { createTeamAskWriter } from './notify/team-ask'
+import { createReportInsightWriter } from './notify/report-insight'
+import { sendWeeklyReports } from './jobs/weekly-report'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever, singleFlight } from './loop'
@@ -45,6 +47,7 @@ const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const writeAsk = env.ANTHROPIC_API_KEY ? createTeamAskWriter(env.ANTHROPIC_API_KEY) : undefined
+const writeInsight = env.ANTHROPIC_API_KEY ? createReportInsightWriter(env.ANTHROPIC_API_KEY) : undefined
 const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
 // Avisa si publicar o procesar archivos se rompen aunque el worker siga vivo; sin bot, no hace nada.
 const watched = telegram ? createFailureWatch({ send: (text) => telegram.send(text) }) : (_label: string, run: () => Promise<void>) => run
@@ -78,6 +81,8 @@ await runForever(
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
     ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices, writeAsk }))) }] : []),
+    // Reporte semanal: revisa cada 10 minutos y solo envía el lunes desde las 9:00, una vez por marca.
+    ...(telegram ? [{ name: 'weekly-report', run: every(10 * 60_000, inBackground('weekly-report', () => sendWeeklyReports({ db, telegram, siteUrl: env.SITE_URL, writeInsight }))) }] : []),
     // Al final: si algo de arriba se queda colgado, el latido no llega y el vigilante de Supabase avisa.
     { name: 'heartbeat', run: () => beat(db) },
   ],
