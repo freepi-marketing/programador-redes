@@ -132,7 +132,7 @@ export function DayTimeline({ entries, newPostHref }: { entries: TimelineEntry[]
               <div className="relative h-0.5 bg-pink">
                 <span className="absolute -left-1 top-1/2 size-2.5 -translate-y-1/2 rounded-full bg-pink" />
               </div>
-              <span className="absolute -left-12 top-1/2 -translate-y-1/2 rounded-badge bg-pink px-1 font-mono text-badge text-white">{hhmm(nowMin)}</span>
+              <span className="absolute -left-12 top-1/2 -translate-y-1/2 rounded-badge bg-pink-strong px-1 font-mono text-badge text-white">{hhmm(nowMin)}</span>
             </div>
           )}
         </div>

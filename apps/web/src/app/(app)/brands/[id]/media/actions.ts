@@ -95,3 +95,37 @@ export async function abortMediaUpload(assetId: string): Promise<void> {
   await storage.remove(asset.storage_path).catch(() => undefined)
   await createService().from('media_assets').delete().eq('id', assetId)
 }
+
+/**
+ * Borra un archivo de la biblioteca. Solo si ninguna publicación lo usa (ni como portada de un reel):
+ * lo publicado ya vive en cada red, pero su historial en el planner sigue apuntando al archivo.
+ */
+export async function deleteMediaAsset(assetId: string): Promise<{ ok: true } | { error: string }> {
+  const supabase = await createClient()
+  // RLS: si no la ve, no es de su equipo.
+  const { data: asset } = await supabase
+    .from('media_assets')
+    .select('id, brand_id, storage_path, thumbnail_path, publish_path')
+    .eq('id', assetId)
+    .maybeSingle()
+  if (!asset) return { error: 'Archivo no encontrado.' }
+  const service = createService()
+  const [{ count: used }, { count: asCover }] = await Promise.all([
+    service.from('post_target_media').select('post_target_id', { count: 'exact', head: true }).eq('media_asset_id', assetId),
+    service.from('post_targets').select('id', { count: 'exact', head: true }).eq('options->instagram->cover->>mediaId', assetId),
+  ])
+  if (used === null || asCover === null) return { error: 'No se pudo revisar si el archivo está en uso. Intenta de nuevo.' }
+  if (used > 0 || asCover > 0) return { error: 'Este archivo está en una publicación. Quítalo de ella (o bórrala) para poder borrarlo.' }
+
+  const { error } = await service.from('media_assets').delete().eq('id', assetId)
+  if (error) return { error: 'No se pudo borrar el archivo.' }
+  // Los objetos se quitan después: si esto falla, solo queda basura en R2, no un archivo roto en la biblioteca.
+  const storage = mediaStorage()
+  await Promise.all(
+    [asset.storage_path, asset.thumbnail_path, asset.publish_path]
+      .filter((k): k is string => Boolean(k))
+      .map((k) => storage.remove(k).catch(() => undefined)),
+  )
+  revalidatePath(`/brands/${asset.brand_id}/media`)
+  return { ok: true }
+}

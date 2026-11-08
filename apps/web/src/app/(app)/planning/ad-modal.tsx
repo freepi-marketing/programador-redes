@@ -65,8 +65,10 @@ export function AdModal({ closeHref, initial, brands, campaigns, team, adAccount
     setError(null)
     start(async () => {
       const r = await saveAd({ ...v, checklist: checklistPayload(v.checklist) })
-      if (r.ok) finish()
-      else setError(r.error)
+      if (r.ok) return finish()
+      setError(r.error)
+      // Ya quedó creado: el siguiente intento lo edita en vez de duplicarlo.
+      if (r.id && !v.id) set('id', r.id)
     })
   }
   function remove() {

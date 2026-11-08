@@ -15,6 +15,7 @@ import type { PreviewMedia } from '@/lib/posts/preview'
 import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
 import { validatePost } from '@/lib/posts/validate'
 import { cn } from '@/lib/ui/cn'
+import { DISCARD_PROMPT } from '@/components/ui/modal'
 import { AccountPicker } from './account-picker'
 import { publishNow, savePost, saveSeparatePosts, type SaveInput } from './actions'
 import { guardLostResponse, NEEDS_APPROVAL_NOW } from '@/lib/posts/status'
@@ -167,6 +168,12 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
     return () => clearInterval(timer)
   }, [waiting, brand.id])
 
+  // Lo que se perdería al cerrar: se compara contra lo que se abrió.
+  const snapshot = (v: { caption: string; scheduledLocal: string; campaignId: string; mediaIds: string[]; enabled: string[]; overrides: Record<string, string>; collaborators: string[]; cover: ReelCover | null }) =>
+    JSON.stringify([v.caption, v.scheduledLocal, v.campaignId, v.mediaIds, [...v.enabled].sort(), Object.entries(v.overrides).filter(([, t]) => t.trim()).sort(), v.collaborators, v.cover])
+  const [initialSnapshot] = useState(() => snapshot({ caption: initial.caption, scheduledLocal: initial.scheduledLocal, campaignId: initial.campaignId ?? '', mediaIds: initial.mediaIds, enabled: initial.targets.map((t) => t.accountId), overrides: Object.fromEntries(initial.targets.map((t) => [t.accountId, t.captionOverride])), collaborators: initial.collaborators ?? [], cover: initial.cover ?? null }))
+  const dirty = busy || snapshot({ caption, scheduledLocal, campaignId, mediaIds, enabled, overrides, collaborators, cover }) !== initialSnapshot
+
   const currentTab = tab === 'general' || active.some((a) => a.id === tab) ? tab : 'general'
   const tabAccount = active.find((a) => a.id === currentTab)
   const text = tabAccount ? overrides[tabAccount.id] ?? '' : caption
@@ -216,6 +223,14 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   function submit(intent: 'draft' | 'schedule' | 'now') {
     if (lostResponse && !confirm('Puede que lo anterior ya se haya guardado. ¿Ya revisaste el calendario?')) return
     setLostResponse(false)
+    // Los archivos se guardan con cada cuenta: sin cuentas se perderían.
+    if (enabledTargets.length === 0 && mediaIds.length > 0) {
+      setMessage('Elige al menos una cuenta para guardar los archivos (se guardan con cada cuenta).')
+      return
+    }
+    // Una cuenta que no publica el tipo elegido se queda fuera: se avisa en vez de quitarla en silencio.
+    const left = active.filter((a) => batches.some((b) => !formatFor(a.network, b.contentType)))
+    if (intent === 'draft' && left.length && !confirm(`${left.map((a) => a.display_name).join(', ')} no ${left.length === 1 ? 'publica' : 'publican'} "${CONTENT_TYPE_LABEL[effectiveType]}". ¿Guardar el borrador sin ${left.length === 1 ? 'esa cuenta' : 'esas cuentas'}?`)) return
     if (intent === 'now' && !confirm(`¿Publicar ahora en ${enabledTargets.length === 1 ? 'esta cuenta' : `estas ${enabledTargets.length} cuentas`}? Sale en un par de minutos.`)) return
     setMessage(null)
     setServerIssues({})
@@ -283,7 +298,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" data-dirty={dirty && !pending ? 'true' : undefined}>
       <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_380px] lg:overflow-hidden">
         <div className="space-y-5 p-4 lg:overflow-y-auto">
           {initial.notion && <NotionPiece notion={initial.notion} />}
@@ -345,7 +360,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
                         className={cn('relative grid aspect-square w-full place-items-center overflow-hidden rounded-chip bg-line', position >= 0 && 'ring-2 ring-pink')}
                       >
                         {url ? <MediaThumb url={url} kind={m.kind} className="absolute inset-0 size-full object-cover" /> : <span className="p-1 text-meta text-muted">{m.ready ? m.name : 'Procesando…'}</span>}
-                        {position >= 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-pink text-badge text-white">{position + 1}</span>}
+                        {position >= 0 && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-pink-strong text-badge text-white">{position + 1}</span>}
                         {m.kind === 'video' && <span className="absolute bottom-1 left-1 rounded-badge bg-scrim px-1.5 text-badge text-white">Video</span>}
                       </button>
                     </li>
@@ -528,7 +543,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         <Input inline type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} aria-label="Fecha y hora" />
         <span className="text-meta text-muted">Hora de {brand.name} ({brand.timezone})</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {onCancel && <Button variant="ghost" onClick={onCancel}>Cancelar</Button>}
+          {onCancel && <Button variant="ghost" onClick={() => (!dirty || confirm(DISCARD_PROMPT)) && onCancel()}>Cancelar</Button>}
           <Button disabled={pending || busy} onClick={() => submit('draft')}>
             <Save aria-hidden />{isSeparate ? `Guardar ${selectedMedia.length} borradores` : 'Guardar borrador'}
           </Button>

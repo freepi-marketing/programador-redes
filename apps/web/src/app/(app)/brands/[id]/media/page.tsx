@@ -4,6 +4,7 @@ import { Badge, EmptyState, PageHeader } from '@/components/ui'
 import { formatBytes, formatDuration } from '@/lib/media/format'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
+import { DeleteMediaButton } from './delete-media-button'
 import { MediaUploader } from './media-uploader'
 
 export default async function MediaPage({ params }: { params: Promise<{ id: string }> }) {
@@ -39,7 +40,7 @@ export default async function MediaPage({ params }: { params: Promise<{ id: stri
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-5">
           {assets.map((a) => (
             <li key={a.id} className="overflow-hidden rounded-chip border border-line bg-surface">
-              <div className="relative flex aspect-square items-center justify-center bg-line">
+              <div className="group relative flex aspect-square items-center justify-center bg-line">
                 {a.thumbnail_path && thumbUrl.get(a.thumbnail_path) ? (
                   <img src={thumbUrl.get(a.thumbnail_path)!} alt="" className="size-full object-cover" />
                 ) : (
@@ -49,6 +50,7 @@ export default async function MediaPage({ params }: { params: Promise<{ id: stri
                 <span className="absolute left-1.5 top-1.5 grid size-6 place-items-center rounded-badge bg-scrim text-white">
                   {a.kind === 'video' ? <Film className="size-3.5" aria-label="Video" /> : <ImageIcon className="size-3.5" aria-label="Imagen" />}
                 </span>
+                <DeleteMediaButton assetId={a.id} name={a.storage_path.split('/').pop() ?? 'archivo'} />
               </div>
               <div className="space-y-0.5 p-2">
                 <p className="truncate text-body text-fg">{a.storage_path.split('/').pop()}</p>

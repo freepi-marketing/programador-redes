@@ -41,8 +41,10 @@ export function CampaignModal({ closeHref, initial, brands, team, contents }: {
     setError(null)
     start(async () => {
       const r = await saveCampaign({ ...v, checklist: checklistPayload(v.checklist) })
-      if (r.ok) finish()
-      else setError(r.error)
+      if (r.ok) return finish()
+      setError(r.error)
+      // Ya quedó creado: el siguiente intento lo edita en vez de duplicarlo.
+      if (r.id && !v.id) set('id', r.id)
     })
   }
   function remove() {

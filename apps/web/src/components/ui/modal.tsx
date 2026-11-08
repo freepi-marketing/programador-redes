@@ -8,8 +8,11 @@ const SIZE = { lg: 'md:max-w-6xl', md: 'md:max-w-3xl', sm: 'md:max-w-md' } as co
 
 /**
  * Ventana sobre la página: Esc o la X la cierran; no se cierra al hacer clic fuera
- * para no perder lo que se está escribiendo. Bloquea el scroll del fondo y devuelve el foco al cerrar.
+ * para no perder lo que se está escribiendo. Si algo de adentro marca `data-dirty`, pregunta antes de cerrar.
+ * Bloquea el scroll del fondo y devuelve el foco al cerrar.
  */
+export const DISCARD_PROMPT = '¿Cerrar sin guardar? Se pierden los cambios.'
+
 export function Modal({ title, header, size = 'lg', onClose, children }: {
   title: string
   header?: React.ReactNode
@@ -18,9 +21,13 @@ export function Modal({ title, header, size = 'lg', onClose, children }: {
   children: React.ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
-  const closeRef = useRef(onClose)
+  const tryClose = () => {
+    if (panel.current?.querySelector('[data-dirty="true"]') && !confirm(DISCARD_PROMPT)) return
+    onClose()
+  }
+  const closeRef = useRef(tryClose)
   useEffect(() => {
-    closeRef.current = onClose
+    closeRef.current = tryClose
   })
 
   useEffect(() => {
@@ -28,7 +35,8 @@ export function Modal({ title, header, size = 'lg', onClose, children }: {
     // Si un campo de adentro ya tomó el foco (autoFocus), se respeta.
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current()
+      // Con un confirm abierto o una tecla repetida no se encadenan cierres.
+      if (e.key === 'Escape' && !e.repeat) closeRef.current()
     }
     // Un archivo soltado fuera de la zona de subida no debe abrirse en el navegador (se perdería lo escrito).
     const blockFileDrop = (e: DragEvent) => {
@@ -60,7 +68,7 @@ export function Modal({ title, header, size = 'lg', onClose, children }: {
       >
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{header ?? <h2 className="text-section text-fg">{title}</h2>}</div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" className="grid size-8 shrink-0 place-items-center rounded-ctrl text-fg-2 hover:bg-line/50 hover:text-fg">
+          <button type="button" onClick={tryClose} aria-label="Cerrar" className="grid size-8 shrink-0 place-items-center rounded-ctrl text-fg-2 hover:bg-line/50 hover:text-fg">
             <X className="size-4" aria-hidden />
           </button>
         </div>

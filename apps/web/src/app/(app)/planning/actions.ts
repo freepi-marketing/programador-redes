@@ -7,7 +7,8 @@ import { activityTimes } from '@/lib/planning/times'
 import { TEAM_TZ } from '@/lib/time'
 import { createClient } from '@/lib/supabase/server'
 
-export type PlanningResult = { ok: true; id: string } | { ok: false; error: string }
+/** Con `id` en el error, el elemento sí quedó creado: reintentar debe editarlo, no crear otro. */
+export type PlanningResult = { ok: true; id: string } | { ok: false; error: string; id?: string }
 
 const firstError = (error: z.ZodError) => error.issues[0]?.message ?? 'Revisa los datos.'
 type Parent = 'activity_id' | 'campaign_id' | 'ad_plan_id'
@@ -69,7 +70,10 @@ export async function saveActivity(input: ActivityInput): Promise<PlanningResult
     ? await supabase.from('activities').update(row).eq('id', v.id).select('id').single()
     : await supabase.from('activities').insert(row).select('id').single()
   if (error || !data) return { ok: false, error: 'No se pudo guardar la actividad.' }
-  if (!(await replaceChecklist('activity_id', data.id, v.checklist))) return { ok: false, error: 'Se guardó la actividad, pero no sus pendientes.' }
+  if (!(await replaceChecklist('activity_id', data.id, v.checklist))) {
+    revalidatePath('/calendar')
+    return { ok: false, error: 'Se guardó la actividad, pero no sus pendientes. Vuelve a guardar para reintentar.', id: data.id }
+  }
   return done(data.id)
 }
 
@@ -86,7 +90,10 @@ export async function saveCampaign(input: CampaignInput): Promise<PlanningResult
     ? await supabase.from('campaigns').update(row).eq('id', v.id).select('id').single()
     : await supabase.from('campaigns').insert(row).select('id').single()
   if (error || !data) return { ok: false, error: 'No se pudo guardar la campaña. Si cambiaste la marca, primero quita lo que ya tiene ligado.' }
-  if (!(await replaceChecklist('campaign_id', data.id, v.checklist))) return { ok: false, error: 'Se guardó la campaña, pero no sus pendientes.' }
+  if (!(await replaceChecklist('campaign_id', data.id, v.checklist))) {
+    revalidatePath('/calendar')
+    return { ok: false, error: 'Se guardó la campaña, pero no sus pendientes. Vuelve a guardar para reintentar.', id: data.id }
+  }
   return done(data.id)
 }
 
@@ -104,7 +111,10 @@ export async function saveAd(input: AdInput): Promise<PlanningResult> {
     ? await supabase.from('ad_plans').update(row).eq('id', v.id).select('id').single()
     : await supabase.from('ad_plans').insert(row).select('id').single()
   if (error || !data) return { ok: false, error: 'No se pudo guardar el anuncio.' }
-  if (!(await replaceChecklist('ad_plan_id', data.id, v.checklist))) return { ok: false, error: 'Se guardó el anuncio, pero no sus pendientes.' }
+  if (!(await replaceChecklist('ad_plan_id', data.id, v.checklist))) {
+    revalidatePath('/calendar')
+    return { ok: false, error: 'Se guardó el anuncio, pero no sus pendientes. Vuelve a guardar para reintentar.', id: data.id }
+  }
   return done(data.id)
 }
 

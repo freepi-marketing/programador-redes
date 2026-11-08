@@ -4,6 +4,8 @@
 :root {
   color-scheme: light;
   --fl-pink: #F04DA1;
+  /* Rosa para fondos con texto blanco: el de marca da 3.3:1; este, 4.7:1. */
+  --fl-pink-strong: #D12F87;
   --fl-yellow: #FFCA3D;
   --fl-blue: #0057AD;
   --fl-navy: #0B1F4B;
@@ -100,6 +102,7 @@
   --color-glass-dense: var(--glass-dense);
   --color-scrim: var(--scrim);
   --color-pink: var(--fl-pink);
+  --color-pink-strong: var(--fl-pink-strong);
   --color-yellow: var(--fl-yellow);
   --color-blue: var(--fl-blue);
   --color-navy: var(--fl-navy);

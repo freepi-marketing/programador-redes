@@ -191,7 +191,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         subtitle={
           <span className="inline-flex items-center gap-1.5">
             {brand ? <><BrandDot color={brand.color} />{brand.name}</> : 'Todas las marcas'}
-            {` · ${count} ${count === 1 ? 'publicación' : 'publicaciones'}`}
+            {/* Con la capa de publicaciones apagada no se cargan: no son "0". */}
+            {layers.includes('pub') && ` · ${count} ${count === 1 ? 'publicación' : 'publicaciones'}`}
           </span>
         }
         actions={
