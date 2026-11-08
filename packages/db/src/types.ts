@@ -281,14 +281,14 @@ isOneToOne: false
                   ]
                 },"brands": {
                   Row: {
-                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"team_share": boolean,"timezone": string
+                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"team_share": boolean,"timezone": string,"voice_guide": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string,"voice_guide"?: string
                   }
                   Update: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string
+                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string,"voice_guide"?: string
                   }
                   Relationships: [
                     

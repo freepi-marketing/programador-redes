@@ -30,6 +30,20 @@ export async function updateBrand(brandId: string, _prev: BrandFormState, formDa
   return { saved: true }
 }
 
+// Igual que el límite de la columna en la base.
+const VOICE_GUIDE_MAX = 20_000
+
+/** Guía de voz que usa "Sugerir con IA". */
+export async function updateVoiceGuide(brandId: string, _prev: BrandFormState, formData: FormData): Promise<BrandFormState> {
+  const guide = String(formData.get('voice_guide') ?? '').trim()
+  if ([...guide].length > VOICE_GUIDE_MAX) return { error: `La guía puede tener hasta ${VOICE_GUIDE_MAX.toLocaleString('es-MX')} caracteres.` }
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('brands').update({ voice_guide: guide }).eq('id', brandId).select('id')
+  if (error || !data?.length) return { error: 'No se pudo guardar la guía.' }
+  revalidatePath(`/brands/${brandId}`)
+  return { saved: true }
+}
+
 const LOGO_MIMES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png' }
 const LOGO_MAX_BYTES = 5 * 1024 * 1024
 

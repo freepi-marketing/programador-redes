@@ -137,6 +137,11 @@ export function createNotionClient({ token, fetch: doFetch = fetch, sleep = (ms)
       return request<NotionPage>('GET', `/pages/${encodeURIComponent(pageId)}`)
     },
 
+    /** Todo el texto de la página (guion, notas, caption), para dar contexto a "Sugerir con IA". */
+    async pageText(pageId: string): Promise<string> {
+      return blocksToText(await withChildren(await listBlocks(pageId)))
+    },
+
     /** Caption final; si no tiene texto, el de SEO; si tampoco, vacío. */
     async pageCaption(pageId: string): Promise<string> {
       for (const blocks of captionSections(await listBlocks(pageId))) {

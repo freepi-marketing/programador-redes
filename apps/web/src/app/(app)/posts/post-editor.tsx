@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarClock, CircleAlert, Images, Rocket, Save, Send, TriangleAlert, Upload } from 'lucide-react'
+import { CalendarClock, CircleAlert, Images, Rocket, Save, Send, Sparkles, TriangleAlert, Upload } from 'lucide-react'
 import { DEFAULT_TIKTOK_OPTIONS, type Format, type ReelCover, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
 import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
@@ -22,6 +22,7 @@ import { guardLostResponse, NEEDS_APPROVAL_NOW } from '@/lib/posts/status'
 import { MediaStrip } from './media-strip'
 import { MediaThumb } from './media-thumb'
 import { NotionPiece } from './notion-piece'
+import { CaptionAssist } from './caption-assist'
 import { CollaboratorsField } from './collaborators-field'
 import { CoverField } from './cover-field'
 import { collaboratorSuggestions, refreshMedia } from './media-actions'
@@ -96,6 +97,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [cover, setCover] = useState<ReelCover | null>(initial.cover ?? null)
   const [showLibrary, setShowLibrary] = useState(false)
+  const [showAssist, setShowAssist] = useState(false)
   const [separate, setSeparate] = useState(false)
   const [gapHours, setGapHours] = useState(2)
   const [message, setMessage] = useState<string | null>(null)
@@ -179,6 +181,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const text = tabAccount ? overrides[tabAccount.id] ?? '' : caption
   const limit = tabAccount ? CAPTION_LIMIT[tabAccount.network] : Math.min(...(networks.length ? networks : ['instagram' as Network]).map((n) => CAPTION_LIMIT[n]))
   const count = [...text].length
+  const setText = (value: string) => (tabAccount ? setOverrides((prev) => ({ ...prev, [tabAccount.id]: value })) : setCaption(value))
 
   const previewUrl = (m: LibraryItem) => localUrls[m.id] ?? m.thumbUrl
   const previewMedia: PreviewMedia[] = batches[0].media.map((m) => ({
@@ -483,7 +486,25 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
           )}
 
           <section className="space-y-2">
-            <h3 className="eyebrow">Texto</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="eyebrow">Texto</h3>
+              {!showAssist && (
+                <Button size="sm" onClick={() => setShowAssist(true)}><Sparkles aria-hidden />Sugerir con IA</Button>
+              )}
+            </div>
+            {showAssist && (
+              <CaptionAssist
+                brandId={brand.id}
+                postId={initial.postId}
+                text={text}
+                mediaIds={batches[0].media.map((m) => m.id)}
+                contentType={CONTENT_TYPE_LABEL[batches[0].contentType]}
+                networks={(tabAccount ? [tabAccount.network] : networks).map((n) => NETWORK_LABEL[n])}
+                notionTitle={initial.notion?.title ?? null}
+                onPick={setText}
+                onClose={() => setShowAssist(false)}
+              />
+            )}
             <div className="flex flex-wrap gap-1 border-b border-line" role="tablist" aria-label="Texto por cuenta">
               {[{ id: 'general', label: 'General', network: null as Network | null }, ...active.map((a) => ({ id: a.id, label: a.display_name, network: a.network as Network | null }))].map((t) => (
                 <button
@@ -503,7 +524,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
             <Textarea
               rows={7}
               value={text}
-              onChange={(e) => (tabAccount ? setOverrides((prev) => ({ ...prev, [tabAccount.id]: e.target.value })) : setCaption(e.target.value))}
+              onChange={(e) => setText(e.target.value)}
               placeholder={tabAccount ? 'Vacío = usa el texto general' : 'Escribe el texto de la publicación'}
             />
             <div className="flex justify-between gap-2 text-meta text-muted">

@@ -13,6 +13,7 @@ import { createClient } from '@/lib/supabase/server'
 import { zernioEnabled } from '@/lib/zernio'
 import { AdAccountsList } from './ad-accounts'
 import { NotionCalendar } from './notion-calendar'
+import { VoiceGuideForm } from './voice-guide-form'
 import { BrandForm } from '../brand-form'
 import { LogoUploader } from '../logo-uploader'
 import { updateBrand } from '../actions'
@@ -30,7 +31,7 @@ export default async function BrandPage({
   const { id } = await params
   const { connected, error, omitidas } = await searchParams
   const supabase = await createClient()
-  const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path, notion_calendar_id').eq('id', id).maybeSingle()
+  const { data: brand } = await supabase.from('brands').select('id, name, color, timezone, logo_path, notion_calendar_id, voice_guide').eq('id', id).maybeSingle()
   if (!brand) notFound()
   const logoUrl = brand.logo_path ? await mediaStorage().presignGet(brand.logo_path) : null
   const { data: rawAccounts } = await supabase
@@ -134,6 +135,13 @@ export default async function BrandPage({
       <section id="notion" className="scroll-mt-4 space-y-3">
         <h2 className="text-section text-fg">Calendario de Notion</h2>
         <NotionCalendar brandId={id} calendarId={brand.notion_calendar_id} configured={Boolean(notionToken())} />
+      </section>
+
+      <section id="voz" className="scroll-mt-4 space-y-3">
+        <h2 className="text-section text-fg">Guía de voz</h2>
+        <Card className="max-w-3xl p-4">
+          <VoiceGuideForm brandId={id} guide={brand.voice_guide} />
+        </Card>
       </section>
 
       <section className="space-y-3">
