@@ -595,6 +595,20 @@ isOneToOne: false
       referencedColumns: ["id","brand_id"]
     }
                   ]
+                },"post_view_baselines": {
+                  Row: {
+                    "entity": string,"set_at": string,"views": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "entity": string,"set_at"?: string,"views": number
+                  }
+                  Update: {
+                    "entity"?: string,"set_at"?: string,"views"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"posts": {
                   Row: {
                     "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"campaign_id": string | null,"created_at": string,"created_by": string | null,"id": string,"notion_page_id": string | null,"notion_synced_at": string | null,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"title": string | null,"updated_at": string
@@ -725,6 +739,14 @@ isOneToOne: true
                 },"telegram_pending_reconnects": {
                   Row: {
                     "account": string,"brand": string | null,"entity": string | null,"external_id": string,"network": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"telegram_pending_resurgences": {
+                  Row: {
+                    "account": string,"brand": string | null,"entity": string | null,"external_id": string,"gained": number | null,"network": string | null,"permalink": string | null,"published_at": string,"since": string,"threshold": number,"views": number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -928,6 +950,9 @@ isOneToOne: true
                            },
 "telegram_prepare":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"telegram_resurgence_baselines":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "unschedule_post":
 { Args: { "p_post_id": string }; Returns: undefined

@@ -48,6 +48,7 @@ interface Deps {
 
 const lines = (...parts: (string | null | undefined | false)[]) => parts.filter((p) => p || p === '').join('\n')
 const postDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: TEAM_TZ })
+const dayMonth = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', timeZone: TEAM_TZ })
 const number = new Intl.NumberFormat('es-MX')
 /** Solo lo que la red entrega: Facebook no da guardados y no vale la pena decirlo en cada festejo. */
 const metric = (emoji: string, n: number | null, one: string, many: string) => (n === null ? null : `${emoji} ${number.format(n)} ${n === 1 ? one : many}`)
@@ -191,6 +192,30 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
         [metric('👀', m.views, 'vista', 'vistas'), metric('🔖', m.saves, 'guardado', 'guardados'), metric('🔁', m.shares, 'compartido', 'compartidos')].filter(Boolean).join(' · '),
         m.permalink,
       ))
+    }
+  }
+
+  // Repuntes: publicaciones de más de 30 días que volvieron a ganar vistas.
+  if (open()) {
+    const { error: baselineError } = await db.rpc('telegram_resurgence_baselines')
+    if (baselineError) throw baselineError
+    const { data, error } = await db.from('telegram_pending_resurgences').select('*').order('gained', { ascending: false }).limit(budget)
+    if (error) throw error
+    for (const r of data ?? []) {
+      if (!open()) break
+      const days = Math.floor((Date.now() - Date.parse(r.published_at!)) / 86_400_000)
+      const sent = await deliver('resurgence', [r.entity!], r.threshold!, lines(
+        `📈 Una publicación de hace ${days} días está repuntando`,
+        `Ganó ${number.format(r.gained!)} ${r.gained === 1 ? 'vista' : 'vistas'} desde el ${dayMonth.format(new Date(r.since!))}: pasó de ${number.format(r.threshold!)} a ${number.format(r.views!)}.`,
+        '',
+        who(r),
+        `📅 Publicada el ${postDate.format(new Date(r.published_at!))}`,
+        r.permalink,
+      ))
+      if (!sent) continue
+      // La marca sube: el siguiente aviso pide otro salto desde aquí.
+      const { error: raiseError } = await db.from('post_view_baselines').update({ views: r.views!, set_at: new Date().toISOString() }).eq('entity', r.entity!)
+      if (raiseError) log.error('[telegram] no se pudo subir la marca del repunte:', raiseError.message)
     }
   }
 

@@ -4,9 +4,9 @@ import { TelegramError } from '../notify/telegram'
 import { notifyTelegram } from './notify-telegram'
 
 type Row = Record<string, unknown>
-type Pending = Partial<Record<'targets' | 'teamShares' | 'milestones' | 'comments' | 'reconnects' | 'expiring', Row[]>>
+type Pending = Partial<Record<'targets' | 'teamShares' | 'milestones' | 'comments' | 'reconnects' | 'expiring' | 'resurgences', Row[]>>
 
-const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects', telegram_pending_team_shares: 'teamShares' } as const
+const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects', telegram_pending_team_shares: 'teamShares', telegram_pending_resurgences: 'resurgences' } as const
 const keyOf = (r: Row) => `${r.kind}|${r.entity}|${r.threshold}`
 
 /** Base falsa: las vistas se comportan como las reales, sin lo que ya tiene llave. */
@@ -20,6 +20,8 @@ function fakeDb(pending: Pending, opts: { first?: boolean; claimed?: string[]; o
     milestones: (r) => `milestone|${r.entity}|${r.threshold}`,
     comments: (r) => `comment|${r.entity}|0`,
     reconnects: (r) => `needs_reconnect|${r.entity}|0`,
+    // La vista real no filtra lo avisado: la marca es la que saca la fila.
+    resurgences: (r) => `sin-filtro|${r.entity}`,
   }
   const db = {
     rpc: async (name: string) => {
@@ -67,6 +69,9 @@ function fakeDb(pending: Pending, opts: { first?: boolean; claimed?: string[]; o
       if (table === 'post_comments') {
         return { update: () => ({ in: async (_c: string, ids: unknown[]) => { notified.push(...ids); return { error: null } } }) }
       }
+      if (table === 'post_view_baselines') {
+        return { update: (row: Row) => ({ eq: async (_c: string, entity: string) => { log.push(`marca:${entity}=${row.views}`); return { error: null } } }) }
+      }
       throw new Error(`tabla inesperada ${table}`)
     },
   }
@@ -96,6 +101,38 @@ const failed = (id = 't2', extra: Row = {}): Row => ({ ...base, kind: 'target_fa
 const milestone = (id = 'instagram:a:p1', extra: Row = {}): Row => ({ ...base, entity: id, threshold: 5000, views: 7123, saves: 12, shares: null, permalink: 'https://ig/1', external_id: 'a', ...extra })
 const comment = (id: string, external = 'a', extra: Row = {}): Row => ({ ...base, id, entity: `instagram:${external}:${id}`, external_id: external, author_name: 'ana', text: `texto-${id}`, commented_at: '2026-10-31T10:00:00Z', ...extra })
 const reconnect = (): Row => ({ ...base, entity: 'instagram:a', external_id: 'a' })
+
+const resurgence = (extra: Row = {}): Row => ({ ...base, entity: 'instagram:a:p9', threshold: 2000, since: '2026-11-03T18:00:00Z', views: 3234, gained: 1234, permalink: 'https://ig/9', published_at: new Date(Date.now() - 47.5 * 86_400_000).toISOString(), external_id: 'a', ...extra })
+
+describe('repuntes', () => {
+  it('avisa con los días, lo ganado y sube la marca', async () => {
+    const { db, log } = fakeDb({ resurgences: [resurgence()] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    const [title, gained, , who] = telegram.sent[0]!.split('\n')
+    expect(title).toBe('📈 Una publicación de hace 47 días está repuntando')
+    expect(gained).toBe('Ganó 1,234 vistas desde el 3 de noviembre: pasó de 2,000 a 3,234.')
+    expect(who).toBe('Freeleads en Instagram (@free)')
+    expect(telegram.sent[0]).toContain('https://ig/9')
+    expect(log).toContain('marca:instagram:a:p9=3234')
+  })
+
+  it('si ya se avisó contra esa marca no repite el mensaje, pero sí sube la marca', async () => {
+    const { db, log } = fakeDb({ resurgences: [resurgence()] }, { claimed: ['resurgence|instagram:a:p9|2000'] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.send).not.toHaveBeenCalled()
+    expect(log).toContain('marca:instagram:a:p9=3234')
+  })
+
+  it('si Telegram falla y toca reintentar, la marca se queda donde estaba', async () => {
+    const { db, log } = fakeDb({ resurgences: [resurgence()] })
+    const telegram = telegramOk(() => new TelegramError('sin red', 'retry'))
+    await run(db, telegram)
+    expect(log.some((l) => l.startsWith('marca:'))).toBe(false)
+    expect(log).toContain('release:instagram:a:p9')
+  })
+})
 
 describe('activación', () => {
   it('la primera corrida prepara y no envía nada, aunque haya pendientes', async () => {
