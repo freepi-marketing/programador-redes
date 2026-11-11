@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estadísticas · propuesta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #09090B; --card: #131316; --card-2: #1A1A1F; --line: rgba(255,255,255,.06);
+    --fg: #F4F4F6; --fg-2: #B6B6C2; --muted: #7C7C8A;
+    --brand: #FF0088; --brand-soft: rgba(255,0,136,.14);
+    --up: #7ED99A; --up-soft: rgba(126,217,154,.12); --down: #FF9B85; --down-soft: rgba(255,155,133,.12);
+    --ig: #FF5FA8; --fb: #5B9BFF; --tt: #5EEAD4; --yellow: #FFCA3D;
+    --r: 22px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.45 'Bricolage Grotesque', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 24px 64px; position: relative; }
+  .glow { position: absolute; inset: -120px 0 auto 0; height: 420px; pointer-events: none;
+    background: radial-gradient(60% 100% at 20% 0%, rgba(255,0,136,.22), transparent 70%), radial-gradient(40% 80% at 85% 10%, rgba(91,155,255,.10), transparent 70%); }
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  header { position: relative; display: flex; flex-wrap: wrap; align-items: end; gap: 16px; margin-bottom: 22px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: 40px; font-weight: 600; letter-spacing: -.02em; line-height: 1.05; }
+  h1 span { color: var(--brand); }
+  .controls { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+  .seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+  .seg b { font-weight: 500; font-size: 13px; padding: 6px 14px; border-radius: 999px; color: var(--fg-2); }
+  .seg b.on { background: var(--fg); color: #0B0B0E; }
+  .seg b.brand.on { background: var(--brand); color: #fff; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .grid { position: relative; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 20px; min-width: 0; }
+  .card h2 { font-size: 14px; font-weight: 500; color: var(--fg-2); display: flex; align-items: center; gap: 8px; }
+  .card h2 small { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 400; }
+  .hero { grid-column: span 8; padding: 24px 24px 0; overflow: hidden; background: linear-gradient(180deg, rgba(255,0,136,.07), transparent 55%), var(--card); }
+  .hero .big { font-size: 76px; font-weight: 600; letter-spacing: -.04em; line-height: 1; margin-top: 10px; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500; padding: 3px 9px; border-radius: 999px; }
+  .pill.up { color: var(--up); background: var(--up-soft); } .pill.down { color: var(--down); background: var(--down-soft); }
+  .hero .row { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 13px; }
+  .hero svg { display: block; margin: 14px -24px 0; width: calc(100% + 48px); }
+  .insight { grid-column: span 4; background: linear-gradient(160deg, rgba(255,202,61,.10), rgba(255,0,136,.08) 60%, transparent), var(--card); display: flex; flex-direction: column; }
+  .insight p { font-size: 19px; line-height: 1.35; font-weight: 500; letter-spacing: -.01em; margin-top: 14px; }
+  .insight p em { font-style: normal; color: var(--yellow); }
+  .insight .next { margin-top: auto; padding-top: 18px; font-size: 13px; color: var(--fg-2); border-top: 1px solid var(--line); }
+  .kpi { grid-column: span 3; }
+  .kpi .v { font-size: 34px; font-weight: 600; letter-spacing: -.03em; margin: 8px 0 6px; }
+  .kpi .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .kpi svg { width: 84px; height: 28px; }
+  .nets { grid-column: span 5; }
+  .bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 3px; margin: 18px 0 16px; }
+  .bar i { display: block; border-radius: 999px; }
+  .net { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .net .ic { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #0B0B0E; }
+  .net span.s { color: var(--muted); font-size: 12px; }
+  .foll { grid-column: span 7; }
+  .foll .tot { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
+  .foll .tot b { font-size: 34px; font-weight: 600; letter-spacing: -.03em; }
+  .lines { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+  .lines > div { background: var(--card-2); border-radius: 16px; padding: 14px; }
+  .lines .n { font-size: 22px; font-weight: 600; letter-spacing: -.02em; }
+  .lines svg { width: 100%; height: 44px; margin-top: 8px; }
+  .top { grid-column: span 12; }
+  .posts { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 12px; margin-top: 16px; }
+  .post { position: relative; aspect-ratio: 9/14; border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 12px; }
+  .post::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(0,0,0,.82)); }
+  .post > * { position: relative; z-index: 1; }
+  .post .rank { position: absolute; top: 10px; left: 10px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.5); backdrop-filter: blur(8px); padding: 3px 8px; border-radius: 999px; }
+  .post .nt { position: absolute; top: 10px; right: 10px; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #0B0B0E; }
+  .post .v { font-size: 24px; font-weight: 600; letter-spacing: -.02em; line-height: 1; }
+  .post .v small { font-size: 12px; font-weight: 400; color: var(--fg-2); margin-left: 4px; }
+  .post .c { font-size: 12px; line-height: 1.3; color: #E4E4EA; margin-top: 6px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .post .m { display: flex; gap: 10px; font-size: 11px; color: var(--fg-2); margin-top: 8px; }
+  .heat { grid-column: span 7; }
+  .hm { display: grid; grid-template-columns: 34px repeat(7, minmax(0,1fr)); gap: 5px; margin-top: 16px; font-size: 11px; color: var(--muted); align-items: center; }
+  .hm i { display: block; height: 26px; border-radius: 7px; background: var(--card-2); }
+  .hm .d { text-align: center; }
+  .formats { grid-column: span 5; }
+  .fmt { margin-top: 16px; }
+  .fmt .l { display: flex; justify-content: space-between; font-size: 14px; }
+  .fmt .l span { color: var(--muted); font-size: 12px; }
+  .fmt .t { height: 8px; border-radius: 999px; background: var(--card-2); margin-top: 8px; overflow: hidden; }
+  .fmt .t i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--brand), #FF7AC0); }
+  .tip { margin-top: 18px; padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); color: #FFB3DA; font-size: 13px; }
+  @media (max-width: 900px) {
+    .hero, .insight, .nets, .foll, .heat, .formats { grid-column: span 12; } .kpi { grid-column: span 6; }
+    .posts { grid-template-columns: repeat(3, minmax(0,1fr)); } .hero .big { font-size: 56px; } h1 { font-size: 30px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="glow"></div>
+  <header>
+    <div>
+      <div class="eyebrow">Estadísticas · últimos 30 días</div>
+      <h1>SEAL Internacional<span>.</span></h1>
+    </div>
+    <div class="controls">
+      <div class="seg"><b>Todas</b><b class="brand on"><i class="dot" style="background:#fff"></i>SEAL</b><b>Freeleads</b><b>Freepi</b><b>Freeby</b></div>
+      <div class="seg"><b>7 d</b><b class="on">30 d</b><b>90 d</b></div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="card hero">
+      <h2>Vistas de lo publicado <small>41 publicaciones · actualizado hace 8 min</small></h2>
+      <div class="big num">42,124</div>
+      <div class="row"><span class="pill up">↑ 95 %</span> contra los 30 días anteriores (21,584)</div>
+      <svg id="area" viewBox="0 0 800 210" preserveAspectRatio="none" height="210"></svg>
+    </section>
+
+    <section class="card insight">
+      <h2>✦ Lectura del periodo</h2>
+      <p>Las vistas <em>casi se duplicaron</em> con el mismo número de publicaciones. Los reels de internados en Inglaterra y los avisos de visa en Facebook hicieron la diferencia.</p>
+      <div class="next">Para repetir: miércoles 3 pm y viernes 8 pm son tus mejores horarios. TikTok sigue perdiendo seguidores (−25).</div>
+    </section>
+
+    <section class="card kpi"><h2>Alcance</h2><div class="v num">20,149</div><div class="foot"><span class="pill up">↑ 49 %</span><svg data-spark="13,14,12,16,15,19,18,20"></svg></div></section>
+    <section class="card kpi"><h2>Interacciones</h2><div class="v num">1,138</div><div class="foot"><span class="pill up">↑ 92 %</span><svg data-spark="5,6,6,8,7,10,9,11"></svg></div></section>
+    <section class="card kpi"><h2>Guardados</h2><div class="v num">146</div><div class="foot"><span class="pill up">↑ 74 %</span><svg data-spark="8,7,9,10,9,12,13,14"></svg></div></section>
+    <section class="card kpi"><h2>Compartidos</h2><div class="v num">95</div><div class="foot"><span class="pill up">↑ 217 %</span><svg data-spark="3,3,4,3,5,7,8,9"></svg></div></section>
+
+    <section class="card nets">
+      <h2>De dónde vienen las vistas</h2>
+      <div class="bar"><i style="flex:19314;background:var(--ig)"></i><i style="flex:16911;background:var(--fb)"></i><i style="flex:5899;background:var(--tt)"></i></div>
+      <div class="net"><span class="ic" style="background:var(--ig)">IG</span><div>Instagram <span class="s">· 14 publicaciones</span></div><b class="num">19,314</b><span class="s num">46 %</span></div>
+      <div class="net"><span class="ic" style="background:var(--fb)">f</span><div>Facebook <span class="s">· 11 publicaciones</span></div><b class="num">16,911</b><span class="s num">40 %</span></div>
+      <div class="net"><span class="ic" style="background:var(--tt)">♪</span><div>TikTok <span class="s">· 16 publicaciones</span></div><b class="num">5,899</b><span class="s num">14 %</span></div>
+      <div class="tip">TikTok lleva más publicaciones que nadie y trae menos vistas: 369 por pieza contra 1,380 en Instagram.</div>
+    </section>
+
+    <section class="card foll">
+      <h2>Seguidores</h2>
+      <div class="tot"><b class="num">19,292</b><span class="pill down">↓ 22 en el periodo</span></div>
+      <div class="lines">
+        <div><span class="eyebrow">TikTok</span><div class="n num">9,874</div><span class="pill down">−25</span><svg data-line="9899,9896,9895,9895,9894,9891,9890,9885,9884,9881,9878,9877,9874" data-c="#5EEAD4"></svg></div>
+        <div><span class="eyebrow">Facebook</span><div class="n num">7,734</div><span class="pill up">+3</span><svg data-line="7731,7732,7733,7735,7734,7733,7735,7734,7734,7733,7734,7734,7734" data-c="#5B9BFF"></svg></div>
+        <div><span class="eyebrow">Instagram</span><div class="n num">1,684</div><span class="pill up" style="color:var(--fg-2);background:var(--card)">sin cambio</span><svg data-line="1684,1685,1686,1684,1684,1688,1689,1687,1687,1685,1684,1684,1684" data-c="#FF5FA8"></svg></div>
+      </div>
+    </section>
+
+    <section class="card top">
+      <h2>Lo que mejor funcionó <small>por vistas ▾</small></h2>
+      <div class="posts" id="posts"></div>
+    </section>
+
+    <section class="card heat">
+      <h2>Cuándo te ven más <small>vistas por día y hora de publicación</small></h2>
+      <div class="hm" id="hm"></div>
+    </section>
+
+    <section class="card formats">
+      <h2>Por formato</h2>
+      <div class="fmt"><div class="l"><b>Reels</b><span class="num">1,564 vistas por pieza · 12</span></div><div class="t"><i style="width:100%"></i></div></div>
+      <div class="fmt"><div class="l"><b>Publicaciones de Facebook</b><span class="num">1,537 por pieza · 11</span></div><div class="t"><i style="width:98%"></i></div></div>
+      <div class="fmt"><div class="l"><b>Videos de TikTok</b><span class="num">384 por pieza · 15</span></div><div class="t"><i style="width:25%"></i></div></div>
+      <div class="fmt"><div class="l"><b>Carruseles</b><span class="num">228 por pieza · 3</span></div><div class="t"><i style="width:15%"></i></div></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg'
+const el = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e }
+const smooth = (pts) => pts.map((p, i) => { if (!i) return `M${p[0]},${p[1]}`; const q = pts[i - 1], mx = (q[0] + p[0]) / 2; return `C${mx},${q[1]} ${mx},${p[1]} ${p[0]},${p[1]}` }).join(' ')
+
+// Vistas por día (30 días, datos reales de SEAL).
+const byDay = { '10-12': 408, '10-13': 2049, '10-14': 516, '10-15': 6046, '10-17': 5797, '10-20': 1921, '10-21': 3819, '10-22': 2239, '10-24': 3740, '10-27': 690, '10-28': 7083, '10-31': 1904, '11-02': 276, '11-03': 1610, '11-04': 862, '11-05': 1743, '11-07': 142, '11-09': 1279 }
+const days = []; for (let d = new Date(2026, 9, 12); d <= new Date(2026, 10, 10); d.setDate(d.getDate() + 1)) days.push(String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'))
+const vals = days.map((d) => byDay[d] || 0), max = Math.max(...vals)
+const area = document.getElementById('area'), W = 800, H = 210, yTop = 18, base = 178
+const pts = vals.map((v, i) => [i * W / (vals.length - 1), base - (v / max) * (base - yTop)])
+const defs = el('defs', {}); defs.innerHTML = '<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF0088" stop-opacity=".45"/><stop offset="1" stop-color="#FF0088" stop-opacity="0"/></linearGradient>'
+area.append(defs)
+for (const y of [yTop, (yTop + base) / 2]) area.append(el('line', { x1: 0, x2: W, y1: y, y2: y, stroke: 'rgba(255,255,255,.05)' }))
+area.append(el('path', { d: smooth(pts) + ` L${W},${H} L0,${H} Z`, fill: 'url(#g)' }))
+area.append(el('path', { d: smooth(pts), fill: 'none', stroke: '#FF2E9A', 'stroke-width': 2.5, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }))
+const peak = pts[vals.indexOf(max)]
+area.append(el('circle', { cx: peak[0], cy: peak[1], r: 5, fill: '#fff', stroke: '#FF0088', 'stroke-width': 3 }))
+;[['12 oct', 0], ['22 oct', 10], ['1 nov', 20], ['10 nov', 29]].forEach(([t, i]) => { const x = el('text', { x: Math.min(W - 44, Math.max(24, pts[i][0])), y: 202, fill: '#7C7C8A', 'font-size': 11, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }); x.textContent = t; area.append(x) })
+const lab = el('text', { x: peak[0] + 10, y: peak[1] + 4, fill: '#F4F4F6', 'font-size': 12, 'font-family': 'JetBrains Mono' }); lab.textContent = '7,083 · 28 oct'; area.append(lab)
+
+function line(svg, values, color, fill) {
+  const w = 100, h = 30, lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('preserveAspectRatio', 'none')
+  const p = values.map((v, i) => [i * w / (values.length - 1), h - 3 - ((v - lo) / span) * (h - 6)])
+  if (fill) svg.append(el('path', { d: smooth(p) + ` L${w},${h} L0,${h} Z`, fill: color, opacity: .12 }))
+  svg.append(el('path', { d: smooth(p), fill: 'none', stroke: color, 'stroke-width': 2, 'stroke-linecap': 'round', 'vector-effect': 'non-scaling-stroke' }))
+}
+document.querySelectorAll('[data-spark]').forEach((s) => line(s, s.dataset.spark.split(',').map(Number), '#7ED99A', false))
+document.querySelectorAll('[data-line]').forEach((s) => line(s, s.dataset.line.split(',').map(Number), s.dataset.c, true))
+
+const posts = [
+  ['¿Tienes que viajar a Estados Unidos en diciembre? Estás a tiempo…', 'f', 'var(--fb)', 6530, '45 ♥', '', 'linear-gradient(150deg,#1E3A8A,#0B1F4B)'],
+  ['A muchas familias se les escapa este caso. Si tu hijo tenía…', 'f', 'var(--fb)', 5482, '25 ♥', '', 'linear-gradient(150deg,#7C2D12,#431407)'],
+  ['Cuando compares internados, pregunta también cuántos alumnos…', 'IG', 'var(--ig)', 3156, '85 ♥', '22 guardados', 'linear-gradient(150deg,#BE185D,#500724)'],
+  ['Antes de dar clic en "Continuar", fíjate en el aviso amarillo…', 'f', 'var(--fb)', 3043, '14 ♥', '', 'linear-gradient(150deg,#854D0E,#422006)'],
+  ['Si tu hijo se va un año a un internado en Inglaterra, aparta…', 'IG', 'var(--ig)', 2856, '61 ♥', '19 guardados', 'linear-gradient(150deg,#065F46,#022C22)'],
+  ['Hay una regla de los internados ingleses que casi ningún papá…', 'IG', 'var(--ig)', 1798, '41 ♥', '10 guardados', 'linear-gradient(150deg,#5B21B6,#2E1065)'],
+]
+document.getElementById('posts').innerHTML = posts.map((p, i) => `<article class="post" style="background:${p[6]}"><span class="rank">#${i + 1}</span><span class="nt" style="background:${p[2]}">${p[1]}</span><div class="v num">${p[3].toLocaleString('es-MX')}<small>vistas</small></div><div class="c">${p[0]}</div><div class="m"><span>${p[4]}</span><span>${p[5]}</span></div></article>`).join('')
+
+// Día (0 = domingo) y hora de publicación → vistas.
+const heat = { '1-15': 684, '2-14': 2049, '3-13': 1524, '3-20': 6046, '5-20': 10593, '6-14': 990, '1-20': 1921, '3-14': 204, '3-15': 10552, '4-17': 2239, '2-13': 690, '2-15': 1610, '4-15': 1743, '0-20': 520, '1-17': 759 }
+const hmax = Math.max(...Object.values(heat)), hm = document.getElementById('hm')
+let html = '<span></span>' + ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d) => `<span class="d">${d}</span>`).join('')
+for (const h of [13, 14, 15, 17, 20]) {
+  html += `<span class="mono">${h > 12 ? h - 12 : h} pm</span>`
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) { const v = heat[`${d}-${h}`]; html += v ? `<i title="${v.toLocaleString('es-MX')} vistas" style="background:rgba(255,0,136,${(0.15 + 0.85 * v / hmax).toFixed(2)})"></i>` : '<i></i>' }
+}
+hm.innerHTML = html
+</script>
+</body>
+</html>
