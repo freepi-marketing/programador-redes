@@ -164,7 +164,9 @@
 
 @layer base {
   *, ::before, ::after { border-color: var(--border); }
-  html, body { background: var(--bg); }
+  /* Solo html lleva el fondo: así el resplandor de los encabezados (z negativo) queda sobre el fondo y bajo todo lo demás,
+     sin encerrar el contenido en una capa propia (eso dejaba las ventanas debajo de la barra del celular). */
+  html { background: var(--bg); }
   body {
     color: var(--text);
     font-family: var(--font-sans);

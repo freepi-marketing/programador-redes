@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, back, actions, accent }: {
   const color = accent ?? 'var(--fl-pink)'
   return (
     <header className="relative flex flex-wrap items-end justify-between gap-3">
-      {/* Detrás de todo el contenido: `main` aísla las capas, así el z negativo no se va bajo el fondo. */}
+      {/* Detrás de todo el contenido: el fondo vive en html, así el z negativo queda encima de él. */}
       <div
         aria-hidden
         className="pointer-events-none absolute -inset-x-4 -top-16 -z-10 h-64"
