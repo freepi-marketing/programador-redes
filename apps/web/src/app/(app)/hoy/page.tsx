@@ -1,12 +1,16 @@
 import Link from 'next/link'
-import { ChevronRight, MessagesSquare, Wallet } from 'lucide-react'
-import { BrandDot, Card, Notice, PageHeader } from '@/components/ui'
+import { ArrowRight, ChevronRight, MessagesSquare, Wallet } from 'lucide-react'
+import { BrandDot, Notice } from '@/components/ui'
+import { NetworkIcon } from '@/components/ui/network-icon'
 import { connectionsNeedingAttention } from '@/lib/connections/queries'
 import { countNewComments } from '@/lib/comments/queries'
 import { pautaStatus } from '@/lib/pautas/calc'
 import { loadPautas } from '@/lib/pautas/queries'
 import { exactMoney } from '@/lib/planning/spend'
-import { dayKeyInTz } from '@/lib/time'
+import { buckets, change, dailySeries } from '@/lib/stats/breakdown'
+import { loadStats } from '@/lib/stats/queries'
+import { dedupePosts, formatCount, periodStart, sumPosts } from '@/lib/stats/summary'
+import { dayKeyInTz, timeInTz } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import type { Tone } from '@/lib/ui/tone'
 import { loadPlanning } from '@/lib/planning/queries'
@@ -14,6 +18,7 @@ import { loadBrands, loadCalendar } from '@/lib/posts/queries'
 import type { TargetStatus } from '@/lib/posts/status'
 import { createClient } from '@/lib/supabase/server'
 import { BrandPickerModal } from '../calendar/brand-picker-modal'
+import { Delta, Panel, PanelTitle, Sparkline } from '../estadisticas/parts'
 import { DayTimeline, type TimelineEntry } from './day-timeline'
 import { QuickActions } from './quick-actions'
 import { TodayDate } from './today-date'
@@ -24,8 +29,27 @@ const MOVABLE: TargetStatus[] = ['draft', 'scheduled', 'pending_approval', 'fail
 const PROBLEMS: TargetStatus[] = ['failed', 'expired', 'paused', 'needs_review']
 const TEAM_TZ = 'America/Mexico_City'
 const weekday = new Intl.DateTimeFormat('es-MX', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })
+const dayName = new Intl.DateTimeFormat('es-MX', { weekday: 'long', timeZone: 'UTC' })
 const STAT_TONE: Partial<Record<Tone, string>> = { danger: 'border-danger-text/40 bg-danger-soft', active: 'border-active-text/40 bg-active-soft' }
 const VALUE_TONE: Partial<Record<Tone, string>> = { danger: 'text-danger-text', active: 'text-active-text' }
+const WAITING: TargetStatus[] = ['scheduled', 'pending_approval']
+const WEEK_DAYS = 7
+
+/** Vistas de los últimos 7 días contra los 7 anteriores; null si no se pueden leer (Hoy se ve igual, sin esa tarjeta). */
+async function weekViews(now: number) {
+  try {
+    const { posts: raw } = await loadStats({ brandId: null, network: null, days: WEEK_DAYS * 2, now })
+    const start = periodStart(now, WEEK_DAYS, TEAM_TZ)
+    const posts = dedupePosts(raw)
+    const current = posts.filter((p) => p.publishedAt >= start.iso)
+    if (!posts.length) return null
+    const views = sumPosts(current).views
+    const daily = dailySeries(current.map((p) => ({ ...p, network: '', timezone: TEAM_TZ })), start.day, WEEK_DAYS)
+    return { views, posts: current.length, percent: change(views, sumPosts(posts.filter((p) => p.publishedAt < start.iso)).views), trend: buckets(daily, WEEK_DAYS) }
+  } catch {
+    return null
+  }
+}
 
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ elegir?: string }> }) {
   const { elegir } = await searchParams
@@ -43,7 +67,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const count = (q: PromiseLike<{ count: number | null }>) => Promise.resolve(q).then((r) => r.count ?? 0)
   const targets = () => supabase.from('post_targets').select('id, posts!inner(scheduled_at)', { count: 'exact', head: true })
 
-  const [profile, brands, items, planning, scheduled, approval, problems, published, upcoming, comments, pautas, connections] = await Promise.all([
+  const [profile, brands, items, planning, scheduled, approval, problems, published, upcoming, comments, pautas, connections, week] = await Promise.all([
     supabase.from('team_profiles').select('display_name').eq('email', email).maybeSingle(),
     loadBrands(),
     loadCalendar(fromIso, toIso),
@@ -60,6 +84,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     loadPautas(),
     // Si falla, Hoy se ve igual: solo sin el aviso.
     connectionsNeedingAttention(now).catch(() => 0),
+    weekViews(now),
   ])
   const today = dayKeyInTz(nowIso, TEAM_TZ)
   // Los próximos 7 días, contados por día en la zona del equipo.
@@ -116,79 +141,162 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     { label: 'Publicadas', hint: 'Últimos 7 días', value: published, href: '/pendientes#col-published' },
   ]
 
+  // Lo de hoy (en el día de cada marca) y lo siguiente que va a salir.
+  const todayPosts = items.filter((i) => dayKeyInTz(i.scheduledAt, i.brand.timezone) === today)
+  const doneToday = todayPosts.filter((i) => i.targets.length > 0 && i.targets.every((t) => t.status === 'published')).length
+  const next = [...upcoming].sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)).find((i) => i.targets.some((t) => WAITING.includes(t.status)))
+  const nextDay = next ? dayKeyInTz(next.scheduledAt, next.brand.timezone) : null
+  const nextWhen = !next ? '' : nextDay === today ? 'hoy' : nextDay === nextDays[0] ? 'mañana' : `el ${dayName.format(new Date(`${nextDay}T12:00:00Z`))}`
+  const weekMax = Math.max(...nextDays.map((d) => perDay.get(d)?.count ?? 0), 1)
+  const accent = next?.brand.color ?? 'var(--fl-pink)'
+
   return (
-    <div className="space-y-5">
-      <PageHeader title={`Hola, ${name}`} subtitle={<TodayDate />} actions={<QuickActions hrefs={hrefs} />} />
+    <div className="relative space-y-4" style={{ '--brand': accent } as React.CSSProperties}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-16 h-72"
+        style={{ background: 'radial-gradient(60% 100% at 18% 0%, color-mix(in srgb, var(--fl-pink) 18%, transparent), transparent 70%), radial-gradient(40% 80% at 88% 8%, color-mix(in srgb, var(--fl-yellow) 9%, transparent), transparent 70%)' }}
+      />
+
+      <header className="relative flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="eyebrow"><TodayDate /></p>
+          <h1 className="mt-1 truncate text-[30px] font-semibold leading-tight tracking-[-0.02em] text-fg sm:text-[36px]">
+            Hola, {name}<span className="text-pink">.</span>
+          </h1>
+        </div>
+        <div className="flex flex-wrap gap-2"><QuickActions hrefs={hrefs} /></div>
+      </header>
+
       {connections > 0 && (
-        <Notice tone="active">
+        <Notice tone="active" className="relative">
           <Link href="/conexiones" className="hover:underline">{connections === 1 ? '1 conexión necesita' : `${connections} conexiones necesitan`} atención. Ver conexiones →</Link>
         </Notice>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <Link key={s.label} href={s.href} className="group rounded-row focus-visible:outline-offset-2">
-            <Card className={cn('flex h-full items-end justify-between gap-2 px-4 py-3 transition-colors group-hover:border-line-strong', s.tone && STAT_TONE[s.tone])}>
-              <div className="min-w-0 space-y-1.5">
-                <p className={cn('eyebrow', s.tone && VALUE_TONE[s.tone])}>{s.label}</p>
-                <p className={cn('font-mono text-stat tabular-nums', s.tone ? VALUE_TONE[s.tone] : 'text-fg')}>{s.value}</p>
-                <p className="truncate text-meta text-muted">{s.hint}</p>
-              </div>
-              <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
-            </Card>
-          </Link>
-        ))}
-      </div>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <section className="space-y-2">
-          <h2 className="eyebrow px-1">Agenda de hoy</h2>
+
+      <div className="relative grid grid-cols-2 gap-3.5 lg:grid-cols-12">
+        <Panel className="col-span-2 flex flex-col lg:col-span-7" style={{ background: 'linear-gradient(180deg, color-mix(in srgb, var(--brand) 8%, transparent), transparent 60%), var(--surface)' }}>
+          <PanelTitle aside={todayPosts.length > 0 ? `${doneToday} ya ${doneToday === 1 ? 'salió' : 'salieron'} · ${todayPosts.length - doneToday} por salir` : undefined}>Hoy</PanelTitle>
+          <p className="mt-2 flex items-baseline gap-2.5">
+            <span className="text-[52px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-fg sm:text-[68px]">{todayPosts.length}</span>
+            <span className="text-body text-muted">{todayPosts.length === 1 ? 'publicación' : 'publicaciones'} para hoy</span>
+          </p>
+          {next ? (
+            <Link
+              href={next.targets.every((t) => MOVABLE.includes(t.status)) ? `/calendar?editar=${next.postId}` : `/posts/${next.postId}`}
+              className="group mt-5 flex items-center gap-3.5 rounded-[16px] bg-surface-2 p-3 transition-colors hover:bg-line/60 lg:mt-auto"
+            >
+              <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-[12px]" style={{ background: 'linear-gradient(150deg, color-mix(in srgb, var(--brand) 75%, #000), color-mix(in srgb, var(--brand) 25%, #000))' }}>
+                {next.thumbUrl && <img src={next.thumbUrl} alt="" className="size-full object-cover" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="eyebrow">Lo siguiente · {nextWhen} a las {timeInTz(next.scheduledAt, next.brand.timezone)}</span>
+                <span className="mt-0.5 block truncate text-[15px] font-medium text-fg">{next.caption || next.title || 'Sin texto'}</span>
+                <span className="mt-1 flex flex-wrap items-center gap-1.5 text-meta text-muted">
+                  <BrandDot color={next.brand.color} />{next.brand.name}
+                  <span className="flex items-center gap-1 text-fg-2">{next.targets.map((t, i) => <NetworkIcon key={i} network={t.network} className="size-3.5" />)}</span>
+                </span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+            </Link>
+          ) : (
+            <p className="mt-5 rounded-[16px] bg-surface-2 px-4 py-3.5 text-body text-muted lg:mt-auto">
+              No hay nada programado en los próximos 7 días. <Link href={hrefs.post} scroll={false} className="text-primary-text hover:underline">Programar una publicación</Link>
+            </p>
+          )}
+        </Panel>
+
+        <div className="col-span-2 grid grid-cols-2 gap-3.5 lg:col-span-5">
+          {stats.map((s) => (
+            <Link key={s.label} href={s.href} className="group rounded-[22px] focus-visible:outline-offset-2">
+              <Panel className={cn('flex h-full flex-col p-4 transition-colors group-hover:border-line-strong', s.tone && STAT_TONE[s.tone])}>
+                <h2 className={cn('flex items-center justify-between text-[13.5px] font-medium', s.tone ? VALUE_TONE[s.tone] : 'text-fg-2')}>
+                  {s.label}
+                  <ChevronRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+                </h2>
+                <p className={cn('mt-1.5 text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums', s.tone ? VALUE_TONE[s.tone] : 'text-fg')}>{s.value}</p>
+                <p className="mt-auto truncate pt-2 text-meta text-muted">{s.hint}</p>
+              </Panel>
+            </Link>
+          ))}
+        </div>
+
+        <section className="col-span-2 space-y-2 lg:col-span-7">
+          <h2 className="px-1 text-[13.5px] font-medium text-fg-2">Agenda de hoy</h2>
           <DayTimeline entries={entries} newPostHref={hrefs.post} />
         </section>
-        <div className="space-y-5">
-          <section className="space-y-2">
-            <h2 className="eyebrow px-1">Próximos 7 días</h2>
-            <Card className="grid grid-cols-7 divide-x divide-line overflow-hidden">
+
+        <div className="col-span-2 space-y-3.5 lg:col-span-5 lg:pt-7">
+          <Panel>
+            <PanelTitle aside={<Link href="/calendar" className="text-info-text hover:underline">Ver calendario</Link>}>Próximos 7 días</PanelTitle>
+            <div className="mt-4 grid grid-cols-7 gap-1.5">
               {nextDays.map((day) => {
                 const d = perDay.get(day)
+                const count = d?.count ?? 0
                 return (
-                  <Link key={day} href={`/calendar?vista=semana&dia=${day}`} className="flex flex-col items-center gap-1 px-1 py-2.5 hover:bg-line/30" title={`${d?.count ?? 0} publicaciones`}>
+                  <Link key={day} href={`/calendar?vista=semana&dia=${day}`} className="group flex flex-col items-center gap-1.5" title={`${count} ${count === 1 ? 'publicación' : 'publicaciones'}`}>
+                    <span className={cn('text-[13px] font-semibold tabular-nums', count ? 'text-fg' : 'text-muted')}>{count}</span>
+                    <span className="flex h-16 w-full items-end overflow-hidden rounded-[9px] bg-surface-2">
+                      <span
+                        className="w-full rounded-[9px] transition-opacity group-hover:opacity-80"
+                        style={{ height: count ? `${Math.max(14, (count / weekMax) * 100)}%` : 0, background: d?.colors.length === 1 ? d.colors[0] : 'linear-gradient(180deg, var(--fl-pink), color-mix(in srgb, var(--fl-pink) 55%, #000))' }}
+                      />
+                    </span>
                     <span className="text-badge uppercase text-muted">{weekday.format(new Date(`${day}T12:00:00Z`))}</span>
-                    <span className={cn('font-mono text-section tabular-nums', d ? 'text-fg' : 'text-muted')}>{d?.count ?? 0}</span>
-                    <span className="flex h-1.5 gap-0.5">{(d?.colors ?? []).slice(0, 3).map((c) => <span key={c} className="size-1.5 rounded-full" style={{ background: c }} />)}</span>
                   </Link>
                 )
               })}
-            </Card>
-          </section>
-          <Link href="/bandeja" className="group flex items-center gap-3 rounded-row border border-line bg-surface px-4 py-3 hover:border-line-strong">
-            <MessagesSquare className={cn('size-5', comments > 0 ? 'text-primary-text' : 'text-muted')} aria-hidden />
+            </div>
+          </Panel>
+
+          {week && (
+            <Link href="/estadisticas?periodo=7" className="group block rounded-[22px]">
+              <Panel className="transition-colors group-hover:border-line-strong">
+                <PanelTitle aside={`${week.posts} ${week.posts === 1 ? 'publicación' : 'publicaciones'}`}>Vistas de los últimos 7 días</PanelTitle>
+                <div className="mt-2 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-[34px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg">{formatCount(week.views)}</p>
+                    <div className="mt-2 flex items-center gap-2 text-meta text-muted"><Delta percent={week.percent} />{week.percent !== null && 'contra la semana anterior'}</div>
+                  </div>
+                  <Sparkline values={week.trend} color="var(--fl-pink)" fill className="h-12 w-32 shrink-0" />
+                </div>
+              </Panel>
+            </Link>
+          )}
+
+          <Link href="/bandeja" className="group flex items-center gap-3 rounded-[22px] border border-line bg-surface px-5 py-4 transition-colors hover:border-line-strong">
+            <span className={cn('grid size-9 shrink-0 place-items-center rounded-[12px]', comments > 0 ? 'bg-primary-soft text-primary-text' : 'bg-surface-2 text-muted')}><MessagesSquare className="size-4" aria-hidden /></span>
             <span className="flex-1 text-body text-fg">{comments > 0 ? `${comments} ${comments === 1 ? 'comentario nuevo' : 'comentarios nuevos'}` : 'Sin comentarios nuevos'}</span>
             <ChevronRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
           </Link>
-          <section className="space-y-2">
-            <h2 className="eyebrow flex items-center gap-1.5 px-1"><Wallet className="size-3.5" aria-hidden />Pautas corriendo</h2>
+
+          <Panel>
+            <PanelTitle aside={<Link href="/pautas" className="text-info-text hover:underline">Ver pautas</Link>}><span className="inline-flex items-center gap-1.5"><Wallet className="size-3.5" aria-hidden />Pautas corriendo</span></PanelTitle>
             {livePautas.length === 0 ? (
-              <p className="rounded-row border border-dashed border-line-strong px-4 py-4 text-meta text-muted">No hay pautas activas. <Link href="/pautas/nueva" className="text-pink hover:underline">Crear una</Link></p>
+              <p className="mt-3 text-body text-muted">No hay pautas activas. <Link href="/pautas/nueva" className="text-primary-text hover:underline">Crear una</Link></p>
             ) : (
-              <Card className="divide-y divide-line overflow-hidden">
+              <ul className="mt-2 divide-y divide-line">
                 {livePautas.slice(0, 5).map((p) => {
                   const share = p.budget && p.cost !== null ? Math.round((p.cost / p.budget) * 100) : null
                   return (
-                    <Link key={p.id} href={`/pautas/${p.id}`} className="block space-y-1.5 px-4 py-2.5 hover:bg-line/30">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex min-w-0 items-center gap-1.5 text-body text-fg">{p.color && <BrandDot color={p.color} />}<span className="truncate">{p.name}</span></span>
-                        <span className="shrink-0 font-mono text-meta tabular-nums text-fg-2">{exactMoney(p.cost, p.currency)}{p.budget !== null && <span className="text-muted"> / {exactMoney(p.budget, p.currency)}</span>}</span>
-                      </div>
-                      {share !== null && (
-                        <div className="h-1 overflow-hidden rounded-full bg-line">
-                          <div className={cn('h-full rounded-full', share > 100 ? 'bg-danger-text' : share >= 80 ? 'bg-active-text' : 'bg-pink')} style={{ width: `${Math.min(100, share)}%` }} />
+                    <li key={p.id}>
+                      <Link href={`/pautas/${p.id}`} className="-mx-2 block space-y-2 rounded-[12px] px-2 py-2.5 hover:bg-line/30">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-1.5 text-body text-fg">{p.color && <BrandDot color={p.color} />}<span className="truncate">{p.name}</span></span>
+                          <span className="shrink-0 text-meta tabular-nums text-fg-2">{exactMoney(p.cost, p.currency)}{p.budget !== null && <span className="text-muted"> / {exactMoney(p.budget, p.currency)}</span>}</span>
                         </div>
-                      )}
-                    </Link>
+                        {share !== null && (
+                          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+                            <div className={cn('h-full rounded-full', share > 100 ? 'bg-danger-text' : share >= 80 ? 'bg-active-text' : 'bg-pink')} style={{ width: `${Math.min(100, share)}%` }} />
+                          </div>
+                        )}
+                      </Link>
+                    </li>
                   )
                 })}
-              </Card>
+              </ul>
             )}
-          </section>
+          </Panel>
         </div>
       </div>
       {elegir && brands.length > 1 && (elegir === 'publicacion' || elegir === 'archivos') && (

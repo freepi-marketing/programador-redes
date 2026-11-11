@@ -42,7 +42,7 @@ export function DayTimeline({ entries, newPostHref }: { entries: TimelineEntry[]
   }, [])
 
   // Antes de montar no se sabe el día del navegador: se guarda el espacio.
-  if (!now) return <div className="rounded-row border border-line bg-surface" style={{ height: HEIGHT }} aria-hidden />
+  if (!now) return <div className="rounded-[22px] border border-line bg-surface" style={{ height: HEIGHT }} aria-hidden />
 
   const today = localDayKey(now)
   const allDay = entries.filter((e) => e.allDay && dayKeyInTz(e.startsAt, e.tz) === today)
@@ -93,7 +93,7 @@ export function DayTimeline({ entries, newPostHref }: { entries: TimelineEntry[]
           ))}
         </ul>
       )}
-      <div className="rounded-row border border-line bg-surface px-3 py-4">
+      <div className="rounded-[22px] border border-line bg-surface px-4 py-5">
         <div className="relative ml-12" style={{ height: HEIGHT }}>
           {hours.map((h) => (
             <div key={h} className="absolute inset-x-0 border-t border-line" style={{ top: `${topPercent(h, range)}%` }}>
