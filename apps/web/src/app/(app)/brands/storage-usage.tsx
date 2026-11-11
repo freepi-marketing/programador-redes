@@ -10,7 +10,7 @@ export function StorageUsage({ rows }: { rows: { name: string; color: string; by
   const total = rows.reduce((sum, r) => sum + r.bytes, 0)
   const level = usageLevel(total)
   return (
-    <Card className="space-y-3 p-4">
+    <Card className="space-y-3 rounded-[22px] p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="eyebrow">Espacio usado</p>
         <p className="text-body text-fg"><span className="text-group">{formatBytes(total)}</span> <span className="text-muted">de {formatBytes(FREE_BYTES)} gratis</span></p>

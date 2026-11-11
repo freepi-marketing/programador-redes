@@ -40,8 +40,8 @@ function Thread({ thread, account, post, brands, now }: {
 }) {
   const permalink = safeHttpUrl(post?.permalink ?? null)
   return (
-    <Card className="p-3">
-      <div className="flex items-start gap-3 border-b border-line pb-2.5">
+    <Card className="rounded-[22px] p-4">
+      <div className="flex items-start gap-3 border-b border-line pb-3">
         <PostThumb url={post?.thumbnailUrl ?? null} network={account.network} />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-muted">

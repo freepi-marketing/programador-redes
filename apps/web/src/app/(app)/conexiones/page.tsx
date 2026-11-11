@@ -78,7 +78,7 @@ export default async function ConnectionsPage() {
 
       <section className="space-y-3">
         <h2 className="text-section text-fg">Sistema</h2>
-        <Card className="divide-y divide-line">
+        <Card className="divide-y divide-line rounded-[22px]">
           {system.map((s) => (
             <div key={s.label} className="flex items-center gap-3 px-4 py-2.5">
               <Dot health={s.health} />

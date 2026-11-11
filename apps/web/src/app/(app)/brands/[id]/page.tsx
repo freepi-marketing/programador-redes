@@ -74,6 +74,7 @@ export default async function BrandPage({
     <div className="space-y-8">
       <PageHeader
         back={{ href: '/brands', label: 'Marcas' }}
+        accent={brand.color}
         title={<><BrandDot color={brand.color} size="md" />{brand.name}</>}
         subtitle={brand.timezone}
         actions={

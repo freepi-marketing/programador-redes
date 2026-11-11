@@ -7,7 +7,7 @@ export default async function TeamPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Equipo" subtitle="Quién puede entrar al panel y aparece como responsable." />
-      <Card className="max-w-3xl p-4">
+      <Card className="max-w-3xl rounded-[22px] p-5">
         <AddMemberForm />
       </Card>
       <ul className="max-w-3xl space-y-2">

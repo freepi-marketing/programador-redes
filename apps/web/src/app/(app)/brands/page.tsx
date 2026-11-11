@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { ChevronRight, Plus } from 'lucide-react'
-import { Badge, ButtonLink, Card, EmptyState, PageHeader } from '@/components/ui'
+import { Badge, ButtonLink, EmptyState, PageHeader } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
@@ -42,44 +42,47 @@ export default async function BrandsPage() {
       {!brands?.length ? (
         <EmptyState title="Crea tu primera marca" body="Cada marca agrupa sus cuentas, archivos y publicaciones." action={<ButtonLink href="/brands/new" variant="primary">Nueva marca</ButtonLink>} />
       ) : (
-        <Card className="overflow-hidden">
-          <ul className="divide-y divide-line">
-            {brands.map((b) => {
-              const accounts = [...b.social_accounts].sort((x, y) => x.network.localeCompare(y.network))
-              const broken = accounts.filter((a) => a.status !== 'active').length
-              return (
-                <li key={b.id}>
-                  <Link href={`/brands/${b.id}`} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-line/30">
+        <ul className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+          {brands.map((b) => {
+            const accounts = [...b.social_accounts].sort((x, y) => x.network.localeCompare(y.network))
+            const broken = accounts.filter((a) => a.status !== 'active').length
+            const used = usageByBrand.get(b.id)
+            return (
+              <li key={b.id}>
+                <Link
+                  href={`/brands/${b.id}`}
+                  className="group flex h-full flex-col rounded-[22px] border border-line p-5 transition-colors hover:border-line-strong"
+                  style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${b.color} 13%, transparent), transparent 55%), var(--surface)` }}
+                >
+                  <div className="flex items-start gap-3">
                     {logos.get(b.id) ? (
-                      <img src={logos.get(b.id)} alt="" className="size-10 shrink-0 rounded-chip object-cover" />
+                      <img src={logos.get(b.id)} alt="" className="size-12 shrink-0 rounded-[14px] object-cover" />
                     ) : (
-                      <span className="grid size-10 shrink-0 place-items-center rounded-chip text-section" style={{ backgroundColor: `${b.color}26`, color: b.color }}>{b.name.slice(0, 1).toUpperCase()}</span>
+                      <span className="grid size-12 shrink-0 place-items-center rounded-[14px] text-[20px] font-semibold" style={{ backgroundColor: `${b.color}26`, color: b.color }}>{b.name.slice(0, 1).toUpperCase()}</span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-group text-fg">{b.name}</span>
+                      <span className="block truncate text-[17px] font-semibold tracking-[-0.01em] text-fg">{b.name}</span>
                       <span className="block text-meta text-muted">{zoneLabel(b.timezone)}</span>
                     </span>
-                    <span className="hidden items-center gap-1 sm:flex">
-                      {accounts.map((a) => (
-                        <span key={a.id} title={`${a.display_name}${a.status === 'active' ? '' : ' · reconectar'}`} className={cn('relative grid size-7 place-items-center rounded-full bg-line text-fg-2', a.status !== 'active' && 'text-danger-text ring-1 ring-danger-text/50')}>
-                          <NetworkIcon network={a.network} className="size-3.5" />
-                        </span>
-                      ))}
-                    </span>
-                    {broken > 0 ? (
-                      <Badge tone="danger">{broken === 1 ? '1 por reconectar' : `${broken} por reconectar`}</Badge>
-                    ) : accounts.length === 0 ? (
-                      <Badge tone="active">Sin cuentas</Badge>
-                    ) : (
-                      <Badge tone="success" className="sm:hidden">{accounts.length} {accounts.length === 1 ? 'cuenta' : 'cuentas'}</Badge>
-                    )}
-                    <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
-                  </Link>
-                </li>
-              )
-            })}
-          </ul>
-        </Card>
+                    <ChevronRight className="mt-1 size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+                  </div>
+                  <div className="mt-5 flex flex-wrap items-center gap-1.5">
+                    {accounts.map((a) => (
+                      <span key={a.id} title={`${a.display_name}${a.status === 'active' ? '' : ' · reconectar'}`} className={cn('grid size-8 place-items-center rounded-full bg-surface-2 text-fg-2', a.status !== 'active' && 'text-danger-text ring-1 ring-danger-text/50')}>
+                        <NetworkIcon network={a.network} className="size-4" />
+                      </span>
+                    ))}
+                    {accounts.length === 0 && <Badge tone="active">Sin cuentas</Badge>}
+                  </div>
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-4 text-meta text-muted">
+                    <span>{accounts.length} {accounts.length === 1 ? 'cuenta' : 'cuentas'}{used ? ` · ${Number(used.files)} ${Number(used.files) === 1 ? 'archivo' : 'archivos'}` : ''}</span>
+                    {broken > 0 && <Badge tone="danger">{broken === 1 ? '1 por reconectar' : `${broken} por reconectar`}</Badge>}
+                  </div>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )

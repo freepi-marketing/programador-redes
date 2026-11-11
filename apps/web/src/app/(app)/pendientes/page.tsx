@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Badge, BrandDot, EmptyState, PageHeader, Tag } from '@/components/ui'
+import { BrandDot, EmptyState, PageHeader, Tag } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { BOARD_COLUMNS, isBoardEmpty } from '@/lib/posts/board'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
@@ -46,14 +46,14 @@ export default async function PendingPage() {
           {BOARD_COLUMNS.map((col) => {
             const { items, total } = board[col.id]
             return (
-              <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2 lg:w-auto lg:min-w-0 lg:flex-1 lg:basis-0">
-                <h2 className="flex items-center gap-2 px-1">
+              <section key={col.id} id={`col-${col.id}`} className="scroll-mt-4 w-72 shrink-0 space-y-2.5 rounded-[22px] border border-line bg-surface p-3 lg:w-auto lg:min-w-0 lg:flex-1 lg:basis-0">
+                <h2 className="flex items-center gap-2 px-1 pt-0.5">
                   <span aria-hidden className={cn('size-2 shrink-0 rounded-full', TONE_DOT[col.tone])} />
-                  <span className="text-group text-fg">{col.label}</span>
-                  <Badge tone={col.tone} size="xs" className="ml-auto">{total}</Badge>
+                  <span className="text-[13.5px] font-medium text-fg-2">{col.label}</span>
+                  <span className="ml-auto text-[20px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-fg">{total}</span>
                 </h2>
                 {items.length === 0 ? (
-                  <p className="rounded-row border border-dashed border-line px-3 py-6 text-center text-meta text-muted">Nada aquí</p>
+                  <p className="rounded-[14px] bg-surface-2 px-3 py-6 text-center text-meta text-muted">Nada aquí</p>
                 ) : (
                   <ul className="space-y-2">
                     {items.map((i) => <li key={i.targetId}><BoardCard item={i} problems={col.id === 'problems'} /></li>)}
@@ -73,7 +73,7 @@ function BoardCard({ item: i, problems }: { item: BoardItem; problems: boolean }
   const when = i.publishedAt ?? i.scheduledAt
   return (
     <div className="relative">
-    <Link href={`/posts/${i.postId}`} className="flex gap-2.5 rounded-row border border-line bg-surface p-2.5 hover:border-line-strong">
+    <Link href={`/posts/${i.postId}`} className="flex gap-2.5 rounded-[14px] bg-surface-2 p-2.5 ring-1 ring-transparent transition-shadow hover:ring-line-strong">
       <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-ctrl" style={i.thumbUrl ? undefined : { backgroundColor: `${i.brand.color}26`, color: i.brand.color }}>
         {i.thumbUrl ? <img src={i.thumbUrl} alt="" className="size-full object-cover" /> : <NetworkIcon network={i.network} className="size-5" />}
       </div>
