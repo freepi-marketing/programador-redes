@@ -51,7 +51,7 @@ export function DayPlanning({ day, rowStart, planning, baseHref, max }: { day: s
             href={`${baseHref}&actividad=${a.id}`}
             scroll={false}
             title={a.title}
-            className="flex items-center gap-1 rounded-ctrl border border-line bg-bg px-1.5 py-1 text-meta text-fg-2 hover:border-line-strong"
+            className="flex items-center gap-1 rounded-[9px] border border-line bg-bg px-2 py-1 text-meta text-fg-2 hover:border-line-strong"
           >
             <Icon className="size-3 shrink-0" style={{ color: a.color }} aria-hidden />
             {!a.allDay && <span className="font-mono text-fg">{timeInTz(a.startsAt, a.tz)}</span>}
@@ -65,7 +65,7 @@ export function DayPlanning({ day, rowStart, planning, baseHref, max }: { day: s
           href={`${baseHref}&anuncio=${a.id}`}
           scroll={false}
           title={a.name}
-          className="flex items-center gap-1 rounded-ctrl border border-line bg-bg px-1.5 py-1 text-meta text-fg-2 hover:border-line-strong"
+          className="flex items-center gap-1 rounded-[9px] border border-line bg-bg px-2 py-1 text-meta text-fg-2 hover:border-line-strong"
         >
           <Megaphone className="size-3 shrink-0 text-active-text" aria-hidden />
           <span className="truncate">{a.name}</span>

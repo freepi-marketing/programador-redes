@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { CalendarClock, Check, ChevronLeft, ChevronRight, Flag, Megaphone, Plus, Send } from 'lucide-react'
-import { BrandDot, ButtonLink, PageHeader, Segmented } from '@/components/ui'
+import { BrandDot, ButtonLink, Segmented } from '@/components/ui'
 import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
 import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
 import { activityToForm, adToForm, campaignToForm, newActivityForm, newAdForm, newCampaignForm } from '@/lib/planning/form-values'
@@ -185,35 +185,41 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const count = items.length
 
   return (
-    <div className="space-y-4">
-      <PageHeader
-        title={<span className="first-letter:uppercase">{title}</span>}
-        subtitle={
-          <span className="inline-flex items-center gap-1.5">
+    // El color de la página es el de la marca que se está viendo.
+    <div className="relative space-y-4" style={{ '--brand': brand?.color ?? 'var(--fl-pink)' } as React.CSSProperties}>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-16 h-64"
+        style={{ background: 'radial-gradient(60% 100% at 18% 0%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 70%), radial-gradient(40% 80% at 88% 8%, color-mix(in srgb, var(--fl-blue) 10%, transparent), transparent 70%)' }}
+      />
+      <header className="relative flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="eyebrow inline-flex items-center gap-1.5">
             {brand ? <><BrandDot color={brand.color} />{brand.name}</> : 'Todas las marcas'}
             {/* Con la capa de publicaciones apagada no se cargan: no son "0". */}
             {layers.includes('pub') && ` · ${count} ${count === 1 ? 'publicación' : 'publicaciones'}`}
-          </span>
-        }
-        actions={
-          <>
-            <div className="flex items-center gap-1">
-              <ButtonLink href={href({ dia: step(-1) })} size="sm" aria-label="Anterior"><ChevronLeft aria-hidden /></ButtonLink>
-              <ButtonLink href={href({ dia: today })} size="sm">Hoy</ButtonLink>
-              <ButtonLink href={href({ dia: step(1) })} size="sm" aria-label="Siguiente"><ChevronRight aria-hidden /></ButtonLink>
-            </div>
-            <Segmented
-              items={[
-                { label: 'Mes', href: href({ vista: 'mes' }), active: view === 'mes' },
-                { label: 'Semana', href: href({ vista: 'semana' }), active: view === 'semana' },
-              ]}
-            />
-            <ButtonLink href={withModal({ crear: '1' })} scroll={false} variant="primary"><Plus aria-hidden />Nuevo</ButtonLink>
-          </>
-        }
-      />
+          </p>
+          <h1 className="mt-1 truncate text-[30px] font-semibold leading-tight tracking-[-0.02em] text-fg first-letter:uppercase sm:text-[36px]">
+            {title}<span style={{ color: 'var(--brand)' }}>.</span>
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1">
+            <ButtonLink href={href({ dia: step(-1) })} size="sm" aria-label="Anterior"><ChevronLeft aria-hidden /></ButtonLink>
+            <ButtonLink href={href({ dia: today })} size="sm">Hoy</ButtonLink>
+            <ButtonLink href={href({ dia: step(1) })} size="sm" aria-label="Siguiente"><ChevronRight aria-hidden /></ButtonLink>
+          </div>
+          <Segmented
+            items={[
+              { label: 'Mes', href: href({ vista: 'mes' }), active: view === 'mes' },
+              { label: 'Semana', href: href({ vista: 'semana' }), active: view === 'semana' },
+            ]}
+          />
+          <ButtonLink href={withModal({ crear: '1' })} scroll={false} variant="primary"><Plus aria-hidden />Nuevo</ButtonLink>
+        </div>
+      </header>
       {/* En celular el sidebar (con el selector de marca) está oculto. */}
-      <nav aria-label="Marca" className="flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+      <nav aria-label="Marca" className="relative flex gap-1.5 overflow-x-auto pb-1 md:hidden">
         <ButtonLink href={href({ marca: '' })} size="sm" variant={brandId ? 'secondary' : 'primary'}>Todas</ButtonLink>
         {brands.map((b) => (
           <ButtonLink key={b.id} href={href({ marca: b.id })} size="sm" variant={brandId === b.id ? 'primary' : 'secondary'}>
@@ -221,7 +227,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           </ButtonLink>
         ))}
       </nav>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
       {/* Prendida: rosa suave con palomita. Apagada: gris tenue. Así se distingue aunque estén todas prendidas. */}
       <nav aria-label="Capas" className="flex flex-wrap gap-1.5">
         {LAYERS.map((layer: Layer) => {
@@ -244,7 +250,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </nav>
       {notionBrands.length > 0 && <NotionImportButton key={brandId ?? 'todas'} brands={notionBrands} brandId={brandId ?? null} month={anchor.slice(0, 7)} />}
       </div>
-      <CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} weekHref={href({ vista: 'semana', dia: '__DIA__' })} />
+      <div className="relative"><CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} weekHref={href({ vista: 'semana', dia: '__DIA__' })} /></div>
       {modal}
     </div>
   )

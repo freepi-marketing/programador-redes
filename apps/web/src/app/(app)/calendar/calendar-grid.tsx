@@ -30,12 +30,13 @@ function PostCard({ item, baseHref, onDrag }: { item: CalendarItem; baseHref: st
       draggable={movable && Boolean(onDrag)}
       onDragStart={() => onDrag?.(item.postId)}
       onDragEnd={() => onDrag?.(null)}
-      className={cn('relative block overflow-hidden rounded-ctrl border border-line bg-surface-2 px-1.5 pb-1 pt-1.5 hover:border-line-strong', movable && onDrag && 'cursor-grab active:cursor-grabbing')}
+      className={cn('relative block overflow-hidden rounded-[10px] px-2 pb-1.5 pt-2 ring-1 ring-transparent transition-shadow hover:ring-line-strong', movable && onDrag && 'cursor-grab active:cursor-grabbing')}
+      style={{ background: `color-mix(in srgb, ${item.brand.color} 13%, var(--surface-2))` }}
       title={item.caption || item.title || undefined}
     >
-      <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: item.brand.color }} />
+      <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ background: item.brand.color }} />
       <div className="flex items-center gap-1.5">
-        {item.thumbUrl && <img src={item.thumbUrl} alt="" draggable={false} className="size-6 shrink-0 rounded-badge object-cover" />}
+        {item.thumbUrl && <img src={item.thumbUrl} alt="" draggable={false} className="size-7 shrink-0 rounded-[7px] object-cover" />}
         <span className="font-mono text-meta text-fg">{timeInTz(item.scheduledAt, item.brand.timezone)}</span>
         <span className="truncate text-meta text-fg-2">{item.caption || item.title || item.brand.name}</span>
       </div>
@@ -69,7 +70,7 @@ function Agenda({ days, byDay, today, baseHref, planning, currentMonth }: { days
               </Link>
             )}
           </div>
-          <div className="space-y-1 rounded-row border border-line bg-surface p-2">
+          <div className="space-y-1.5 rounded-[18px] border border-line bg-surface p-2.5">
             <DayPlanning day={day} rowStart planning={planning} baseHref={baseHref} />
             {(byDay.get(day) ?? []).map((item) => <PostCard key={item.postId} item={item} baseHref={baseHref} />)}
             {(byDay.get(day)?.length ?? 0) === 0 && !Object.values(planningOf(day, planning)).some((l) => l.length > 0) && <p className="px-1 py-1 text-meta text-muted">Nada programado.</p>}
@@ -132,10 +133,10 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
             </div>
           ) : (
             <div className="grid grid-cols-7 gap-2">
-              {WEEKDAYS.map((d) => <div key={d} className="eyebrow text-center">{d}</div>)}
+              {WEEKDAYS.map((d) => <div key={d} className="eyebrow py-1 text-center">{d}</div>)}
             </div>
           )}
-          <div className={cn('grid grid-cols-7 gap-px overflow-hidden rounded-row border border-line bg-line transition-opacity', pending && 'opacity-60')}>
+          <div className={cn('grid grid-cols-7 gap-px overflow-hidden rounded-[22px] border border-line bg-line transition-opacity', pending && 'opacity-60')}>
             {days.map((day, index) => {
               const outside = currentMonth !== null && !day.startsWith(currentMonth)
               const past = day < today
@@ -148,11 +149,12 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
                     e.preventDefault()
                     if (!past) drop(day)
                   }}
-                  className={cn('group space-y-1 p-1.5', weekView ? 'min-h-80' : 'min-h-28', outside ? 'bg-bg' : 'bg-surface')}
+                  className={cn('group space-y-1.5 p-2', weekView ? 'min-h-80' : 'min-h-32', outside ? 'bg-bg' : 'bg-surface')}
+                  style={day === today ? { background: 'color-mix(in srgb, var(--brand) 7%, var(--surface))' } : undefined}
                 >
                   <div className="flex h-6 items-center justify-between">
                     {!weekView && (
-                      <span className={cn('grid h-5 min-w-5 place-items-center rounded-full px-1 text-meta', day === today ? 'bg-today font-semibold text-white' : outside ? 'text-muted' : 'text-fg-2')}>
+                      <span className={cn('grid h-6 min-w-6 place-items-center rounded-full px-1 text-[12px] tabular-nums', day === today ? 'bg-today font-semibold text-white' : outside ? 'text-muted' : 'font-medium text-fg-2')}>
                         {Number(day.slice(8))}
                       </span>
                     )}
