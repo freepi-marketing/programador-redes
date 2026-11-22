@@ -167,3 +167,11 @@ Hoy guardar, programar, mover y borrar viven en `apps/web/src/app/(app)/posts/ac
 ## Fuera de este paso
 
 Subir archivos desde el celular (la app de Claude no puede mandar archivos a un servidor), freno de aprobación fuera de Claude, chat dentro del Planner, agente de Telegram, comercio y mailing.
+
+## Resultado de 0a (2026-11-22)
+
+- Desplegado en producción (`main` 92cc332). Supabase nube con OAuth Server y registro dinámico activos; en la nube responden las tres rutas de metadatos (RFC 8414 con ruta insertada, `/auth/v1/.well-known/oauth-authorization-server` y OpenID). En local solo responde la forma `/auth/v1/.well-known/...`.
+- claude.ai: conectado con registro dinámico (sin plan B). Las herramientas `list_brands`, `get_agenda` y `get_post` responden con datos reales.
+- Local: flujo OAuth completo probado (registro, login, Permitir, token de 1 h con renovación, llamadas al MCP).
+- Ajustes respecto al plan, por la revisión de seguridad: `safeNext` y `safeNextPath` rechazan caracteres de control; GET/DELETE en `/api/mcp` responden 405; la pantalla de permiso solo autoriza regresos a claude.ai, claude.com y localhost, muestra el destino y no se puede incrustar; errores de la base no llegan a Claude; agenda con tope de 200 y fecha validada.
+- Pendiente para 0b: validar que el token venga de un cliente OAuth (claim `client_id`) y no de una sesión del navegador; el reel de Facebook sale sin números aunque Instagram y TikTok sí tienen (revisar cómo se liga `post_stats` en Facebook); mostrar "—" en lugar de 0 cuando una red no da el dato (alcance en TikTok); el link de acceso por correo no conserva `next`.
