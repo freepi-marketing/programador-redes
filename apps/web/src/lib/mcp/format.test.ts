@@ -92,6 +92,10 @@ describe('formatPost', () => {
       '    sin números todavía',
     ].join('\n'))
   })
+  it('muestra — cuando la red no da el dato', () => {
+    const tiktok = { ...detail, targets: [{ ...detail.targets[0], network: 'tiktok', stats: { views: 355, reach: null, likes: 12, comments: 0, shares: 0, saves: null } }] }
+    expect(formatPost(tiktok)).toContain('vistas 355 · alcance — · me gusta 12 · comentarios 0 · compartidos 0 · guardados —')
+  })
   it('borrador sin fecha', () => {
     expect(formatPost({ ...detail, scheduled_at: null, targets: [] })).toContain('Fecha: sin fecha (borrador)')
   })

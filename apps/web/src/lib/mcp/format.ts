@@ -97,7 +97,8 @@ export function formatAgenda(posts: AgendaPost[], label: string): string {
   return lines.join('\n')
 }
 
-const n = (value: number | null) => (value ?? 0).toLocaleString('en-US')
+/** Sin dato (la red no lo da o no ha llegado) es "—", no 0. */
+const n = (value: number | null) => (value === null ? '—' : value.toLocaleString('en-US'))
 
 function localStamp(iso: string, tz: string): string {
   return `${dayKeyInTz(iso, tz)} ${timeInTz(iso, tz)}`
