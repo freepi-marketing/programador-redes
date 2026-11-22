@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { Db } from '@programador/db'
 import { TEAM_TZ, dayKeyInTz } from '@/lib/time'
 import { agendaRange, formatAgenda, formatBrands, formatPost } from './format'
-import { readAgenda, readBrands, readBrandTimezone, readPost } from './read'
+import { AGENDA_LIMIT, readAgenda, readBrands, readBrandTimezone, readPost } from './read'
 
 const INSTRUCTIONS = [
   'Planner del equipo de Freepi: marcas, cuentas de redes, calendario y publicaciones.',
@@ -15,13 +15,20 @@ function text(value: string) {
   return { content: [{ type: 'text' as const, text: value }] }
 }
 
-/** Un error de lectura se le devuelve a Claude como texto, sin tirar la petición. */
+/** Un error de lectura se le devuelve a Claude como texto, sin tirar la petición ni filtrar el mensaje de la base. */
 async function safe(run: () => Promise<string>) {
   try {
     return text(await run())
   } catch (err) {
-    return { ...text(`No se pudo leer del Planner: ${err instanceof Error ? err.message : String(err)}`), isError: true }
+    console.error('[mcp]', err)
+    return { ...text('No se pudo leer del Planner. Intenta de nuevo en un momento.'), isError: true }
   }
+}
+
+/** "YYYY-MM-DD" que además sea un día que existe (no 2030-02-31). */
+function isCalendarDate(value: string): boolean {
+  const d = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
 }
 
 export function buildServer(db: Db): McpServer {
@@ -43,7 +50,11 @@ export function buildServer(db: Db): McpServer {
       title: 'Agenda',
       description: 'Publicaciones con fecha en un día o rango, con hora local, marca y estado por red (programada, publicada, falló…). Úsala para "¿qué sale hoy?" u "organiza mi día".',
       inputSchema: {
-        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Día inicial YYYY-MM-DD en la zona de la marca. Por defecto, hoy.'),
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida, usa YYYY-MM-DD.')
+          .refine(isCalendarDate, 'Fecha inválida, usa YYYY-MM-DD.')
+          .optional().describe('Día inicial YYYY-MM-DD en la zona de la marca. Por defecto, hoy.'),
         days: z.number().int().min(1).max(31).optional().describe('Cuántos días incluir. Por defecto 1.'),
         brand_id: z.uuid().optional().describe('Solo esta marca (id de list_brands). Sin él, todas.'),
       },
@@ -54,7 +65,11 @@ export function buildServer(db: Db): McpServer {
         const tz = brand_id ? await readBrandTimezone(db, brand_id) : TEAM_TZ
         if (!tz) return 'Marca no encontrada.'
         const range = agendaRange(from ?? dayKeyInTz(new Date().toISOString(), tz), days ?? 1, tz)
-        return formatAgenda(await readAgenda(db, { ...range, brandId: brand_id }), range.label)
+        const posts = await readAgenda(db, { ...range, brandId: brand_id })
+        const out = formatAgenda(posts, range.label)
+        return posts.length >= AGENDA_LIMIT
+          ? `${out}\n\n(Se muestran las primeras ${AGENDA_LIMIT}; pide un rango más corto para ver el resto.)`
+          : out
       }),
   )
 

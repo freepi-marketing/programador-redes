@@ -1,4 +1,5 @@
 import type { Db } from '@programador/db'
+import { TEAM_TZ } from '@/lib/time'
 import type { TargetStatus } from '@/lib/posts/status'
 import type { AgendaPost, BrandSummary, PostDetail, PostStatsLite } from './format'
 
@@ -52,15 +53,18 @@ function toTargets(row: PostRow) {
   }))
 }
 
+/** Tope de publicaciones por consulta de agenda; si se llega, server.ts avisa que hay más. */
+export const AGENDA_LIMIT = 200
+
 export async function readAgenda(db: Db, opts: { fromIso: string; toIso: string; brandId?: string }): Promise<AgendaPost[]> {
-  let query = db.from('posts').select(POST_SELECT).gte('scheduled_at', opts.fromIso).lt('scheduled_at', opts.toIso).order('scheduled_at')
+  let query = db.from('posts').select(POST_SELECT).gte('scheduled_at', opts.fromIso).lt('scheduled_at', opts.toIso).order('scheduled_at').limit(AGENDA_LIMIT)
   if (opts.brandId) query = query.eq('brand_id', opts.brandId)
   const { data, error } = await query.returns<PostRow[]>()
   if (error) throw new Error(error.message)
   return (data ?? []).map((row) => ({
     id: row.id,
     brand: row.brands?.name ?? '?',
-    timezone: row.brands?.timezone ?? 'America/Mexico_City',
+    timezone: row.brands?.timezone ?? TEAM_TZ,
     title: row.title,
     caption: row.base_caption,
     scheduled_at: row.scheduled_at as string,
@@ -80,6 +84,7 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
     const { data: rows, error: statsError } = await db
       .from('post_stats')
       .select('social_account_id, external_post_id, views, reach, likes, comments, shares, saves')
+      // Los dos .in() traen el producto cruzado (cuenta × id externo); abajo solo se usa el par exacto cuenta:id.
       .in('social_account_id', published.map((t) => t.social_account_id))
       .in('external_post_id', published.map((t) => t.external_id as string))
     if (statsError) throw new Error(statsError.message)
@@ -90,7 +95,7 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
   return {
     id: row.id,
     brand: row.brands?.name ?? '?',
-    timezone: row.brands?.timezone ?? 'America/Mexico_City',
+    timezone: row.brands?.timezone ?? TEAM_TZ,
     title: row.title,
     caption: row.base_caption,
     scheduled_at: row.scheduled_at,
