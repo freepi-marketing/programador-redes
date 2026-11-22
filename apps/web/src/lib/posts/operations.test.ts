@@ -29,4 +29,10 @@ describe('checkDraft', () => {
     expect(await checkDraft(db, { brandId: 'b1', caption: '', mediaIds: ['m9'], targets: [{ accountId: 'a1' }] })).toEqual({ ok: false, error: 'Algún archivo ya no existe en la biblioteca de la marca.' })
     expect(await checkDraft(db, { brandId: 'b1', caption: '', mediaIds: [], targets: [{ accountId: 'a1', format: 'short' }] })).toEqual({ ok: false, error: 'instagram no acepta el formato short.' })
   })
+
+  it('rechaza la misma cuenta dos veces', async () => {
+    const db = fakeDb({ social_accounts: [{ id: 'a1', network: 'instagram' }], media_assets: [image] })
+    expect(await checkDraft(db, { brandId: 'b1', caption: '', mediaIds: [], targets: [{ accountId: 'a1' }, { accountId: 'a1', format: 'reel' }] }))
+      .toEqual({ ok: false, error: 'Una cuenta está repetida.' })
+  })
 })

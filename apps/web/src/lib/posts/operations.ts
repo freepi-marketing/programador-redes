@@ -36,6 +36,7 @@ export type CheckedDraft =
 export async function checkDraft(db: Db, input: DraftInput): Promise<CheckedDraft> {
   const [networks, media] = await Promise.all([accountNetworks(db, input.brandId), mediaMetaWith(db, input.brandId, input.mediaIds)])
   if (input.targets.some((t) => !networks.has(t.accountId))) return { ok: false, error: 'Alguna cuenta no es de esta marca.' }
+  if (new Set(input.targets.map((t) => t.accountId)).size !== input.targets.length) return { ok: false, error: 'Una cuenta está repetida.' }
   if (media.length !== input.mediaIds.length) return { ok: false, error: 'Algún archivo ya no existe en la biblioteca de la marca.' }
   const targets: CheckedTarget[] = []
   for (const t of input.targets) {
