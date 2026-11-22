@@ -20,13 +20,13 @@ const POST_SELECT =
   'id, title, base_caption, scheduled_at, source, brands(name, timezone), post_targets(status, format, permalink, last_error, published_at, external_id, social_account_id, social_accounts(network, display_name))'
 
 export async function readBrands(db: Db): Promise<BrandSummary[]> {
-  const { data, error } = await db.from('brands').select('id, name, timezone, social_accounts(network, display_name, status)').order('name')
+  const { data, error } = await db.from('brands').select('id, name, timezone, social_accounts(id, network, display_name, status)').order('name')
   if (error) throw new Error(error.message)
   return (data ?? []).map((b) => ({
     id: b.id,
     name: b.name,
     timezone: b.timezone,
-    accounts: (b.social_accounts ?? []).map((a) => ({ network: a.network, display_name: a.display_name, status: a.status })),
+    accounts: (b.social_accounts ?? []).map((a) => ({ id: a.id, network: a.network, display_name: a.display_name, status: a.status })),
   }))
 }
 

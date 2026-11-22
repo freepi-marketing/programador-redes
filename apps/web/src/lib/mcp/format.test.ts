@@ -18,15 +18,15 @@ describe('formatBrands', () => {
   it('lista marcas con id, zona y cuentas', () => {
     const text = formatBrands([
       { id: 'b1', name: 'Freeby', timezone: TZ, accounts: [
-        { network: 'instagram', display_name: '@freeby', status: 'active' },
-        { network: 'facebook', display_name: 'Freeby', status: 'needs_reconnect' },
+        { id: 'a1', network: 'instagram', display_name: '@freeby', status: 'active' },
+        { id: 'a2', network: 'facebook', display_name: 'Freeby', status: 'needs_reconnect' },
       ] },
       { id: 'b2', name: 'SEAL', timezone: TZ, accounts: [] },
     ])
     expect(text).toBe([
       'Freeby (id b1, zona America/Mexico_City)',
-      '  · instagram @freeby: conectada',
-      '  · facebook Freeby: por reconectar',
+      '  · instagram @freeby (cuenta a1): conectada',
+      '  · facebook Freeby (cuenta a2): por reconectar',
       'SEAL (id b2, zona America/Mexico_City)',
       '  · sin cuentas conectadas',
     ].join('\n'))

@@ -6,7 +6,7 @@ export interface BrandSummary {
   id: string
   name: string
   timezone: string
-  accounts: { network: string; display_name: string; status: string }[]
+  accounts: { id: string; network: string; display_name: string; status: string }[]
 }
 
 export interface AgendaTarget {
@@ -61,7 +61,7 @@ export function formatBrands(brands: BrandSummary[]): string {
     .flatMap((b) => [
       `${b.name} (id ${b.id}, zona ${b.timezone})`,
       ...(b.accounts.length
-        ? b.accounts.map((a) => `  · ${a.network} ${a.display_name}: ${ACCOUNT_STATUS[a.status] ?? a.status}`)
+        ? b.accounts.map((a) => `  · ${a.network} ${a.display_name} (cuenta ${a.id}): ${ACCOUNT_STATUS[a.status] ?? a.status}`)
         : ['  · sin cuentas conectadas']),
     ])
     .join('\n')

@@ -24,7 +24,7 @@ import {
 const INSTRUCTIONS = [
   'Planner del equipo de Freepi: marcas, cuentas de redes, calendario y publicaciones.',
   'Las fechas y horas están en la zona de cada marca; sin marca, en America/Mexico_City.',
-  'Usa list_brands para conocer los ids de marca y get_agenda para ver qué sale. Los ids de publicación aparecen en la agenda.',
+  'Usa list_brands para conocer los ids de marca y de cuenta (create_draft pide ids de cuenta) y get_agenda para ver qué sale. Los ids de publicación aparecen en la agenda.',
 ].join(' ')
 
 function text(value: string) {
@@ -62,7 +62,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     'list_brands',
     {
       title: 'Marcas y cuentas',
-      description: 'Lista las marcas del Planner con su id, zona horaria y cuentas de redes conectadas (y si alguna está por reconectar).',
+      description: 'Lista las marcas del Planner con su id, zona horaria y cuentas de redes con su id de cuenta (el que pide create_draft) y si alguna está por reconectar.',
       annotations: { readOnlyHint: true },
     },
     () => safe(async () => formatBrands(await readBrands(db))),

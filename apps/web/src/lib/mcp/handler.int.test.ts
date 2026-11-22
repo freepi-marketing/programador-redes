@@ -167,6 +167,7 @@ describe('handleMcp', () => {
 
   it('list_brands muestra la marca a quien es del equipo', async () => {
     expect(await toolText(member, 'list_brands')).toContain(`${brandName} (id ${brandId}`)
+    expect(await toolText(member, 'list_brands')).toContain(`(cuenta ${accountId})`)
   })
 
   it('list_brands no muestra nada a quien no es del equipo', async () => {
