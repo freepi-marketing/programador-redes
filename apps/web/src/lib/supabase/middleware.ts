@@ -26,7 +26,9 @@ export async function updateSession(request: NextRequest) {
   )
 
   const { data: { user } } = await supabase.auth.getUser()
-  const isPublic = PUBLIC_PATHS.some((p) => request.nextUrl.pathname.startsWith(p))
+  const path = request.nextUrl.pathname
+  // Coincidencia exacta o como carpeta: "/login" no debe abrir "/loginx" ni "/api/mcpx".
+  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p + '/'))
   if (!user && !isPublic) {
     // En el servidor, la URL interna es http://0.0.0.0:3000: se redirige con la dirección pública.
     const login = new URL('/login', process.env.SITE_URL ?? request.url)

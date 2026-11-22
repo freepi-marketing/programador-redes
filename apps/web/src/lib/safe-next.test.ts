@@ -14,4 +14,17 @@ describe('safeNext', () => {
     expect(safeNext(null)).toBeNull()
     expect(safeNext(42)).toBeNull()
   })
+  it('rechaza caracteres de control que el navegador ignora y dejarían salir del sitio', () => {
+    expect(safeNext('/\t/evil.com')).toBeNull()
+    expect(safeNext('/\n/evil.com')).toBeNull()
+    expect(safeNext('/\t\\evil.com')).toBeNull()
+    expect(safeNext('/ok\u007f')).toBeNull()
+    expect(safeNext('/a\\b')).toBeNull()
+  })
+  it('deja pasar una ruta con el tabulador ya codificado (sigue siendo una ruta interna)', () => {
+    expect(safeNext('/%09/evil.com')).toBe('/%09/evil.com')
+  })
+  it('conserva el hash', () => {
+    expect(safeNext('/hoy#arriba')).toBe('/hoy#arriba')
+  })
 })
