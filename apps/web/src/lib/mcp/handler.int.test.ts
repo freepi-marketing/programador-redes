@@ -1,64 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { createClient } from '@supabase/supabase-js'
-import { createServiceClient } from '@programador/db'
-import { handleMcp } from './handler'
-
-const url = process.env.API_URL!
-const anonKey = process.env.ANON_KEY!
-const serviceKey = process.env.SERVICE_ROLE_KEY!
-if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url ?? '')) {
-  throw new Error(`La prueba del MCP solo corre contra Supabase local (API_URL=${url}).`)
-}
-const admin = createServiceClient(url, serviceKey)
-const env = { siteUrl: 'http://localhost:3000', supabaseUrl: url, anonKey }
-
-const createdUsers: string[] = []
-const createdEmails: string[] = []
-
-async function tokenFor(allowed: boolean): Promise<string> {
-  const email = `mcp-${randomUUID()}@example.com`
-  const password = 'test-password-123'
-  if (allowed) {
-    const { error } = await admin.from('allowed_emails').insert({ email })
-    if (error) throw error
-    createdEmails.push(email)
-  }
-  const { data: created, error: createErr } = await admin.auth.admin.createUser({ email, password, email_confirm: true })
-  if (createErr) throw createErr
-  createdUsers.push(created.user.id)
-  const client = createClient(url, anonKey, { auth: { persistSession: false } })
-  const { data, error } = await client.auth.signInWithPassword({ email, password })
-  if (error || !data.session) throw error ?? new Error('sin sesión')
-  return data.session.access_token
-}
-
-let nextId = 1
-async function call(token: string | null, method: string, params: Record<string, unknown> = {}) {
-  const res = await handleMcp(
-    new Request('http://localhost:3000/api/mcp', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': '2025-06-18',
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: nextId++, method, params }),
-    }),
-    env,
-  )
-  return res
-}
-
-async function toolText(token: string, name: string, args: Record<string, unknown> = {}): Promise<string> {
-  const res = await call(token, 'tools/call', { name, arguments: args })
-  expect(res.status).toBe(200)
-  const body = await res.json()
-  return body.result.content[0].text as string
-}
+import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText } from './int-helpers'
 
 let member: string
+let memberSession: string
 let outsider: string
 let brandId: string
 let emptyBrandId: string
@@ -66,8 +11,10 @@ let postId: string
 const brandName = `MCP prueba ${randomUUID().slice(0, 8)}`
 
 beforeAll(async () => {
-  member = await tokenFor(true)
-  outsider = await tokenFor(false)
+  const memberUser = await createTestUser(true)
+  member = await oauthToken(memberUser)
+  memberSession = memberUser.sessionToken
+  outsider = await oauthToken(await createTestUser(false))
   const { data, error } = await admin.from('brands').insert({ name: brandName }).select('id').single()
   if (error) throw error
   brandId = data.id
@@ -114,8 +61,7 @@ afterAll(async () => {
   // Borrar la marca arrastra cuentas, publicaciones, destinos y números (on delete cascade).
   const brands = [brandId, emptyBrandId].filter(Boolean)
   if (brands.length) await admin.from('brands').delete().in('id', brands)
-  for (const id of createdUsers) await admin.auth.admin.deleteUser(id)
-  if (createdEmails.length) await admin.from('allowed_emails').delete().in('email', createdEmails)
+  await cleanupUsers()
 })
 
 describe('handleMcp', () => {
@@ -127,6 +73,11 @@ describe('handleMcp', () => {
 
   it('con token inválido responde 401', async () => {
     const res = await call('no-es-un-token', 'tools/list')
+    expect(res.status).toBe(401)
+  })
+
+  it('rechaza el token de la sesión del navegador', async () => {
+    const res = await call(memberSession, 'tools/list')
     expect(res.status).toBe(401)
   })
 
