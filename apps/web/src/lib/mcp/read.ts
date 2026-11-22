@@ -1,7 +1,19 @@
 import type { Db } from '@programador/db'
 import { TEAM_TZ } from '@/lib/time'
 import type { TargetStatus } from '@/lib/posts/status'
-import type { AgendaPost, BrandSummary, PostDetail, PostStatsLite } from './format'
+import { MEDIA_META_COLUMNS, toMediaMeta, type MediaMetaRow } from '@/lib/posts/data'
+import type {
+  AgendaPost,
+  BrandSummary,
+  CampaignSummary,
+  MediaSummary,
+  MetaCampaign,
+  PautaSummary,
+  PendingAccount,
+  PendingTarget,
+  PostDetail,
+  PostStatsLite,
+} from './format'
 
 const POST_SELECT =
   'id, title, base_caption, scheduled_at, source, brands(name, timezone), post_targets(status, format, permalink, last_error, published_at, external_id, social_account_id, social_accounts(network, display_name))'
@@ -137,4 +149,139 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
         : null,
     })),
   }
+}
+
+/** Texto de la persona para ilike: sin % ni _, que actuarían como comodines. */
+function likeTerm(value: string | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/[%_]/g, '')
+}
+
+const ATTENTION = ['pending_approval', 'failed', 'needs_review', 'expired', 'paused'] as const
+
+export async function readPending(db: Db): Promise<{ targets: PendingTarget[]; accounts: PendingAccount[] }> {
+  type Row = {
+    status: string
+    last_error: string | null
+    social_accounts: { network: string; display_name: string } | null
+    posts: { id: string; title: string | null; base_caption: string; scheduled_at: string | null; brands: { name: string; timezone: string } | null } | null
+  }
+  const [{ data: targets, error }, { data: accounts, error: accError }] = await Promise.all([
+    db.from('post_targets')
+      .select('status, last_error, social_accounts(network, display_name), posts(id, title, base_caption, scheduled_at, brands(name, timezone))')
+      .in('status', [...ATTENTION])
+      .limit(100)
+      .returns<Row[]>(),
+    db.from('social_accounts').select('network, display_name, status, brands(name)').neq('status', 'active'),
+  ])
+  if (error) throw new Error(error.message)
+  if (accError) throw new Error(accError.message)
+  return {
+    targets: (targets ?? [])
+      .flatMap((t) => (t.posts ? [{ ...t, posts: t.posts }] : []))
+      .map((t) => ({
+        postId: t.posts.id,
+        brand: t.posts.brands?.name ?? '?',
+        timezone: t.posts.brands?.timezone ?? TEAM_TZ,
+        title: t.posts.title,
+        caption: t.posts.base_caption,
+        scheduled_at: t.posts.scheduled_at,
+        network: t.social_accounts?.network ?? '?',
+        account: t.social_accounts?.display_name ?? '?',
+        status: t.status as TargetStatus,
+        last_error: t.last_error,
+      }))
+      .sort((a, b) => (a.scheduled_at ?? '').localeCompare(b.scheduled_at ?? '')),
+    accounts: (accounts ?? []).map((a) => ({
+      brand: (a.brands as { name: string } | null)?.name ?? '?',
+      network: a.network,
+      account: a.display_name,
+      status: a.status,
+    })),
+  }
+}
+
+export async function readPautas(db: Db, opts: { brandId?: string; search?: string }): Promise<{ pautas: PautaSummary[]; loose: MetaCampaign[] }> {
+  let query = db.from('pautas').select('id, name, platform, starts_on, ends_on, budget, brands(name)').eq('cancelled', false)
+    .order('starts_on', { ascending: false, nullsFirst: false }).limit(50)
+  if (opts.brandId) query = query.eq('brand_id', opts.brandId)
+  const { data: rows, error } = await query
+  if (error) throw new Error(error.message)
+  const ids = (rows ?? []).map((r) => r.id)
+  const [costs, links] = await Promise.all([
+    ids.length ? db.from('pauta_costs').select('pauta_id, cost, currency, running').in('pauta_id', ids) : null,
+    ids.length ? db.from('pauta_campaigns').select('pauta_id, ad_account_external_id, campaign_id').in('pauta_id', ids) : null,
+  ])
+  if (costs?.error) throw new Error(costs.error.message)
+  if (links?.error) throw new Error(links.error.message)
+  const linkRows = links?.data ?? []
+  const campaignIds = [...new Set(linkRows.map((l) => l.campaign_id))]
+  const states = campaignIds.length
+    ? await db.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, effective_status, running').in('campaign_id', campaignIds)
+    : null
+  if (states?.error) throw new Error(states.error.message)
+  const stateOf = new Map((states?.data ?? []).map((s) => [`${s.ad_account_external_id}:${s.campaign_id}`, s]))
+  const costOf = new Map((costs?.data ?? []).map((c) => [c.pauta_id, c]))
+  const term = likeTerm(opts.search)
+
+  const pautas: PautaSummary[] = (rows ?? []).map((r) => {
+    const c = costOf.get(r.id)
+    const campaigns = linkRows
+      .filter((l) => l.pauta_id === r.id)
+      .map((l) => stateOf.get(`${l.ad_account_external_id}:${l.campaign_id}`))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s))
+      .map((s) => ({ name: s.name || s.campaign_id, status: s.effective_status, running: s.running }))
+    return {
+      id: r.id,
+      brand: (r.brands as { name: string } | null)?.name ?? '',
+      name: r.name,
+      platform: r.platform,
+      startsOn: r.starts_on,
+      endsOn: r.ends_on,
+      budget: r.budget === null ? null : Number(r.budget),
+      cost: c?.cost === null || c?.cost === undefined ? null : Number(c.cost),
+      currency: c?.currency ?? 'MXN',
+      running: c?.running ?? null,
+      campaigns,
+    }
+  }).filter((p) => !term || p.name.toLowerCase().includes(term) || p.campaigns.some((c) => c.name.toLowerCase().includes(term)))
+
+  let loose: MetaCampaign[] = []
+  if (term) {
+    const linked = new Set(linkRows.map((l) => `${l.ad_account_external_id}:${l.campaign_id}`))
+    const { data: found, error: foundError } = await db.from('ad_campaign_state')
+      .select('ad_account_external_id, campaign_id, name, effective_status, running').ilike('name', `%${term}%`).limit(20)
+    if (foundError) throw new Error(foundError.message)
+    loose = (found ?? [])
+      .filter((s) => !linked.has(`${s.ad_account_external_id}:${s.campaign_id}`))
+      .map((s) => ({ name: s.name || s.campaign_id, status: s.effective_status, running: s.running }))
+  }
+  return { pautas, loose }
+}
+
+export async function readMedia(db: Db, opts: { brandId: string; search?: string }): Promise<MediaSummary[]> {
+  let query = db.from('media_assets').select(`${MEDIA_META_COLUMNS}, storage_path, created_at`)
+    .eq('brand_id', opts.brandId).not('uploaded_at', 'is', null).is('purged_at', null)
+    .order('created_at', { ascending: false }).limit(30)
+  const term = likeTerm(opts.search)
+  if (term) query = query.ilike('storage_path', `%${term}%`)
+  const { data, error } = await query.returns<(MediaMetaRow & { storage_path: string; created_at: string })[]>()
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((r) => {
+    const m = toMediaMeta(r)
+    return {
+      id: r.id, name: r.storage_path.split('/').pop() ?? r.id, kind: m.kind, ready: m.ready, failed: m.failed,
+      width: m.width, height: m.height, durationSec: m.durationSec, sizeBytes: m.sizeBytes, createdAt: r.created_at,
+    }
+  })
+}
+
+export async function readCampaigns(db: Db, brandId?: string): Promise<CampaignSummary[]> {
+  let query = db.from('campaigns').select('id, name, objective, starts_on, ends_on, status, brands(name)').order('starts_on', { ascending: false }).limit(50)
+  if (brandId) query = query.eq('brand_id', brandId)
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((c) => ({
+    id: c.id, brand: (c.brands as { name: string } | null)?.name ?? '', name: c.name, objective: c.objective,
+    startsOn: c.starts_on, endsOn: c.ends_on, status: c.status,
+  }))
 }

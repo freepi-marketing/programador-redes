@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agendaRange, formatAgenda, formatBrands, formatPost, type AgendaPost, type PostDetail } from './format'
+import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatMedia, formatPautas, formatPending, formatPost, type AgendaPost, type PostDetail } from './format'
 
 const TZ = 'America/Mexico_City'
 
@@ -98,5 +98,65 @@ describe('formatPost', () => {
   })
   it('borrador sin fecha', () => {
     expect(formatPost({ ...detail, scheduled_at: null, targets: [] })).toContain('Fecha: sin fecha (borrador)')
+  })
+})
+
+describe('formatPending', () => {
+  it('lista destinos por resolver y cuentas por reconectar', () => {
+    expect(formatPending({
+      targets: [{ postId: 'p1', brand: 'Freeby', timezone: TZ, title: null, caption: 'Promo', scheduled_at: '2026-11-22T18:30:00.000Z', network: 'tiktok', account: '@freeby', status: 'failed', last_error: 'Token vencido' }],
+      accounts: [{ brand: 'SEAL', network: 'instagram', account: '@seal', status: 'needs_reconnect' }],
+    })).toBe([
+      'Pendientes (1)',
+      '  · Freeby · Promo · tiktok @freeby: Falló (Token vencido) · 2026-11-22 12:30 · id p1',
+      '',
+      'Cuentas por reconectar (1)',
+      '  · SEAL · instagram @seal',
+    ].join('\n'))
+  })
+  it('sin pendientes', () => {
+    expect(formatPending({ targets: [], accounts: [] })).toBe('No hay pendientes ni cuentas por reconectar.')
+  })
+})
+
+describe('formatPautas', () => {
+  it('muestra estado, fechas, gasto y campañas de Meta', () => {
+    expect(formatPautas([{
+      id: 'pa1', brand: 'Freeleads', name: 'Buen Fin', platform: 'meta', startsOn: '2026-11-13', endsOn: '2026-11-30', budget: 5000,
+      cost: 1234.5, currency: 'MXN', running: true,
+      campaigns: [{ name: 'BF Leads', status: 'ACTIVE', running: true }],
+    }], [])).toBe([
+      'Pautas (1)',
+      '  · Freeleads · Buen Fin (meta) · 2026-11-13 al 2026-11-30 · activa · gasto 1,234.50 MXN de 5,000.00 · id pa1',
+      '    campaña "BF Leads": activa (ACTIVE)',
+    ].join('\n'))
+  })
+  it('incluye campañas de Meta sueltas cuando se buscó por nombre', () => {
+    expect(formatPautas([], [{ name: 'Retargeting', status: 'PAUSED', running: false }])).toBe([
+      'No hay pautas que coincidan.',
+      '',
+      'Campañas de Meta que coinciden (1)',
+      '  · "Retargeting": pausada (PAUSED)',
+    ].join('\n'))
+  })
+})
+
+describe('formatMedia', () => {
+  it('lista archivos con id, tipo, tamaño y si están listos', () => {
+    expect(formatMedia('Freeby', [
+      { id: 'm1', name: 'drop.mp4', kind: 'video', ready: true, failed: false, width: 1080, height: 1920, durationSec: 12.4, sizeBytes: 12_400_000, createdAt: '2026-11-20T18:00:00.000Z' },
+      { id: 'm2', name: 'foto.jpg', kind: 'image', ready: false, failed: false, width: 0, height: 0, durationSec: null, sizeBytes: 0, createdAt: '2026-11-21T18:00:00.000Z' },
+    ])).toBe([
+      'Biblioteca de Freeby (2 archivos)',
+      '  · drop.mp4 · video 1080×1920, 12 s · 12.4 MB · id m1',
+      '  · foto.jpg · imagen · procesando · id m2',
+    ].join('\n'))
+  })
+})
+
+describe('formatCampaigns', () => {
+  it('lista campañas con fechas y estado', () => {
+    expect(formatCampaigns([{ id: 'c1', brand: 'SEAL', name: 'Melbourne', objective: 'Leads', startsOn: '2026-11-01', endsOn: '2026-11-30', status: 'active' }]))
+      .toBe('Campañas (1)\n  · SEAL · Melbourne · 2026-11-01 al 2026-11-30 · activa · Leads · id c1')
   })
 })

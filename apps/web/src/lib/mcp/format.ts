@@ -73,7 +73,7 @@ function snippet(post: { title: string | null; caption: string }): string {
   return text.length > 80 ? `${text.slice(0, 80).trimEnd()}…` : text
 }
 
-function targetState(t: AgendaTarget): string {
+function targetState(t: Pick<AgendaTarget, 'status' | 'last_error'>): string {
   const label = STATUS_LABEL[t.status] ?? t.status
   return t.last_error && t.status === 'failed' ? `${label} (${t.last_error})` : label
 }
@@ -127,4 +127,109 @@ export function formatPost(post: PostDetail): string {
     }
   }
   return lines.join('\n')
+}
+
+export interface PendingTarget {
+  postId: string
+  brand: string
+  timezone: string
+  title: string | null
+  caption: string
+  scheduled_at: string | null
+  network: string
+  account: string
+  status: TargetStatus
+  last_error: string | null
+}
+export interface PendingAccount { brand: string; network: string; account: string; status: string }
+
+export function formatPending(input: { targets: PendingTarget[]; accounts: PendingAccount[] }): string {
+  if (!input.targets.length && !input.accounts.length) return 'No hay pendientes ni cuentas por reconectar.'
+  const lines: string[] = []
+  if (input.targets.length) {
+    lines.push(`Pendientes (${input.targets.length})`)
+    for (const t of input.targets) {
+      const when = t.scheduled_at ? ` · ${localStamp(t.scheduled_at, t.timezone)}` : ''
+      lines.push(`  · ${t.brand} · ${snippet(t)} · ${t.network} ${t.account}: ${targetState(t)}${when} · id ${t.postId}`)
+    }
+  }
+  if (input.accounts.length) {
+    if (lines.length) lines.push('')
+    lines.push(`Cuentas por reconectar (${input.accounts.length})`)
+    for (const a of input.accounts) lines.push(`  · ${a.brand} · ${a.network} ${a.account}`)
+  }
+  return lines.join('\n')
+}
+
+export interface MetaCampaign { name: string; status: string; running: boolean }
+export interface PautaSummary {
+  id: string
+  brand: string
+  name: string
+  platform: string
+  startsOn: string | null
+  endsOn: string | null
+  budget: number | null
+  cost: number | null
+  currency: string
+  running: boolean | null
+  campaigns: MetaCampaign[]
+}
+
+const money = (v: number) => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const runningLabel = (r: boolean | null) => (r === null ? 'sin campañas ligadas' : r ? 'activa' : 'pausada')
+
+export function formatPautas(pautas: PautaSummary[], loose: MetaCampaign[]): string {
+  const lines: string[] = pautas.length ? [`Pautas (${pautas.length})`] : ['No hay pautas que coincidan.']
+  for (const p of pautas) {
+    const dates = p.startsOn || p.endsOn ? ` · ${p.startsOn ?? '¿?'} al ${p.endsOn ?? '¿?'}` : ''
+    const spend = p.cost === null ? '' : ` · gasto ${money(p.cost)} ${p.currency}${p.budget === null ? '' : ` de ${money(p.budget)}`}`
+    lines.push(`  · ${p.brand} · ${p.name} (${p.platform})${dates} · ${runningLabel(p.running)}${spend} · id ${p.id}`)
+    for (const c of p.campaigns) lines.push(`    campaña "${c.name}": ${runningLabel(c.running)} (${c.status})`)
+  }
+  if (loose.length) {
+    lines.push('', `Campañas de Meta que coinciden (${loose.length})`)
+    for (const c of loose) lines.push(`  · "${c.name}": ${runningLabel(c.running)} (${c.status})`)
+  }
+  return lines.join('\n')
+}
+
+export interface MediaSummary {
+  id: string
+  name: string
+  kind: 'image' | 'video'
+  ready: boolean
+  failed: boolean
+  width: number
+  height: number
+  durationSec: number | null
+  sizeBytes: number
+  createdAt: string
+}
+
+export function formatMedia(brand: string, items: MediaSummary[]): string {
+  if (!items.length) return `No hay archivos que coincidan en la biblioteca de ${brand}.`
+  const lines = [`Biblioteca de ${brand} (${items.length} ${items.length === 1 ? 'archivo' : 'archivos'})`]
+  for (const m of items) {
+    const kind = m.kind === 'video' ? 'video' : 'imagen'
+    if (!m.ready) {
+      lines.push(`  · ${m.name} · ${kind} · ${m.failed ? 'no se pudo procesar' : 'procesando'} · id ${m.id}`)
+      continue
+    }
+    const size = `${(m.sizeBytes / 1_000_000).toFixed(1)} MB`
+    const dims = `${m.width}×${m.height}${m.durationSec === null ? '' : `, ${Math.round(m.durationSec)} s`}`
+    lines.push(`  · ${m.name} · ${kind} ${dims} · ${size} · id ${m.id}`)
+  }
+  return lines.join('\n')
+}
+
+const CAMPAIGN_STATUS: Record<string, string> = { planned: 'planeada', active: 'activa', finished: 'terminada' }
+export interface CampaignSummary { id: string; brand: string; name: string; objective: string; startsOn: string; endsOn: string; status: string }
+
+export function formatCampaigns(items: CampaignSummary[]): string {
+  if (!items.length) return 'No hay campañas de contenido.'
+  return [
+    `Campañas (${items.length})`,
+    ...items.map((c) => `  · ${c.brand} · ${c.name} · ${c.startsOn} al ${c.endsOn} · ${CAMPAIGN_STATUS[c.status] ?? c.status}${c.objective ? ` · ${c.objective}` : ''} · id ${c.id}`),
+  ].join('\n')
 }

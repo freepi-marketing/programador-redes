@@ -2,8 +2,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import type { Db } from '@programador/db'
 import { TEAM_TZ, dayKeyInTz } from '@/lib/time'
-import { agendaRange, formatAgenda, formatBrands, formatPost } from './format'
-import { AGENDA_LIMIT, readAgenda, readBrands, readBrandTimezone, readPost } from './read'
+import { brandWith } from '@/lib/posts/data'
+import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatMedia, formatPautas, formatPending, formatPost } from './format'
+import { AGENDA_LIMIT, readAgenda, readBrands, readBrandTimezone, readCampaigns, readMedia, readPautas, readPending, readPost } from './read'
 
 const INSTRUCTIONS = [
   'Planner del equipo de Freepi: marcas, cuentas de redes, calendario y publicaciones.',
@@ -86,6 +87,62 @@ export function buildServer(db: Db): McpServer {
         const post = await readPost(db, post_id)
         return post ? formatPost(post) : 'La publicación no existe o no es visible para tu cuenta.'
       }),
+  )
+
+  server.registerTool(
+    'list_pending',
+    {
+      title: 'Pendientes',
+      description: 'Lo que necesita atención: publicaciones por aprobar, fallidas, por revisar, vencidas o pausadas, y cuentas por reconectar.',
+      annotations: { readOnlyHint: true },
+    },
+    () => safe(async () => formatPending(await readPending(db))),
+  )
+
+  server.registerTool(
+    'get_pautas',
+    {
+      title: 'Pautas y anuncios',
+      description: 'Pautas con fechas, gasto y si sus campañas de Meta están activas o pausadas. Con "search" busca por nombre de pauta o de campaña (también campañas de Meta sin pauta). Úsala para "¿ya está activa tal campaña?".',
+      inputSchema: {
+        brand_id: z.uuid().optional().describe('Solo esta marca.'),
+        search: z.string().max(80).optional().describe('Texto del nombre de la pauta o de la campaña.'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ brand_id, search }) => safe(async () => {
+      const { pautas, loose } = await readPautas(db, { brandId: brand_id, search })
+      return formatPautas(pautas, loose)
+    }),
+  )
+
+  server.registerTool(
+    'search_media',
+    {
+      title: 'Biblioteca de archivos',
+      description: 'Archivos de la biblioteca de una marca (lo más reciente primero), con id para usarlos en un borrador, tipo, medidas y si ya están listos.',
+      inputSchema: {
+        brand_id: z.uuid().describe('Marca (id de list_brands).'),
+        search: z.string().max(80).optional().describe('Parte del nombre del archivo.'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ brand_id, search }) => safe(async () => {
+      const brand = await brandWith(db, brand_id)
+      if (!brand) return 'Marca no encontrada.'
+      return formatMedia(brand.name, await readMedia(db, { brandId: brand_id, search }))
+    }),
+  )
+
+  server.registerTool(
+    'list_campaigns',
+    {
+      title: 'Campañas de contenido',
+      description: 'Campañas de contenido del Planner (no son anuncios) con fechas, estado y objetivo; su id sirve para ligar un borrador.',
+      inputSchema: { brand_id: z.uuid().optional().describe('Solo esta marca.') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ brand_id }) => safe(async () => formatCampaigns(await readCampaigns(db, brand_id))),
   )
 
   return server
