@@ -144,7 +144,9 @@ export interface PendingTarget {
 }
 export interface PendingAccount { brand: string; network: string; account: string; status: string }
 
-export function formatPending(input: { targets: PendingTarget[]; accounts: PendingAccount[] }): string {
+export const PENDING_TRUNCATED = '(Se muestran solo los más recientes; revisa Pendientes en el panel para ver todo.)'
+
+export function formatPending(input: { targets: PendingTarget[]; accounts: PendingAccount[]; truncated?: boolean }): string {
   if (!input.targets.length && !input.accounts.length) return 'No hay pendientes ni cuentas por reconectar.'
   const lines: string[] = []
   if (input.targets.length) {
@@ -159,6 +161,7 @@ export function formatPending(input: { targets: PendingTarget[]; accounts: Pendi
     lines.push(`Cuentas por reconectar (${input.accounts.length})`)
     for (const a of input.accounts) lines.push(`  · ${a.brand} · ${a.network} ${a.account}`)
   }
+  if (input.truncated) lines.push('', PENDING_TRUNCATED)
   return lines.join('\n')
 }
 

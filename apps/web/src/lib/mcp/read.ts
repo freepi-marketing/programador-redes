@@ -86,16 +86,42 @@ export async function readAgenda(db: Db, opts: { fromIso: string; toIso: string;
   }))
 }
 
-/** Enlace sin protocolo, query, ancla ni "/" final: así se empareja un reel de Facebook con su estadística. */
+/** Parámetros de query que identifican la publicación (watch?v=, permalink.php?story_fbid=&id=…). */
+const LINK_ID_PARAMS = ['fbid', 'id', 'story_fbid', 'v']
+
+/**
+ * Enlace sin protocolo, ancla ni "/" final, y de la query solo los parámetros que identifican la publicación
+ * (ordenados): así se empareja un reel de Facebook con su estadística sin juntar dos videos de watch?v=.
+ */
 export function permalinkKey(link: string | null): string | null {
   if (!link) return null
   try {
     const u = new URL(link)
-    return `${u.host}${u.pathname.replace(/\/+$/, '')}`
+    const ids = LINK_ID_PARAMS.filter((p) => u.searchParams.has(p)).map((p) => `${p}=${u.searchParams.get(p)}`)
+    return `${u.host}${u.pathname.replace(/\/+$/, '')}${ids.length ? `?${ids.join('&')}` : ''}`
   } catch {
     return null
   }
 }
+
+type LinkStat = PostStatsLite & { social_account_id: string; permalink: string | null }
+
+/** Estadísticas por "cuenta:enlace". Si dos estadísticas distintas dan el mismo enlace, no se usa ninguna. */
+export function indexByLink<T extends LinkStat>(rows: T[]): Map<string, T> {
+  const index = new Map<string, T>()
+  const ambiguous = new Set<string>()
+  for (const s of rows) {
+    const key = permalinkKey(s.permalink)
+    if (!key) continue
+    const full = `${s.social_account_id}:${key}`
+    if (index.has(full) && index.get(full) !== s) ambiguous.add(full)
+    else index.set(full, s)
+  }
+  for (const key of ambiguous) index.delete(key)
+  return index
+}
+
+const DAY_MS = 86_400_000
 
 export async function readPost(db: Db, postId: string): Promise<PostDetail | null> {
   const { data: row, error } = await db.from('posts').select(POST_SELECT).eq('id', postId).returns<PostRow[]>().maybeSingle()
@@ -116,21 +142,22 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
   }
 
   // Respaldo: en reels de Facebook el destino guarda el id del video y la estadística el de la publicación.
-  const unmatched = published.filter((t) => !stats.has(`${t.social_account_id}:${t.external_id}`))
-  const byLink = new Map<string, PostStatsLite>()
+  // Se busca por enlace alrededor de cuándo salió cada destino sin pareja (±2 días); sin fecha de publicación no hay respaldo.
+  const unmatched = published.filter((t) => t.published_at && !stats.has(`${t.social_account_id}:${t.external_id}`))
+  let byLink = new Map<string, LinkStat>()
   if (unmatched.length) {
+    const times = unmatched.map((t) => Date.parse(t.published_at as string))
     const { data: rows, error: linkError } = await db
       .from('post_stats')
       .select('social_account_id, permalink, views, reach, likes, comments, shares, saves')
       .in('social_account_id', unmatched.map((t) => t.social_account_id))
-      .gte('published_at', new Date(Date.parse(row.scheduled_at ?? '1970-01-01') - 2 * 86_400_000).toISOString())
+      .gte('published_at', new Date(Math.min(...times) - 2 * DAY_MS).toISOString())
+      .lte('published_at', new Date(Math.max(...times) + 2 * DAY_MS).toISOString())
       .not('permalink', 'is', null)
+      .order('published_at', { ascending: false })
       .limit(200)
     if (linkError) throw new Error(linkError.message)
-    for (const s of rows ?? []) {
-      const key = permalinkKey(s.permalink)
-      if (key) byLink.set(`${s.social_account_id}:${key}`, s)
-    }
+    byLink = indexByLink(rows ?? [])
   }
 
   const base = toTargets(row)
@@ -152,32 +179,43 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
   }
 }
 
-/** Texto de la persona para ilike: sin % ni _, que actuarían como comodines. */
+/** Texto de la persona para ilike: sin % ni _ (comodines) ni la barra invertida (escape). */
 function likeTerm(value: string | undefined): string {
-  return (value ?? '').trim().toLowerCase().replace(/[%_]/g, '')
+  return (value ?? '').trim().toLowerCase().replace(/[%_\\]/g, '')
 }
 
-const ATTENTION = ['pending_approval', 'failed', 'needs_review', 'expired', 'paused'] as const
+/** Lo que hay que decidir (aprobar, revisar) va primero; los problemas, de lo más reciente a lo más viejo. */
+const TO_DECIDE = ['pending_approval', 'needs_review'] as const
+const PROBLEMS = ['failed', 'expired', 'paused'] as const
+/** Tope por cada una de las dos consultas de pendientes; si se llega, formatPending avisa. */
+export const PENDING_LIMIT = 50
 
-export async function readPending(db: Db): Promise<{ targets: PendingTarget[]; accounts: PendingAccount[] }> {
+export async function readPending(db: Db): Promise<{ targets: PendingTarget[]; accounts: PendingAccount[]; truncated: boolean }> {
   type Row = {
     status: string
     last_error: string | null
     social_accounts: { network: string; display_name: string } | null
     posts: { id: string; title: string | null; base_caption: string; scheduled_at: string | null; brands: { name: string; timezone: string } | null } | null
   }
-  const [{ data: targets, error }, { data: accounts, error: accError }] = await Promise.all([
+  const targetsWith = (statuses: readonly TargetStatus[], ascending: boolean) =>
     db.from('post_targets')
       .select('status, last_error, social_accounts(network, display_name), posts(id, title, base_caption, scheduled_at, brands(name, timezone))')
-      .in('status', [...ATTENTION])
-      .limit(100)
-      .returns<Row[]>(),
+      .in('status', [...statuses])
+      // post_targets no tiene fecha propia: se ordena por la fecha de su publicación.
+      .order('posts(scheduled_at)', { ascending, nullsFirst: false })
+      .limit(PENDING_LIMIT)
+      .returns<Row[]>()
+  const [toDecide, problems, { data: accounts, error: accError }] = await Promise.all([
+    targetsWith(TO_DECIDE, true),
+    targetsWith(PROBLEMS, false),
     db.from('social_accounts').select('network, display_name, status, brands(name)').neq('status', 'active'),
   ])
-  if (error) throw new Error(error.message)
+  if (toDecide.error) throw new Error(toDecide.error.message)
+  if (problems.error) throw new Error(problems.error.message)
   if (accError) throw new Error(accError.message)
+  const rows = [...(toDecide.data ?? []), ...(problems.data ?? [])]
   return {
-    targets: (targets ?? [])
+    targets: rows
       .flatMap((t) => (t.posts ? [{ ...t, posts: t.posts }] : []))
       .map((t) => ({
         postId: t.posts.id,
@@ -198,6 +236,7 @@ export async function readPending(db: Db): Promise<{ targets: PendingTarget[]; a
       account: a.display_name,
       status: a.status,
     })),
+    truncated: (toDecide.data?.length ?? 0) >= PENDING_LIMIT || (problems.data?.length ?? 0) >= PENDING_LIMIT,
   }
 }
 

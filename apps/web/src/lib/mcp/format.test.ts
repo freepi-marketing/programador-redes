@@ -117,6 +117,12 @@ describe('formatPending', () => {
   it('sin pendientes', () => {
     expect(formatPending({ targets: [], accounts: [] })).toBe('No hay pendientes ni cuentas por reconectar.')
   })
+  it('avisa cuando la lista se cortó', () => {
+    const target = { postId: 'p1', brand: 'Freeby', timezone: TZ, title: 'Promo', caption: '', scheduled_at: null, network: 'tiktok', account: '@freeby', status: 'pending_approval' as const, last_error: null }
+    const out = formatPending({ targets: [target], accounts: [], truncated: true })
+    expect(out.split('\n').slice(-2)).toEqual(['', '(Se muestran solo los más recientes; revisa Pendientes en el panel para ver todo.)'])
+    expect(formatPending({ targets: [target], accounts: [], truncated: false })).not.toContain('Se muestran solo')
+  })
 })
 
 describe('formatPautas', () => {
