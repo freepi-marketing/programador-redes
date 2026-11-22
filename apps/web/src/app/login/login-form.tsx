@@ -6,7 +6,7 @@ import { requestPasswordLink, signInWithPassword, type LoginState } from './acti
 
 const idle: LoginState = { status: 'idle' }
 
-export function LoginForm() {
+export function LoginForm({ next }: { next: string | null }) {
   const [signIn, signInAction, signingIn] = useActionState<LoginState, FormData>(signInWithPassword, idle)
   const [link, linkAction, sending] = useActionState<LoginState, FormData>(requestPasswordLink, idle)
   const pending = signingIn || sending
@@ -14,6 +14,7 @@ export function LoginForm() {
 
   return (
     <form action={signInAction} className="space-y-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <Field label="Correo">
         <Input key={email} name="email" type="email" required defaultValue={email} placeholder="tu@correo.com" autoComplete="email" />
       </Field>

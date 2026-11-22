@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 // El regreso de Instagram puede llegar por el túnel (sin sesión en ese dominio): la ruta rebota al panel y ahí
 // valida sesión, state firmado y nonce por su cuenta.
-const PUBLIC_PATHS = ['/login', '/auth', '/api/oauth/instagram/callback']
+// /api/mcp y /.well-known usan el token de Claude, no la cookie: validan por su cuenta.
+const PUBLIC_PATHS = ['/login', '/auth', '/api/oauth/instagram/callback', '/api/mcp', '/.well-known']
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
@@ -28,7 +29,10 @@ export async function updateSession(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => request.nextUrl.pathname.startsWith(p))
   if (!user && !isPublic) {
     // En el servidor, la URL interna es http://0.0.0.0:3000: se redirige con la dirección pública.
-    return NextResponse.redirect(new URL('/login', process.env.SITE_URL ?? request.url))
+    const login = new URL('/login', process.env.SITE_URL ?? request.url)
+    const next = request.nextUrl.pathname + request.nextUrl.search
+    if (next !== '/') login.searchParams.set('next', next)
+    return NextResponse.redirect(login)
   }
   return response
 }

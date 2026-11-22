@@ -1,4 +1,5 @@
 import { Notice, Wordmark } from '@/components/ui'
+import { safeNext } from '@/lib/safe-next'
 import { LoginForm } from './login-form'
 
 const ERRORS: Record<string, string> = {
@@ -6,8 +7,8 @@ const ERRORS: Record<string, string> = {
   link: 'El link no es válido o ya venció. Pide uno nuevo.',
 }
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const { error } = await searchParams
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next } = await searchParams
   return (
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-sm space-y-6 rounded-float border border-line bg-surface p-6 shadow-pop">
@@ -17,7 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <p className="text-subtitle text-muted">Con tu correo del equipo y tu contraseña.</p>
         </div>
         {error && ERRORS[error] && <Notice>{ERRORS[error]}</Notice>}
-        <LoginForm />
+        <LoginForm next={safeNext(next)} />
       </div>
     </main>
   )
