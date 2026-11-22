@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText } from './int-helpers'
 
@@ -125,7 +125,7 @@ describe('handleMcp', () => {
     const body = await res.json()
     const tools = body.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_pending', 'move_draft', 'search_media', 'update_draft',
+      'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_pending', 'move_draft', 'search_media', 'update_draft',
     ])
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual([
       'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_pending', 'search_media',
@@ -180,5 +180,32 @@ describe('handleMcp', () => {
 
   it('get_post de un id que no existe', async () => {
     expect(await toolText(member, 'get_post', { post_id: randomUUID() })).toBe('La publicación no existe o no es visible para tu cuenta.')
+  })
+  it('import_media_from_url trae el archivo con la dependencia y lo registra sin la query del enlace', async () => {
+    const assetId = randomUUID()
+    const importMedia = vi.fn(async () => ({ ok: true as const, assetId, name: 'clip.mp4', kind: 'video' as const, sizeBytes: 12_300_000 }))
+    const text = await toolText(member, 'import_media_from_url', { brand_id: brandId, url: 'https://cdn.example.com/clip.mp4?token=secreto' }, { importMedia })
+    expect(text).toContain(`Archivo agregado a la biblioteca de ${brandName}: clip.mp4 (video, 12.3 MB) · id ${assetId}`)
+    expect(importMedia).toHaveBeenCalledWith({ brandId, url: 'https://cdn.example.com/clip.mp4?token=secreto' })
+    const { data } = await admin.from('claude_actions').select('result, entity, args').eq('tool', 'import_media_from_url').eq('brand_id', brandId)
+    expect(data).toEqual([{ result: 'ok', entity: assetId, args: { brand_id: brandId, url: 'https://cdn.example.com/clip.mp4' } }])
+  })
+
+  it('import_media_from_url devuelve el error de la importación como rechazo', async () => {
+    const importMedia = vi.fn(async () => ({ ok: false as const, error: 'El enlace debe empezar con https://.' }))
+    expect(await toolText(member, 'import_media_from_url', { brand_id: emptyBrandId, url: 'https://cdn.example.com/a.jpg' }, { importMedia }))
+      .toBe('El enlace debe empezar con https://.')
+    const { data } = await admin.from('claude_actions').select('result, error').eq('tool', 'import_media_from_url').eq('brand_id', emptyBrandId)
+    expect(data).toEqual([{ result: 'rejected', error: 'El enlace debe empezar con https://.' }])
+  })
+
+  it('import_media_from_url no trae nada a una marca que la persona no ve', async () => {
+    const importMedia = vi.fn()
+    expect(await toolText(outsider, 'import_media_from_url', { brand_id: brandId, url: 'https://cdn.example.com/a.jpg' }, { importMedia })).toBe('Marca no encontrada.')
+    expect(importMedia).not.toHaveBeenCalled()
+  })
+
+  it('import_media_from_url avisa si el servidor no tiene la importación', async () => {
+    expect(await toolText(member, 'import_media_from_url', { brand_id: brandId, url: 'https://cdn.example.com/a.jpg' })).toBe('La importación no está disponible en este servidor.')
   })
 })

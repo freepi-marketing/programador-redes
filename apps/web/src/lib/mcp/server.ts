@@ -47,7 +47,6 @@ function isCalendarDate(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
 }
 
-// deps se usa desde la Tarea 9 (import_media_from_url).
 export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
   const { db } = auth
   const server = new McpServer({ name: 'planner', version: '0.1.0' }, { instructions: INSTRUCTIONS })
@@ -312,6 +311,28 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         text: scheduledAt
           ? `Borrador movido al ${utcToBrandLocal(scheduledAt, brand.timezone).replace('T', ' ')} (${brand.timezone}).`
           : 'Se quitó la fecha del borrador.',
+      }
+    }),
+  )
+
+  server.registerTool(
+    'import_media_from_url',
+    {
+      title: 'Traer archivo desde un enlace',
+      description: 'Agrega a la biblioteca de una marca un archivo desde un enlace público https (Drive compartido con "cualquier persona con el enlace", Dropbox o URL directa). JPG, PNG, MP4 o MOV, hasta 300 MB. Tarda unos minutos en procesarse antes de poder programarse.',
+      inputSchema: { brand_id: z.uuid(), url: z.url().max(2000).describe('Enlace https público al archivo.') },
+    },
+    (args) => act('import_media_from_url', args, async () => {
+      if (!deps.importMedia) return { text: 'La importación no está disponible en este servidor.', rejected: 'unavailable' }
+      // RLS con el token de la persona: si no ve la marca, no puede traer archivos a ella.
+      const brand = await brandWith(db, args.brand_id)
+      if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+      const result = await deps.importMedia({ brandId: brand.id, url: args.url })
+      if (!result.ok) return { text: result.error, brandId: brand.id, rejected: result.error }
+      return {
+        brandId: brand.id,
+        entity: result.assetId,
+        text: `Archivo agregado a la biblioteca de ${brand.name}: ${result.name} (${result.kind === 'video' ? 'video' : 'imagen'}, ${(result.sizeBytes / 1_000_000).toFixed(1)} MB) · id ${result.assetId}. Se está procesando; en uno o dos minutos ya se puede usar en un borrador.`,
       }
     }),
   )

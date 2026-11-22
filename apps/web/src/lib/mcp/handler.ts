@@ -1,12 +1,8 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
+import type { ImportResult } from '@/lib/media/import-url'
 import { authenticate } from './auth'
 import { unauthorized, type McpEnv } from './http'
 import { buildServer } from './server'
-
-// Pasa a importarse de '@/lib/media/import-url' cuando exista (Tarea 9).
-export type ImportResult =
-  | { ok: true; assetId: string; name: string; kind: 'image' | 'video'; sizeBytes: number }
-  | { ok: false; error: string }
 
 /** Dependencias que dependen del servidor (R2, service role). La ruta las da; las pruebas pueden omitirlas. */
 export interface McpDeps {
