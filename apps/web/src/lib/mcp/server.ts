@@ -41,6 +41,13 @@ async function safe(run: () => Promise<string>) {
   }
 }
 
+/** "YYYY-MM-DDTHH:mm" con un día y una hora que existen (no 2030-02-31 ni 24:00). */
+function isLocalDateTime(value: string): boolean {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value)
+  if (!match) return false
+  return isCalendarDate(match[1]) && Number(match[2]) <= 23 && Number(match[3]) <= 59
+}
+
 /** "YYYY-MM-DD" que además sea un día que existe (no 2030-02-31). */
 function isCalendarDate(value: string): boolean {
   const d = new Date(`${value}T00:00:00Z`)
@@ -162,7 +169,9 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
   )
 
   const FORMAT = z.enum(['post', 'carousel', 'reel', 'story', 'video', 'short', 'photo_carousel'])
-  const LOCAL_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Usa YYYY-MM-DDTHH:mm en la hora de la marca.')
+  const LOCAL_DATE_ERROR = 'Usa YYYY-MM-DDTHH:mm en la hora de la marca.'
+  const LOCAL_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, LOCAL_DATE_ERROR).refine(isLocalDateTime, LOCAL_DATE_ERROR)
+  const isPast = (iso: string | null) => iso !== null && Date.parse(iso) <= Date.now()
   const TARGETS = z.array(z.object({
     account_id: z.uuid().describe('Cuenta (de list_brands).'),
     format: FORMAT.optional().describe('Formato; si falta, se elige según los archivos.'),
@@ -209,6 +218,8 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     (args) => act('create_draft', args, async () => {
       const brand = await brandWith(db, args.brand_id)
       if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+      const scheduledAt = args.date ? brandLocalToUtc(args.date, brand.timezone) : null
+      if (isPast(scheduledAt)) return { text: 'La fecha ya pasó.', brandId: brand.id, rejected: 'past' }
       const mediaIds = args.media_ids ?? []
       const checked = await checkDraft(db, {
         brandId: brand.id, caption: args.caption, mediaIds,
@@ -217,7 +228,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       if (!checked.ok) return { text: checked.error, brandId: brand.id, rejected: checked.error }
       const saved = await saveClaudeDraft(db, {
         brandId: brand.id, postId: null, caption: args.caption, title: args.title ?? null,
-        scheduledAt: args.date ? brandLocalToUtc(args.date, brand.timezone) : null, mediaIds, campaignId: args.campaign_id ?? null,
+        scheduledAt, mediaIds, campaignId: args.campaign_id ?? null,
       }, checked.targets)
       if (!saved.ok) return { text: saved.error, brandId: brand.id, rejected: saved.error }
       const labels = await accountLabels(brand.id)
@@ -241,11 +252,11 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     'update_draft',
     {
       title: 'Editar borrador',
-      description: 'Cambia un borrador. Solo se mandan los campos a cambiar; lo demás se conserva (incluidas opciones de cada red). No sirve para algo programado o publicado.',
+      description: 'Cambia un borrador. Solo se mandan los campos a cambiar; lo demás se conserva (incluidas opciones de cada red). Un título vacío conserva el actual (no se puede borrar). No sirve para algo programado o publicado.',
       inputSchema: {
         post_id: z.uuid(),
         caption: z.string().max(5000).optional(),
-        title: z.string().max(200).optional(),
+        title: z.string().max(200).optional().describe('Nuevo nombre corto; vacío conserva el actual.'),
         targets: TARGETS.optional().describe('Reemplaza las redes; las que se mantienen conservan sus opciones.'),
         media_ids: z.array(z.uuid()).max(20).optional(),
         date: LOCAL_DATE.nullable().optional().describe('Nueva fecha tentativa; null la quita.'),
@@ -260,6 +271,9 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       }
       const brand = await brandWith(db, state.brandId)
       if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+      // Solo se revisa una fecha mandada ahora; la que ya tenía el borrador se conserva aunque haya pasado.
+      const scheduledAt = args.date === undefined ? state.scheduledAt : args.date === null ? null : brandLocalToUtc(args.date, brand.timezone)
+      if (args.date && isPast(scheduledAt)) return { text: 'La fecha ya pasó.', brandId: brand.id, entity: args.post_id, rejected: 'past' }
       const previous = new Map(state.targets.map((t) => [t.accountId, t]))
       const targets = args.targets
         ? args.targets.map((t) => ({
@@ -273,7 +287,6 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       const mediaIds = args.media_ids ?? state.mediaIds
       const checked = await checkDraft(db, { brandId: brand.id, caption, mediaIds, targets })
       if (!checked.ok) return { text: checked.error, brandId: brand.id, entity: args.post_id, rejected: checked.error }
-      const scheduledAt = args.date === undefined ? state.scheduledAt : args.date === null ? null : brandLocalToUtc(args.date, brand.timezone)
       const saved = await saveClaudeDraft(db, {
         brandId: brand.id, postId: args.post_id, caption, title: args.title ?? null, scheduledAt, mediaIds,
         // undefined: no tocar; null: quitarla ('' para saveClaudeDraft); un id: ligarla.
@@ -301,7 +314,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       const brand = await brandWith(db, state.brandId)
       if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
       const scheduledAt = args.date === null ? null : brandLocalToUtc(args.date, brand.timezone)
-      if (scheduledAt && Date.parse(scheduledAt) <= Date.now()) return { text: 'La fecha ya pasó.', brandId: brand.id, entity: args.post_id, rejected: 'past' }
+      if (isPast(scheduledAt)) return { text: 'La fecha ya pasó.', brandId: brand.id, entity: args.post_id, rejected: 'past' }
       // Los tipos generados no marcan p_scheduled_at como opcional, pero la función acepta null (quita la fecha).
       const { error } = await db.rpc('move_draft', { p_post_id: args.post_id, p_scheduled_at: scheduledAt as unknown as string })
       if (error) return { text: dbErrorMessage(error), brandId: brand.id, entity: args.post_id, rejected: dbErrorMessage(error) }

@@ -240,10 +240,36 @@ export async function readPending(db: Db): Promise<{ targets: PendingTarget[]; a
   }
 }
 
+const CAMPAIGN_STATE_COLUMNS = 'ad_account_external_id, campaign_id, name, effective_status, running'
+
+/** Valor entre comillas para un filtro or() de PostgREST (comas o paréntesis del texto no rompen el filtro). */
+const quoted = (value: string) => `"${value.replace(/"/g, '\\"')}"`
+
 export async function readPautas(db: Db, opts: { brandId?: string; search?: string }): Promise<{ pautas: PautaSummary[]; loose: MetaCampaign[] }> {
+  const term = likeTerm(opts.search)
+  // Con búsqueda: campañas de Meta cuyo nombre coincide y las pautas a las que están ligadas.
+  let found: { ad_account_external_id: string; campaign_id: string; name: string; effective_status: string; running: boolean }[] = []
+  let pautaIdsByCampaign: string[] = []
+  if (term) {
+    const { data, error: foundError } = await db.from('ad_campaign_state').select(CAMPAIGN_STATE_COLUMNS).ilike('name', `%${term}%`).limit(100)
+    if (foundError) throw new Error(foundError.message)
+    found = data ?? []
+    if (found.length) {
+      const { data: linked, error: linkedError } = await db.from('pauta_campaigns')
+        .select('pauta_id, ad_account_external_id, campaign_id').in('campaign_id', [...new Set(found.map((s) => s.campaign_id))])
+      if (linkedError) throw new Error(linkedError.message)
+      const pairs = new Set(found.map((s) => `${s.ad_account_external_id}:${s.campaign_id}`))
+      pautaIdsByCampaign = [...new Set((linked ?? []).filter((l) => pairs.has(`${l.ad_account_external_id}:${l.campaign_id}`)).map((l) => l.pauta_id))]
+    }
+  }
+
   let query = db.from('pautas').select('id, name, platform, starts_on, ends_on, budget, brands(name)').eq('cancelled', false)
     .order('starts_on', { ascending: false, nullsFirst: false }).limit(50)
   if (opts.brandId) query = query.eq('brand_id', opts.brandId)
+  if (term) {
+    const byName = `name.ilike.${quoted(`%${term}%`)}`
+    query = query.or(pautaIdsByCampaign.length ? `${byName},id.in.(${pautaIdsByCampaign.join(',')})` : byName)
+  }
   const { data: rows, error } = await query
   if (error) throw new Error(error.message)
   const ids = (rows ?? []).map((r) => r.id)
@@ -256,12 +282,11 @@ export async function readPautas(db: Db, opts: { brandId?: string; search?: stri
   const linkRows = links?.data ?? []
   const campaignIds = [...new Set(linkRows.map((l) => l.campaign_id))]
   const states = campaignIds.length
-    ? await db.from('ad_campaign_state').select('ad_account_external_id, campaign_id, name, effective_status, running').in('campaign_id', campaignIds)
+    ? await db.from('ad_campaign_state').select(CAMPAIGN_STATE_COLUMNS).in('campaign_id', campaignIds)
     : null
   if (states?.error) throw new Error(states.error.message)
   const stateOf = new Map((states?.data ?? []).map((s) => [`${s.ad_account_external_id}:${s.campaign_id}`, s]))
   const costOf = new Map((costs?.data ?? []).map((c) => [c.pauta_id, c]))
-  const term = likeTerm(opts.search)
 
   const pautas: PautaSummary[] = (rows ?? []).map((r) => {
     const c = costOf.get(r.id)
@@ -283,18 +308,14 @@ export async function readPautas(db: Db, opts: { brandId?: string; search?: stri
       running: c?.running ?? null,
       campaigns,
     }
-  }).filter((p) => !term || p.name.toLowerCase().includes(term) || p.campaigns.some((c) => c.name.toLowerCase().includes(term)))
+  })
 
-  let loose: MetaCampaign[] = []
-  if (term) {
-    const linked = new Set(linkRows.map((l) => `${l.ad_account_external_id}:${l.campaign_id}`))
-    const { data: found, error: foundError } = await db.from('ad_campaign_state')
-      .select('ad_account_external_id, campaign_id, name, effective_status, running').ilike('name', `%${term}%`).limit(20)
-    if (foundError) throw new Error(foundError.message)
-    loose = (found ?? [])
-      .filter((s) => !linked.has(`${s.ad_account_external_id}:${s.campaign_id}`))
-      .map((s) => ({ name: s.name || s.campaign_id, status: s.effective_status, running: s.running }))
-  }
+  // Campañas que coinciden y no salen ya dentro de una de las pautas mostradas.
+  const shown = new Set(linkRows.map((l) => `${l.ad_account_external_id}:${l.campaign_id}`))
+  const loose: MetaCampaign[] = found
+    .filter((s) => !shown.has(`${s.ad_account_external_id}:${s.campaign_id}`))
+    .slice(0, 20)
+    .map((s) => ({ name: s.name || s.campaign_id, status: s.effective_status, running: s.running }))
   return { pautas, loose }
 }
 

@@ -225,6 +225,24 @@ describe('handleMcp', () => {
     expect(await toolText(member, 'list_campaigns', { brand_id: brandId })).toContain('Campaña MCP')
   })
 
+  it('get_pautas encuentra una pauta por el nombre de su campaña de Meta y aguanta comas en la búsqueda', async () => {
+    const campaignId = `camp-${randomUUID().slice(0, 8)}`
+    const { data: pauta, error } = await admin.from('pautas').insert({ brand_id: brandId, name: 'Otra pauta', platform: 'meta', price: 0 }).select('id').single()
+    if (error) throw error
+    await admin.from('ad_campaign_state').insert({ ad_account_external_id: 'act_mcp', campaign_id: campaignId, name: `Navidad ${campaignId}`, effective_status: 'ACTIVE', running: true })
+    await admin.from('pauta_campaigns').insert({ pauta_id: pauta.id, ad_account_external_id: 'act_mcp', campaign_id: campaignId })
+    try {
+      const text = await toolText(member, 'get_pautas', { brand_id: brandId, search: `navidad ${campaignId}` })
+      expect(text).toContain('Otra pauta')
+      expect(text).toContain(`campaña "Navidad ${campaignId}": activa`)
+      expect(text).not.toContain('Pauta MCP')
+      expect(text).not.toContain('Campañas de Meta que coinciden')
+      expect(await toolText(member, 'get_pautas', { brand_id: brandId, search: 'mcp, (x)' })).toBe('No hay pautas que coincidan.')
+    } finally {
+      await admin.from('ad_campaign_state').delete().eq('campaign_id', campaignId)
+    }
+  })
+
   it('search_media da el id del archivo', async () => {
     expect(await toolText(member, 'search_media', { brand_id: brandId, search: 'foto' })).toContain(`id ${mediaId}`)
   })
@@ -238,14 +256,36 @@ describe('handleMcp', () => {
     expect(await toolText(member, 'update_draft', { post_id: id, caption: 'Editado' })).toContain('Borrador actualizado')
     expect(await toolText(member, 'move_draft', { post_id: id, date: '2030-03-01T10:00' })).toContain('Borrador movido al 2030-03-01 10:00')
 
-    const { data: log } = await admin.from('claude_actions').select('tool, result').eq('entity', id).order('id')
+    const { data: log } = await admin.from('claude_actions').select('tool, result, client_id').eq('entity', id).order('id')
     expect(log?.map((l) => `${l.tool}:${l.result}`)).toEqual(['create_draft:ok', 'update_draft:ok', 'move_draft:ok'])
+    // El client_id lo pone la base desde el token de Claude.
+    expect(log?.every((l) => typeof l.client_id === 'string' && l.client_id.length > 0)).toBe(true)
   })
 
   it('update_draft rechaza algo publicado y lo registra como rechazado', async () => {
     expect(await toolText(member, 'update_draft', { post_id: postId, caption: 'x' })).toContain('Solo se pueden cambiar borradores')
     const { data: log } = await admin.from('claude_actions').select('result').eq('entity', postId).eq('tool', 'update_draft')
     expect(log?.[0].result).toBe('rejected')
+  })
+
+  it('create_draft rechaza la misma cuenta dos veces', async () => {
+    expect(await toolText(member, 'create_draft', { brand_id: brandId, caption: 'x', targets: [{ account_id: accountId }, { account_id: accountId }] }))
+      .toBe('Una cuenta está repetida.')
+  })
+
+  it('create_draft y update_draft rechazan una fecha que ya pasó', async () => {
+    expect(await toolText(member, 'create_draft', { brand_id: brandId, caption: 'x', targets: [{ account_id: accountId }], date: '2020-01-01T10:00' }))
+      .toBe('La fecha ya pasó.')
+    const created = await toolText(member, 'create_draft', { brand_id: brandId, caption: 'x', targets: [{ account_id: accountId }] })
+    const id = created.match(/id ([0-9a-f-]{36})/)![1]
+    expect(await toolText(member, 'update_draft', { post_id: id, date: '2020-01-01T10:00' })).toBe('La fecha ya pasó.')
+  })
+
+  it('create_draft rechaza una fecha u hora que no existe', async () => {
+    for (const date of ['2030-02-31T10:00', '2030-13-01T10:00', '2030-01-01T24:00', '2030-01-01T10:60']) {
+      const res = await call(member, 'tools/call', { name: 'create_draft', arguments: { brand_id: brandId, caption: 'x', targets: [{ account_id: accountId }], date } })
+      expect(JSON.stringify(await res.json())).toContain('Usa YYYY-MM-DDTHH:mm en la hora de la marca.')
+    }
   })
 
   it('alguien fuera del equipo no puede crear borradores', async () => {
