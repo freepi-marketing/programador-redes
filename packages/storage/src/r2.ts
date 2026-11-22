@@ -67,6 +67,15 @@ export function createStorage(cfg: StorageConfig) {
       )
     },
 
+    /** Sube una parte desde el servidor (para importar por enlace). */
+    async uploadPart(key: string, uploadId: string, partNumber: number, body: Uint8Array): Promise<UploadedPart> {
+      const res = await client.send(
+        new UploadPartCommand({ Bucket, Key: key, UploadId: uploadId, PartNumber: partNumber, Body: body, ContentLength: body.byteLength }),
+      )
+      if (!res.ETag) throw new Error('R2 no devolvió ETag')
+      return { partNumber, etag: res.ETag }
+    },
+
     async completeMultipart(key: string, uploadId: string, parts: UploadedPart[]): Promise<void> {
       const sorted = [...parts].sort((a, b) => a.partNumber - b.partNumber)
       await client.send(

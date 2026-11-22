@@ -5,6 +5,7 @@ import {
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   HeadObjectCommand,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3'
 import { createStorage } from '../src/r2'
 
@@ -42,6 +43,17 @@ describe('createStorage (R2)', () => {
     expect(s3.commandCalls(CompleteMultipartUploadCommand)[0].args[0].input.MultipartUpload).toEqual({
       Parts: [{ PartNumber: 1, ETag: '"e1"' }, { PartNumber: 2, ETag: '"e2"' }],
     })
+  })
+
+  it('sube una parte y devuelve su ETag', async () => {
+    s3.on(UploadPartCommand).resolves({ ETag: '"e1"' })
+    await expect(storage.uploadPart('b/a/v.mp4', 'UP1', 1, new Uint8Array([1, 2]))).resolves.toEqual({ partNumber: 1, etag: '"e1"' })
+    expect(s3.commandCalls(UploadPartCommand)[0].args[0].input).toMatchObject({ Bucket: 'medios', Key: 'b/a/v.mp4', UploadId: 'UP1', PartNumber: 1 })
+  })
+
+  it('falla si R2 no devuelve ETag de la parte', async () => {
+    s3.on(UploadPartCommand).resolves({})
+    await expect(storage.uploadPart('k', 'UP1', 2, new Uint8Array([1]))).rejects.toThrow(/ETag/)
   })
 
   it('cancela una subida', async () => {
