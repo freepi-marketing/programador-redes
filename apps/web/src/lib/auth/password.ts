@@ -1,3 +1,5 @@
+import { safeNext } from '@/lib/safe-next'
+
 export const MIN_PASSWORD = 10
 
 /** Mensaje de error de la contraseña nueva, o null si está bien. */
@@ -9,6 +11,5 @@ export function passwordProblem(password: string, confirm: string): string | nul
 
 /** Ruta interna a la que se va después del link de acceso; nunca otro sitio. */
 export function safeNextPath(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) return '/hoy'
-  return raw
+  return safeNext(raw) ?? '/hoy'
 }

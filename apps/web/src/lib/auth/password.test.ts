@@ -13,5 +13,6 @@ describe('contraseñas', () => {
     expect(safeNextPath('https://evil.com')).toBe('/hoy')
     expect(safeNextPath('//evil.com')).toBe('/hoy')
     expect(safeNextPath('/\\evil.com')).toBe('/hoy')
+    expect(safeNextPath('/\t/evil.com')).toBe('/hoy')
   })
 })
