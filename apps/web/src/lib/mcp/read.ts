@@ -73,6 +73,17 @@ export async function readAgenda(db: Db, opts: { fromIso: string; toIso: string;
   }))
 }
 
+/** Enlace sin protocolo, query, ancla ni "/" final: así se empareja un reel de Facebook con su estadística. */
+export function permalinkKey(link: string | null): string | null {
+  if (!link) return null
+  try {
+    const u = new URL(link)
+    return `${u.host}${u.pathname.replace(/\/+$/, '')}`
+  } catch {
+    return null
+  }
+}
+
 export async function readPost(db: Db, postId: string): Promise<PostDetail | null> {
   const { data: row, error } = await db.from('posts').select(POST_SELECT).eq('id', postId).returns<PostRow[]>().maybeSingle()
   if (error) throw new Error(error.message)
@@ -91,6 +102,24 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
     for (const s of rows ?? []) stats.set(`${s.social_account_id}:${s.external_post_id}`, s)
   }
 
+  // Respaldo: en reels de Facebook el destino guarda el id del video y la estadística el de la publicación.
+  const unmatched = published.filter((t) => !stats.has(`${t.social_account_id}:${t.external_id}`))
+  const byLink = new Map<string, PostStatsLite>()
+  if (unmatched.length) {
+    const { data: rows, error: linkError } = await db
+      .from('post_stats')
+      .select('social_account_id, permalink, views, reach, likes, comments, shares, saves')
+      .in('social_account_id', unmatched.map((t) => t.social_account_id))
+      .gte('published_at', new Date(Date.parse(row.scheduled_at ?? '1970-01-01') - 2 * 86_400_000).toISOString())
+      .not('permalink', 'is', null)
+      .limit(200)
+    if (linkError) throw new Error(linkError.message)
+    for (const s of rows ?? []) {
+      const key = permalinkKey(s.permalink)
+      if (key) byLink.set(`${s.social_account_id}:${key}`, s)
+    }
+  }
+
   const base = toTargets(row)
   return {
     id: row.id,
@@ -103,7 +132,9 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
     targets: row.post_targets.map((t, i) => ({
       ...base[i],
       published_at: t.published_at,
-      stats: t.external_id ? stats.get(`${t.social_account_id}:${t.external_id}`) ?? null : null,
+      stats: t.external_id
+        ? stats.get(`${t.social_account_id}:${t.external_id}`) ?? byLink.get(`${t.social_account_id}:${permalinkKey(t.permalink) ?? ''}`) ?? null
+        : null,
     })),
   }
 }

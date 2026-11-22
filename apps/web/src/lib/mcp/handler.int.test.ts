@@ -55,6 +55,34 @@ beforeAll(async () => {
     views: 1234,
   })
   if (statsErr) throw statsErr
+
+  // Reel de Facebook en la misma publicación: el destino guarda el id del video y la estadística el de la publicación.
+  const { data: fbAccount, error: fbAccErr } = await admin
+    .from('social_accounts')
+    .insert({ brand_id: brandId, network: 'facebook', external_id: randomUUID(), display_name: 'Página MCP prueba' })
+    .select('id')
+    .single()
+  if (fbAccErr) throw fbAccErr
+  const { error: fbTargetErr } = await admin.from('post_targets').insert({
+    post_id: postId,
+    brand_id: brandId,
+    social_account_id: fbAccount.id,
+    format: 'reel',
+    status: 'published',
+    external_id: 'video-9',
+    permalink: 'https://www.facebook.com/reel/9/',
+    published_at: '2030-01-01T18:00:05Z',
+  } as never)
+  if (fbTargetErr) throw fbTargetErr
+  const { error: fbStatsErr } = await admin.from('post_stats').insert({
+    social_account_id: fbAccount.id,
+    brand_id: brandId,
+    external_post_id: 'pagina_9',
+    permalink: 'https://www.facebook.com/reel/9',
+    published_at: '2030-01-01T18:00:05Z',
+    views: 77,
+  } as never)
+  if (fbStatsErr) throw fbStatsErr
 })
 
 afterAll(async () => {
@@ -132,6 +160,10 @@ describe('handleMcp', () => {
     const text = await toolText(member, 'get_post', { post_id: postId })
     expect(text).toContain('Prueba MCP')
     expect(text).toContain('vistas 1,234')
+  })
+
+  it('get_post empareja la estadística del reel de Facebook por enlace', async () => {
+    expect(await toolText(member, 'get_post', { post_id: postId })).toContain('vistas 77')
   })
 
   it('get_post no muestra la publicación a quien no es del equipo', async () => {
