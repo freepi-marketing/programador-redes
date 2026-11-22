@@ -1,6 +1,7 @@
 'use server'
 
 import { redirect } from 'next/navigation'
+import { isAllowedRedirect } from '@/lib/mcp/redirects'
 import { createClient } from '@/lib/supabase/server'
 
 async function decide(formData: FormData, approve: boolean) {
@@ -10,6 +11,11 @@ async function decide(formData: FormData, approve: boolean) {
   const supabase = await createClient()
   const { data: member } = await supabase.rpc('is_team_member')
   if (!member) redirect(back)
+  if (approve) {
+    // La pantalla ya lo filtra, pero el formulario se puede enviar a mano: se vuelve a comprobar a dónde regresa.
+    const { data: details, error: detailsError } = await supabase.auth.oauth.getAuthorizationDetails(id)
+    if (detailsError || !details || ('redirect_uri' in details && !isAllowedRedirect(details.redirect_uri))) redirect(back)
+  }
   const { data, error } = approve
     ? await supabase.auth.oauth.approveAuthorization(id, { skipBrowserRedirect: true })
     : await supabase.auth.oauth.denyAuthorization(id, { skipBrowserRedirect: true })

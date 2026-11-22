@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import { Button, Notice, Wordmark } from '@/components/ui'
+import { isAllowedRedirect, redirectHost } from '@/lib/mcp/redirects'
 import { createClient } from '@/lib/supabase/server'
 import { approveConsent, denyConsent } from './actions'
 
@@ -29,14 +30,27 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   if (error || !data) return <Shell><Notice tone="danger">La solicitud no es válida o ya venció. {RETRY}</Notice></Shell>
   if (!('authorization_id' in data)) redirect(data.redirect_url)
 
+  const host = redirectHost(data.redirect_uri)
+  if (!isAllowedRedirect(data.redirect_uri)) {
+    return (
+      <Shell>
+        <Notice tone="danger">Esta conexión no viene de Claude (regresa a {host}). Por seguridad no se puede autorizar.</Notice>
+        <form>
+          <input type="hidden" name="authorization_id" value={id} />
+          <Button type="submit" variant="ghost" formAction={denyConsent} className="w-full">Rechazar</Button>
+        </form>
+      </Shell>
+    )
+  }
+
   return (
     <Shell>
       <div className="space-y-2">
         <h1 className="text-title text-fg">Conectar {data.client.name || 'Claude'}</h1>
         <p className="text-subtitle text-muted">
-          Quiere acceder al Planner con tu cuenta ({data.user.email}). Podrá ver marcas, calendario y publicaciones, y preparar borradores.
-          Para publicar o eliminar siempre te pedirá confirmación.
+          Quiere acceder al Planner con tu cuenta ({data.user.email}). Podrá ver marcas, calendario, publicaciones y sus números.
         </p>
+        <p className="text-subtitle text-muted">Regresará a {host}.</p>
       </div>
       {failed && <Notice tone="danger">No se pudo completar. Intenta de nuevo o {RETRY.toLowerCase()}</Notice>}
       <form className="space-y-2">
