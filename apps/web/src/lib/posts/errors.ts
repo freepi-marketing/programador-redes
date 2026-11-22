@@ -13,6 +13,7 @@ const MESSAGES: Record<string, string> = {
   target_not_retryable: 'Solo se pueden reintentar destinos fallidos o vencidos.',
   nothing_to_approve: 'No hay nada por aprobar.',
   target_not_in_review: 'Este destino ya no está en revisión.',
+  not_a_draft: 'Solo se pueden cambiar borradores. Esta publicación ya está programada o publicada.',
   invalid_timezone: 'La zona horaria no es válida.',
   not_team_member: 'Tu usuario no pertenece al equipo.',
   invalid_email: 'Ese correo no es válido.',

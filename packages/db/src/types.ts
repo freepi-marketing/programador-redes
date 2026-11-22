@@ -351,6 +351,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"claude_actions": {
+                  Row: {
+                    "args": NonNullable<Json>,"brand_id": string | null,"client_id": string | null,"created_at": string,"entity": string | null,"error": string | null,"id": number,"result": string,"tool": string,"user_email": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "args"?: NonNullable<Json>,"brand_id"?: string | null,"client_id"?: string | null,"created_at"?: string,"entity"?: string | null,"error"?: string | null,"id"?: never,"result": string,"tool": string,"user_email"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "args"?: NonNullable<Json>,"brand_id"?: string | null,"client_id"?: string | null,"created_at"?: string,"entity"?: string | null,"error"?: string | null,"id"?: never,"result"?: string,"tool"?: string,"user_email"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "claude_actions_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"comment_posts": {
                   Row: {
                     "ad_checked_at": string | null,"ad_name": string | null,"ad_seen_at": string | null,"ad_unreadable_until": string | null,"brand_id": string,"caption": string,"comments_read_at": string | null,"external_post_id": string,"is_ad": boolean,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
@@ -880,6 +900,9 @@ isOneToOne: true
               "brand_id": string,"bytes": number,"files": number
             }[]
                            },
+"move_draft":
+{ Args: { "p_post_id": string,"p_scheduled_at": string }; Returns: undefined
+                           },
 "pause_account":
 { Args: { "p_account_id": string,"p_lease_token": string,"p_message": string,"p_target_id": string }; Returns: boolean
                            },
@@ -914,6 +937,9 @@ isOneToOne: true
                            },
 "retry_target_as":
 { Args: { "p_actor": string,"p_target_id": string }; Returns: undefined
+                           },
+"save_claude_draft":
+{ Args: { "p_base_caption": string,"p_brand_id": string,"p_post_id"?: string,"p_scheduled_at"?: string,"p_targets": Json,"p_title"?: string }; Returns: string
                            },
 "save_pauta":
 { Args: { "p_campaigns": Json,"p_data": Json,"p_id": string }; Returns: string
