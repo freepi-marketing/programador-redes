@@ -175,3 +175,11 @@ Subir archivos desde el celular (la app de Claude no puede mandar archivos a un 
 - Local: flujo OAuth completo probado (registro, login, Permitir, token de 1 h con renovación, llamadas al MCP).
 - Ajustes respecto al plan, por la revisión de seguridad: `safeNext` y `safeNextPath` rechazan caracteres de control; GET/DELETE en `/api/mcp` responden 405; la pantalla de permiso solo autoriza regresos a claude.ai, claude.com y localhost, muestra el destino y no se puede incrustar; errores de la base no llegan a Claude; agenda con tope de 200 y fecha validada.
 - Pendiente para 0b: validar que el token venga de un cliente OAuth (claim `client_id`) y no de una sesión del navegador; el reel de Facebook sale sin números aunque Instagram y TikTok sí tienen (revisar cómo se liga `post_stats` en Facebook); mostrar "—" en lugar de 0 cuando una red no da el dato (alcance en TikTok); el link de acceso por correo no conserva `next`.
+
+## Resultado de 0b (2026-11-22)
+
+- Migraciones `20261123000001_claude_drafts` y `20261123000002_claude_actions_client` aplicadas en la nube (`supabase db push --remote`; el CLI v3 apunta a la base local si no se pasa `--remote`).
+- `mcp-0b` unida a `main` (8f33bc7) y desplegada.
+- La conexión existente de claude.ai siguió funcionando sin reconectar (su token trae `client_id`).
+- Reel de Facebook 632feaa5…: ya muestra vistas (10) en lugar de ceros; los datos que Meta no da aparecen como "—".
+- Pendiente de probar desde claude.ai con las herramientas nuevas: list_pending, get_pautas, search_media, list_campaigns, create_draft (borrador "Prueba Claude — borrar" en Freepi) e import_media_from_url con un enlace real de Drive o Dropbox.
