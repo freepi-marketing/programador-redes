@@ -1,5 +1,6 @@
 import { serverEnv } from '@/lib/env'
 import { handleMcp } from '@/lib/mcp/handler'
+import { methodNotAllowed } from '@/lib/mcp/http'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,10 +13,11 @@ export async function POST(req: Request) {
   return handleMcp(req, env())
 }
 
-export async function GET(req: Request) {
-  return handleMcp(req, env())
+// Modo sin sesión: GET abriría un flujo SSE que nunca termina y DELETE no tiene sesión que cerrar.
+export function GET() {
+  return methodNotAllowed()
 }
 
-export async function DELETE(req: Request) {
-  return handleMcp(req, env())
+export function DELETE() {
+  return methodNotAllowed()
 }

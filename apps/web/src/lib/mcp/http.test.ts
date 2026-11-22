@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { authorizationServerMetadataUrl, bearerToken, mcpResourceUrl, protectedResourceMetadata, resourceMetadataUrl, unauthorized } from './http'
+import { authorizationServerMetadataUrl, bearerToken, mcpResourceUrl, methodNotAllowed, protectedResourceMetadata, resourceMetadataUrl, unauthorized } from './http'
 
 describe('bearerToken', () => {
   it('lee el token del encabezado Authorization', () => {
@@ -39,5 +39,15 @@ describe('unauthorized', () => {
     expect(res.status).toBe(401)
     expect(res.headers.get('www-authenticate')).toBe('Bearer resource_metadata="https://planner.test/.well-known/oauth-protected-resource/api/mcp"')
     expect(await res.json()).toEqual({ error: 'unauthorized', error_description: 'Conecta tu cuenta del Planner.' })
+  })
+})
+
+describe('methodNotAllowed', () => {
+  it('responde 405 y dice que solo se acepta POST', async () => {
+    const res = methodNotAllowed()
+    expect(res.status).toBe(405)
+    expect(res.headers.get('allow')).toBe('POST')
+    expect(res.headers.get('content-type')).toContain('application/json')
+    expect(await res.json()).toEqual({ error: 'method_not_allowed' })
   })
 })

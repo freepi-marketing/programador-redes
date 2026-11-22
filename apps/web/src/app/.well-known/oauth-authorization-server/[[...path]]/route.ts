@@ -3,10 +3,21 @@ import { authorizationServerMetadataUrl } from '@/lib/mcp/http'
 
 export const dynamic = 'force-dynamic'
 
+const FAILED = () => Response.json({ error: 'No se pudieron leer los metadatos de Supabase.' }, { status: 502 })
+
 export async function GET() {
-  const res = await fetch(authorizationServerMetadataUrl(serverEnv().NEXT_PUBLIC_SUPABASE_URL), { cache: 'no-store' })
-  if (!res.ok) return Response.json({ error: 'No se pudieron leer los metadatos de Supabase.' }, { status: 502 })
-  return Response.json(await res.json(), {
+  let metadata: unknown
+  try {
+    const res = await fetch(authorizationServerMetadataUrl(serverEnv().NEXT_PUBLIC_SUPABASE_URL), {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) return FAILED()
+    metadata = await res.json()
+  } catch {
+    return FAILED()
+  }
+  return Response.json(metadata, {
     headers: { 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=300' },
   })
 }

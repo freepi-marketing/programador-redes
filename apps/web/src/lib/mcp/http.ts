@@ -44,3 +44,11 @@ export function unauthorized(siteUrl: string): Response {
     },
   })
 }
+
+/** Sin sesiones no hay flujo SSE que abrir con GET ni sesión que cerrar con DELETE: solo POST. */
+export function methodNotAllowed(): Response {
+  return new Response(JSON.stringify({ error: 'method_not_allowed' }), {
+    status: 405,
+    headers: { 'content-type': 'application/json', allow: 'POST' },
+  })
+}
