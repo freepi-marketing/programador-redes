@@ -1,10 +1,25 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import type { Db } from '@programador/db'
-import { TEAM_TZ, dayKeyInTz } from '@/lib/time'
+import { TEAM_TZ, brandLocalToUtc, dayKeyInTz, utcToBrandLocal } from '@/lib/time'
 import { brandWith } from '@/lib/posts/data'
-import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatMedia, formatPautas, formatPending, formatPost } from './format'
-import { AGENDA_LIMIT, readAgenda, readBrands, readBrandTimezone, readCampaigns, readMedia, readPautas, readPending, readPost } from './read'
+import { dbErrorMessage } from '@/lib/posts/errors'
+import { checkDraft, saveClaudeDraft } from '@/lib/posts/operations'
+import { logAction } from './audit'
+import type { McpAuth } from './auth'
+import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatIssues, formatMedia, formatPautas, formatPending, formatPost } from './format'
+import type { McpDeps } from './handler'
+import {
+  AGENDA_LIMIT,
+  readAgenda,
+  readBrands,
+  readBrandTimezone,
+  readCampaigns,
+  readDraftState,
+  readMedia,
+  readPautas,
+  readPending,
+  readPost,
+} from './read'
 
 const INSTRUCTIONS = [
   'Planner del equipo de Freepi: marcas, cuentas de redes, calendario y publicaciones.',
@@ -32,7 +47,9 @@ function isCalendarDate(value: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value
 }
 
-export function buildServer(db: Db): McpServer {
+// deps se usa desde la Tarea 9 (import_media_from_url).
+export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
+  const { db } = auth
   const server = new McpServer({ name: 'planner', version: '0.1.0' }, { instructions: INSTRUCTIONS })
 
   server.registerTool(
@@ -143,6 +160,160 @@ export function buildServer(db: Db): McpServer {
       annotations: { readOnlyHint: true },
     },
     ({ brand_id }) => safe(async () => formatCampaigns(await readCampaigns(db, brand_id))),
+  )
+
+  const FORMAT = z.enum(['post', 'carousel', 'reel', 'story', 'video', 'short', 'photo_carousel'])
+  const LOCAL_DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, 'Usa YYYY-MM-DDTHH:mm en la hora de la marca.')
+  const TARGETS = z.array(z.object({
+    account_id: z.uuid().describe('Cuenta (de list_brands).'),
+    format: FORMAT.optional().describe('Formato; si falta, se elige según los archivos.'),
+    caption_override: z.string().max(5000).optional().describe('Texto propio para esta red; vacío usa el texto base.'),
+  })).min(1).max(10)
+
+  /** Ejecuta una acción que cambia algo y la registra (ok, rechazada o error). */
+  async function act(
+    tool: string,
+    args: Record<string, unknown>,
+    run: () => Promise<{ text: string; brandId?: string | null; entity?: string | null; rejected?: string }>,
+  ) {
+    try {
+      const r = await run()
+      await logAction(db, { clientId: auth.clientId, tool, brandId: r.brandId, entity: r.entity, args, result: r.rejected ? 'rejected' : 'ok', error: r.rejected ?? null })
+      return text(r.text)
+    } catch (err) {
+      console.error('[mcp]', tool, err)
+      await logAction(db, { clientId: auth.clientId, tool, args, result: 'error', error: err instanceof Error ? err.message : String(err) })
+      return { ...text('No se pudo completar en el Planner. Intenta de nuevo en un momento.'), isError: true }
+    }
+  }
+
+  async function accountLabels(brandId: string): Promise<Map<string, string>> {
+    const { data } = await db.from('social_accounts').select('id, network, display_name').eq('brand_id', brandId)
+    return new Map((data ?? []).map((a) => [a.id, `${a.network} ${a.display_name}`]))
+  }
+
+  server.registerTool(
+    'create_draft',
+    {
+      title: 'Crear borrador',
+      description: 'Crea un borrador (no se publica ni se programa). Devuelve su id y los avisos de cada red. Los archivos deben estar ya en la biblioteca (search_media o import_media_from_url).',
+      inputSchema: {
+        brand_id: z.uuid(),
+        caption: z.string().max(5000).describe('Texto base.'),
+        title: z.string().max(200).optional().describe('Nombre corto para reconocerlo en el calendario.'),
+        targets: TARGETS,
+        media_ids: z.array(z.uuid()).max(20).optional().describe('Archivos en orden (ids de search_media).'),
+        date: LOCAL_DATE.optional().describe('Fecha y hora tentativas, en la zona de la marca.'),
+        campaign_id: z.uuid().optional().describe('Campaña de contenido (list_campaigns).'),
+      },
+    },
+    (args) => act('create_draft', args, async () => {
+      const brand = await brandWith(db, args.brand_id)
+      if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+      const mediaIds = args.media_ids ?? []
+      const checked = await checkDraft(db, {
+        brandId: brand.id, caption: args.caption, mediaIds,
+        targets: args.targets.map((t) => ({ accountId: t.account_id, format: t.format, captionOverride: t.caption_override })),
+      })
+      if (!checked.ok) return { text: checked.error, brandId: brand.id, rejected: checked.error }
+      const saved = await saveClaudeDraft(db, {
+        brandId: brand.id, postId: null, caption: args.caption, title: args.title ?? null,
+        scheduledAt: args.date ? brandLocalToUtc(args.date, brand.timezone) : null, mediaIds, campaignId: args.campaign_id ?? null,
+      }, checked.targets)
+      if (!saved.ok) return { text: saved.error, brandId: brand.id, rejected: saved.error }
+      const labels = await accountLabels(brand.id)
+      const formats = checked.targets.map((t) => `${labels.get(t.accountId) ?? t.network} (${t.format})`).join(', ')
+      return {
+        brandId: brand.id,
+        entity: saved.postId,
+        text: [
+          `Borrador creado en ${brand.name} · id ${saved.postId}`,
+          `Redes: ${formats}`,
+          args.date ? `Fecha tentativa: ${args.date} (${brand.timezone})` : 'Sin fecha.',
+          formatIssues(checked.issues, labels),
+          saved.note ?? '',
+          'Para que salga hay que programarlo desde el panel (todavía no se puede desde Claude).',
+        ].filter(Boolean).join('\n'),
+      }
+    }),
+  )
+
+  server.registerTool(
+    'update_draft',
+    {
+      title: 'Editar borrador',
+      description: 'Cambia un borrador. Solo se mandan los campos a cambiar; lo demás se conserva (incluidas opciones de cada red). No sirve para algo programado o publicado.',
+      inputSchema: {
+        post_id: z.uuid(),
+        caption: z.string().max(5000).optional(),
+        title: z.string().max(200).optional(),
+        targets: TARGETS.optional().describe('Reemplaza las redes; las que se mantienen conservan sus opciones.'),
+        media_ids: z.array(z.uuid()).max(20).optional(),
+        date: LOCAL_DATE.nullable().optional().describe('Nueva fecha tentativa; null la quita.'),
+        campaign_id: z.uuid().nullable().optional().describe('null quita la campaña.'),
+      },
+    },
+    (args) => act('update_draft', args, async () => {
+      const state = await readDraftState(db, args.post_id)
+      if (!state) return { text: 'La publicación no existe o no es visible para tu cuenta.', rejected: 'post_not_found' }
+      if (!state.editable) {
+        return { text: dbErrorMessage({ message: 'not_a_draft' }), brandId: state.brandId, entity: args.post_id, rejected: 'not_a_draft' }
+      }
+      const brand = await brandWith(db, state.brandId)
+      if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+      const previous = new Map(state.targets.map((t) => [t.accountId, t]))
+      const targets = args.targets
+        ? args.targets.map((t) => ({
+            accountId: t.account_id,
+            format: t.format ?? previous.get(t.account_id)?.format,
+            captionOverride: t.caption_override ?? previous.get(t.account_id)?.captionOverride,
+            options: previous.get(t.account_id)?.options,
+          }))
+        : state.targets
+      const caption = args.caption ?? state.caption
+      const mediaIds = args.media_ids ?? state.mediaIds
+      const checked = await checkDraft(db, { brandId: brand.id, caption, mediaIds, targets })
+      if (!checked.ok) return { text: checked.error, brandId: brand.id, entity: args.post_id, rejected: checked.error }
+      const scheduledAt = args.date === undefined ? state.scheduledAt : args.date === null ? null : brandLocalToUtc(args.date, brand.timezone)
+      const saved = await saveClaudeDraft(db, {
+        brandId: brand.id, postId: args.post_id, caption, title: args.title ?? null, scheduledAt, mediaIds,
+        // undefined: no tocar; null: quitarla ('' para saveClaudeDraft); un id: ligarla.
+        campaignId: args.campaign_id === undefined ? null : (args.campaign_id ?? ''),
+      }, checked.targets)
+      if (!saved.ok) return { text: saved.error, brandId: brand.id, entity: args.post_id, rejected: saved.error }
+      return {
+        brandId: brand.id,
+        entity: args.post_id,
+        text: [`Borrador actualizado · id ${args.post_id}`, formatIssues(checked.issues, await accountLabels(brand.id)), saved.note ?? ''].filter(Boolean).join('\n'),
+      }
+    }),
+  )
+
+  server.registerTool(
+    'move_draft',
+    {
+      title: 'Mover borrador',
+      description: 'Cambia la fecha tentativa de un borrador (hora de la marca). No sirve para algo programado.',
+      inputSchema: { post_id: z.uuid(), date: LOCAL_DATE.nullable().describe('Nueva fecha; null la quita.') },
+    },
+    (args) => act('move_draft', args, async () => {
+      const state = await readDraftState(db, args.post_id)
+      if (!state) return { text: 'La publicación no existe o no es visible para tu cuenta.', rejected: 'post_not_found' }
+      const brand = await brandWith(db, state.brandId)
+      if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+      const scheduledAt = args.date === null ? null : brandLocalToUtc(args.date, brand.timezone)
+      if (scheduledAt && Date.parse(scheduledAt) <= Date.now()) return { text: 'La fecha ya pasó.', brandId: brand.id, entity: args.post_id, rejected: 'past' }
+      // Los tipos generados no marcan p_scheduled_at como opcional, pero la función acepta null (quita la fecha).
+      const { error } = await db.rpc('move_draft', { p_post_id: args.post_id, p_scheduled_at: scheduledAt as unknown as string })
+      if (error) return { text: dbErrorMessage(error), brandId: brand.id, entity: args.post_id, rejected: dbErrorMessage(error) }
+      return {
+        brandId: brand.id,
+        entity: args.post_id,
+        text: scheduledAt
+          ? `Borrador movido al ${utcToBrandLocal(scheduledAt, brand.timezone).replace('T', ' ')} (${brand.timezone}).`
+          : 'Se quitó la fecha del borrador.',
+      }
+    }),
   )
 
   return server

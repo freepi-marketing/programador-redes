@@ -120,12 +120,16 @@ describe('handleMcp', () => {
     expect(body.result.serverInfo.name).toBe('planner')
   })
 
-  it('lista las tres herramientas de solo lectura', async () => {
+  it('lista las herramientas y marca las de solo lectura', async () => {
     const res = await call(member, 'tools/list')
     const body = await res.json()
     const tools = body.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
-    expect(tools.map((t) => t.name).sort()).toEqual(['get_agenda', 'get_post', 'list_brands'])
-    expect(tools.every((t) => t.annotations?.readOnlyHint)).toBe(true)
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_pending', 'move_draft', 'search_media', 'update_draft',
+    ])
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual([
+      'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_pending', 'search_media',
+    ])
   })
 
   it('list_brands muestra la marca a quien es del equipo', async () => {

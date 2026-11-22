@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatMedia, formatPautas, formatPending, formatPost, type AgendaPost, type PostDetail } from './format'
+import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatIssues, formatMedia, formatPautas, formatPending, formatPost, type AgendaPost, type PostDetail } from './format'
 
 const TZ = 'America/Mexico_City'
 
@@ -158,5 +158,13 @@ describe('formatCampaigns', () => {
   it('lista campañas con fechas y estado', () => {
     expect(formatCampaigns([{ id: 'c1', brand: 'SEAL', name: 'Melbourne', objective: 'Leads', startsOn: '2026-11-01', endsOn: '2026-11-30', status: 'active' }]))
       .toBe('Campañas (1)\n  · SEAL · Melbourne · 2026-11-01 al 2026-11-30 · activa · Leads · id c1')
+  })
+})
+
+describe('formatIssues', () => {
+  it('agrupa avisos por cuenta y separa los que impiden programar', () => {
+    expect(formatIssues({ a1: [{ severity: 'error', code: 'x', message: 'Falta archivo' }, { severity: 'warning', code: 'y', message: 'Texto largo' }] }, new Map([['a1', 'instagram @freeby']])))
+      .toBe('Avisos:\n  · instagram @freeby: ✗ Falta archivo; ⚠ Texto largo\nLos marcados con ✗ hay que corregirlos antes de programar.')
+    expect(formatIssues({ a1: [] }, new Map())).toBe('Sin avisos: listo para programar cuando quieras.')
   })
 })

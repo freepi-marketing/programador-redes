@@ -1,3 +1,4 @@
+import type { Issue } from '@programador/publishers/rules'
 import { STATUS_LABEL, type TargetStatus } from '@/lib/posts/status'
 import { brandLocalToUtc, dayKeyInTz, shiftDay, timeInTz } from '@/lib/time'
 
@@ -232,4 +233,15 @@ export function formatCampaigns(items: CampaignSummary[]): string {
     `Campañas (${items.length})`,
     ...items.map((c) => `  · ${c.brand} · ${c.name} · ${c.startsOn} al ${c.endsOn} · ${CAMPAIGN_STATUS[c.status] ?? c.status}${c.objective ? ` · ${c.objective}` : ''} · id ${c.id}`),
   ].join('\n')
+}
+
+export function formatIssues(issues: Record<string, Issue[]>, labels: Map<string, string>): string {
+  const withIssues = Object.entries(issues).filter(([, list]) => list.length)
+  if (!withIssues.length) return 'Sin avisos: listo para programar cuando quieras.'
+  const lines = ['Avisos:']
+  for (const [accountId, list] of withIssues) {
+    lines.push(`  · ${labels.get(accountId) ?? accountId}: ${list.map((i) => `${i.severity === 'error' ? '✗' : '⚠'} ${i.message}`).join('; ')}`)
+  }
+  if (withIssues.some(([, list]) => list.some((i) => i.severity === 'error'))) lines.push('Los marcados con ✗ hay que corregirlos antes de programar.')
+  return lines.join('\n')
 }

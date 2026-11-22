@@ -20,7 +20,7 @@ export interface McpDeps {
 export async function handleMcp(req: Request, env: McpEnv, deps: McpDeps = {}): Promise<Response> {
   const auth = await authenticate(req, env)
   if (!auth) return unauthorized(env.siteUrl)
-  const server = buildServer(auth.db)
+  const server = buildServer(auth, deps)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   await server.connect(transport)
   // Con enableJsonResponse la respuesta sale completa; el servidor de esta petición no guarda nada más.

@@ -1,4 +1,5 @@
 import type { Db } from '@programador/db'
+import type { Format } from '@programador/publishers/rules'
 import { TEAM_TZ } from '@/lib/time'
 import type { TargetStatus } from '@/lib/posts/status'
 import { MEDIA_META_COLUMNS, toMediaMeta, type MediaMetaRow } from '@/lib/posts/data'
@@ -284,4 +285,50 @@ export async function readCampaigns(db: Db, brandId?: string): Promise<CampaignS
     id: c.id, brand: (c.brands as { name: string } | null)?.name ?? '', name: c.name, objective: c.objective,
     startsOn: c.starts_on, endsOn: c.ends_on, status: c.status,
   }))
+}
+
+export interface DraftState {
+  brandId: string
+  caption: string
+  title: string | null
+  scheduledAt: string | null
+  campaignId: string | null
+  editable: boolean
+  mediaIds: string[]
+  targets: { accountId: string; format: Format; captionOverride: string; options: Record<string, unknown> }[]
+}
+
+export async function readDraftState(db: Db, postId: string): Promise<DraftState | null> {
+  type Row = {
+    brand_id: string
+    base_caption: string
+    title: string | null
+    scheduled_at: string | null
+    campaign_id: string | null
+    post_targets: {
+      social_account_id: string
+      format: Format
+      caption_override: string | null
+      options: Record<string, unknown> | null
+      status: string
+      post_target_media: { media_asset_id: string; position: number }[]
+    }[]
+  }
+  const { data, error } = await db.from('posts')
+    .select('brand_id, base_caption, title, scheduled_at, campaign_id, post_targets(social_account_id, format, caption_override, options, status, post_target_media(media_asset_id, position))')
+    .eq('id', postId).returns<Row[]>().maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  const first = data.post_targets[0]
+  return {
+    brandId: data.brand_id,
+    caption: data.base_caption,
+    title: data.title,
+    scheduledAt: data.scheduled_at,
+    campaignId: data.campaign_id,
+    editable: data.post_targets.every((t) => t.status === 'draft'),
+    // El panel usa los mismos archivos en todos los destinos.
+    mediaIds: first ? [...first.post_target_media].sort((a, b) => a.position - b.position).map((m) => m.media_asset_id) : [],
+    targets: data.post_targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '', options: t.options ?? {} })),
+  }
 }
