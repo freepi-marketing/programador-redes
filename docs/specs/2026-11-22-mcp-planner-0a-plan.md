@@ -121,7 +121,7 @@ describe('URLs', () => {
   it('quita la diagonal final del sitio', () => {
     expect(mcpResourceUrl('https://planner.test/')).toBe('https://planner.test/api/mcp')
     expect(resourceMetadataUrl('https://planner.test')).toBe('https://planner.test/.well-known/oauth-protected-resource/api/mcp')
-    expect(authorizationServerMetadataUrl('https://x.supabase.co/')).toBe('https://x.supabase.co/.well-known/oauth-authorization-server/auth/v1')
+    expect(authorizationServerMetadataUrl('https://x.supabase.co/')).toBe('https://x.supabase.co/auth/v1/.well-known/oauth-authorization-server')
   })
 })
 
@@ -176,9 +176,9 @@ export function resourceMetadataUrl(siteUrl: string): string {
   return `${trim(siteUrl)}/.well-known/oauth-protected-resource/api/mcp`
 }
 
-/** Dónde publica Supabase los metadatos de su servidor OAuth (RFC 8414 con la ruta /auth/v1). */
+/** Dónde publica Supabase los metadatos de su servidor OAuth (comprobado en local: la forma /auth/v1/.well-known/…; la forma RFC 8414 con la ruta insertada da 404). */
 export function authorizationServerMetadataUrl(supabaseUrl: string): string {
-  return `${trim(supabaseUrl)}/.well-known/oauth-authorization-server/auth/v1`
+  return `${trim(supabaseUrl)}/auth/v1/.well-known/oauth-authorization-server`
 }
 
 /** Metadatos del recurso protegido (RFC 9728): le dicen a Claude dónde pedir el token. */
