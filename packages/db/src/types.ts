@@ -353,14 +353,14 @@ isOneToOne: false
                   ]
                 },"claude_actions": {
                   Row: {
-                    "args": NonNullable<Json>,"brand_id": string | null,"client_id": string | null,"created_at": string,"entity": string | null,"error": string | null,"id": number,"result": string,"tool": string,"user_email": string,"user_id": string
+                    "args": NonNullable<Json>,"brand_id": string | null,"client_id": string | null,"created_at": string,"entity": string | null,"error": string | null,"id": number,"result": string,"tool": string,"user_email": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "args"?: NonNullable<Json>,"brand_id"?: string | null,"client_id"?: string | null,"created_at"?: string,"entity"?: string | null,"error"?: string | null,"id"?: never,"result": string,"tool": string,"user_email"?: string,"user_id"?: string
+                    "args"?: NonNullable<Json>,"brand_id"?: string | null,"client_id"?: string | null,"created_at"?: string,"entity"?: string | null,"error"?: string | null,"id"?: never,"result": string,"tool": string,"user_email"?: string,"user_id"?: string | null
                   }
                   Update: {
-                    "args"?: NonNullable<Json>,"brand_id"?: string | null,"client_id"?: string | null,"created_at"?: string,"entity"?: string | null,"error"?: string | null,"id"?: never,"result"?: string,"tool"?: string,"user_email"?: string,"user_id"?: string
+                    "args"?: NonNullable<Json>,"brand_id"?: string | null,"client_id"?: string | null,"created_at"?: string,"entity"?: string | null,"error"?: string | null,"id"?: never,"result"?: string,"tool"?: string,"user_email"?: string,"user_id"?: string | null
                   }
                   Relationships: [
                     {

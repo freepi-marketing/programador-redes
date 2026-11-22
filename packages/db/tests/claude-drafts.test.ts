@@ -72,18 +72,34 @@ describe('move_draft', () => {
 })
 
 describe('claude_actions', () => {
-  it('cada quien registra sus acciones y el equipo las lee', async () => {
-    const { error } = await member.from('claude_actions').insert({ tool: 'create_draft', brand_id: brandId, result: 'ok', args: { a: 1 } })
+  // Las inserciones con token de cliente OAuth (el MCP) se prueban en apps/web (pnpm test:web-int).
+  it('el equipo lee el registro', async () => {
+    const { error } = await admin.from('claude_actions').insert({ tool: 'create_draft', brand_id: brandId, result: 'ok', args: { a: 1 }, user_email: 'x@example.com' })
     expect(error).toBeNull()
     const { data } = await member.from('claude_actions').select('tool, user_email, result').eq('brand_id', brandId)
-    expect(data?.[0]).toMatchObject({ tool: 'create_draft', result: 'ok' })
-    expect(data?.[0].user_email).toMatch(/@example\.com$/)
+    expect(data?.[0]).toMatchObject({ tool: 'create_draft', result: 'ok', user_email: 'x@example.com' })
   })
 
-  it('no se puede registrar a nombre de otra persona ni lo lee alguien fuera del equipo', async () => {
-    const { error } = await member.from('claude_actions').insert({ tool: 'x', result: 'ok', user_id: randomUUID() } as never)
+  it('una sesión normal (sin client_id en el token) no puede registrar', async () => {
+    const { error } = await member.from('claude_actions').insert({ tool: 'create_draft', brand_id: brandId, result: 'ok', args: {} })
     expect(error).not.toBeNull()
+  })
+
+  it('no se puede fijar client_id ni registrar a nombre de otra persona, y alguien fuera del equipo no lo lee', async () => {
+    expect((await member.from('claude_actions').insert({ tool: 'x', result: 'ok', client_id: 'falso' } as never)).error).not.toBeNull()
+    expect((await member.from('claude_actions').insert({ tool: 'x', result: 'ok', user_id: randomUUID() } as never)).error).not.toBeNull()
     const { data } = await outsider.from('claude_actions').select('id')
     expect(data ?? []).toEqual([])
+  })
+
+  it('borrar a la persona deja el registro sin user_id', async () => {
+    const { data: created, error: userErr } = await admin.auth.admin.createUser({ email: `baja-${randomUUID().slice(0, 8)}@example.com`, email_confirm: true })
+    if (userErr) throw userErr
+    const { data: row, error } = await admin.from('claude_actions')
+      .insert({ tool: 'create_draft', brand_id: brandId, result: 'ok', user_id: created.user.id, user_email: created.user.email! }).select('id').single()
+    expect(error).toBeNull()
+    await admin.auth.admin.deleteUser(created.user.id)
+    const { data } = await admin.from('claude_actions').select('user_id, user_email').eq('id', row!.id).single()
+    expect(data).toEqual({ user_id: null, user_email: created.user.email })
   })
 })

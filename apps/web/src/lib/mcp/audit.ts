@@ -22,13 +22,15 @@ export function sanitizeArgs(args: Record<string, unknown>): Record<string, unkn
   return out
 }
 
-/** Registra una acción de Claude. Si el registro falla no se tumba la acción: solo se deja en el log del servidor. */
+/**
+ * Registra una acción de Claude. user_id, user_email y client_id los pone la base desde el token (solo tokens de
+ * cliente OAuth pueden registrar). Si el registro falla no se tumba la acción: solo se deja en el log del servidor.
+ */
 export async function logAction(
   db: Db,
-  entry: { clientId: string; tool: string; brandId?: string | null; entity?: string | null; args: Record<string, unknown>; result: ActionResult; error?: string | null },
+  entry: { tool: string; brandId?: string | null; entity?: string | null; args: Record<string, unknown>; result: ActionResult; error?: string | null },
 ): Promise<void> {
   const { error } = await db.from('claude_actions').insert({
-    client_id: entry.clientId,
     tool: entry.tool,
     brand_id: entry.brandId ?? null,
     entity: entry.entity ?? null,

@@ -177,11 +177,11 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
   ) {
     try {
       const r = await run()
-      await logAction(db, { clientId: auth.clientId, tool, brandId: r.brandId, entity: r.entity, args, result: r.rejected ? 'rejected' : 'ok', error: r.rejected ?? null })
+      await logAction(db, { tool, brandId: r.brandId, entity: r.entity, args, result: r.rejected ? 'rejected' : 'ok', error: r.rejected ?? null })
       return text(r.text)
     } catch (err) {
       console.error('[mcp]', tool, err)
-      await logAction(db, { clientId: auth.clientId, tool, args, result: 'error', error: err instanceof Error ? err.message : String(err) })
+      await logAction(db, { tool, args, result: 'error', error: err instanceof Error ? err.message : String(err) })
       return { ...text('No se pudo completar en el Planner. Intenta de nuevo en un momento.'), isError: true }
     }
   }
