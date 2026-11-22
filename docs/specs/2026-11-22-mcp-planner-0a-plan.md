@@ -1364,7 +1364,7 @@ En el panel de Supabase del proyecto `uakhgvrxjucjfzybkqch`:
 Verificación (desde la Mac):
 
 ```bash
-curl -s https://uakhgvrxjucjfzybkqch.supabase.co/.well-known/oauth-authorization-server/auth/v1 | head -c 300
+curl -s https://uakhgvrxjucjfzybkqch.supabase.co/auth/v1/.well-known/oauth-authorization-server | head -c 300
 ```
 
 Esperado: JSON con `registration_endpoint`.
