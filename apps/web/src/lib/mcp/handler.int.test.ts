@@ -8,6 +8,8 @@ let outsider: string
 let brandId: string
 let emptyBrandId: string
 let postId: string
+let accountId: string
+let mediaId: string
 const brandName = `MCP prueba ${randomUUID().slice(0, 8)}`
 
 beforeAll(async () => {
@@ -29,6 +31,7 @@ beforeAll(async () => {
     .select('id')
     .single()
   if (accErr) throw accErr
+  accountId = account.id
   const { data: post, error: postErr } = await admin
     .from('posts')
     .insert({ brand_id: brandId, scheduled_at: '2030-01-01T18:00:00Z', base_caption: 'Prueba MCP' })
@@ -83,12 +86,42 @@ beforeAll(async () => {
     views: 77,
   } as never)
   if (fbStatsErr) throw fbStatsErr
+  // 0b: archivo listo, destino fallido, pauta y campaña.
+  const { data: media, error: mediaErr } = await admin
+    .from('media_assets')
+    .insert({
+      brand_id: brandId, storage_path: `${brandId}/m1/foto.jpg`, kind: 'image', mime: 'image/jpeg', size_bytes: 1000,
+      uploaded_at: new Date().toISOString(), probed_at: new Date().toISOString(), publish_mime: 'image/jpeg', publish_size_bytes: 1000, width: 1080, height: 1350,
+    })
+    .select('id')
+    .single()
+  if (mediaErr) throw mediaErr
+  mediaId = media.id
+  const { data: failedPost, error: failedPostErr } = await admin
+    .from('posts')
+    .insert({ brand_id: brandId, scheduled_at: '2030-01-02T18:00:00Z', base_caption: 'Fallida MCP' })
+    .select('id')
+    .single()
+  if (failedPostErr) throw failedPostErr
+  const { error: failedTargetErr } = await admin.from('post_targets').insert({
+    post_id: failedPost.id, brand_id: brandId, social_account_id: accountId, format: 'post', status: 'failed', last_error: 'Token vencido',
+  } as never)
+  if (failedTargetErr) throw failedTargetErr
+  const { error: pautaErr } = await admin.from('pautas').insert({ brand_id: brandId, name: 'Pauta MCP', platform: 'meta', price: 0 })
+  if (pautaErr) throw pautaErr
+  const { error: campErr } = await admin.from('campaigns').insert({ brand_id: brandId, name: 'Campaña MCP', starts_on: '2030-01-01', ends_on: '2030-01-31' })
+  if (campErr) throw campErr
 })
 
 afterAll(async () => {
   // Borrar la marca arrastra cuentas, publicaciones, destinos y números (on delete cascade).
   const brands = [brandId, emptyBrandId].filter(Boolean)
-  if (brands.length) await admin.from('brands').delete().in('id', brands)
+  if (brands.length) {
+    await admin.from('claude_actions').delete().in('brand_id', brands)
+    // La pauta tiene on delete restrict: se borra antes que la marca.
+    await admin.from('pautas').delete().in('brand_id', brands)
+    await admin.from('brands').delete().in('id', brands)
+  }
   await cleanupUsers()
 })
 
@@ -181,6 +214,44 @@ describe('handleMcp', () => {
   it('get_post de un id que no existe', async () => {
     expect(await toolText(member, 'get_post', { post_id: randomUUID() })).toBe('La publicación no existe o no es visible para tu cuenta.')
   })
+  it('list_pending muestra el destino fallido', async () => {
+    const text = await toolText(member, 'list_pending')
+    expect(text).toContain(brandName)
+    expect(text).toContain('Token vencido')
+  })
+
+  it('get_pautas y list_campaigns encuentran lo sembrado', async () => {
+    expect(await toolText(member, 'get_pautas', { brand_id: brandId, search: 'mcp' })).toContain('Pauta MCP')
+    expect(await toolText(member, 'list_campaigns', { brand_id: brandId })).toContain('Campaña MCP')
+  })
+
+  it('search_media da el id del archivo', async () => {
+    expect(await toolText(member, 'search_media', { brand_id: brandId, search: 'foto' })).toContain(`id ${mediaId}`)
+  })
+
+  it('create_draft, update_draft y move_draft dejan un borrador de Claude y su registro', async () => {
+    const created = await toolText(member, 'create_draft', { brand_id: brandId, caption: 'Hecho por Claude', title: 'Prueba', targets: [{ account_id: accountId }], media_ids: [mediaId] })
+    expect(created).toContain('Borrador creado')
+    const id = created.match(/id ([0-9a-f-]{36})/)![1]
+    expect(await toolText(member, 'get_post', { post_id: id })).toContain('Creada por Claude')
+
+    expect(await toolText(member, 'update_draft', { post_id: id, caption: 'Editado' })).toContain('Borrador actualizado')
+    expect(await toolText(member, 'move_draft', { post_id: id, date: '2030-03-01T10:00' })).toContain('Borrador movido al 2030-03-01 10:00')
+
+    const { data: log } = await admin.from('claude_actions').select('tool, result').eq('entity', id).order('id')
+    expect(log?.map((l) => `${l.tool}:${l.result}`)).toEqual(['create_draft:ok', 'update_draft:ok', 'move_draft:ok'])
+  })
+
+  it('update_draft rechaza algo publicado y lo registra como rechazado', async () => {
+    expect(await toolText(member, 'update_draft', { post_id: postId, caption: 'x' })).toContain('Solo se pueden cambiar borradores')
+    const { data: log } = await admin.from('claude_actions').select('result').eq('entity', postId).eq('tool', 'update_draft')
+    expect(log?.[0].result).toBe('rejected')
+  })
+
+  it('alguien fuera del equipo no puede crear borradores', async () => {
+    expect(await toolText(outsider, 'create_draft', { brand_id: brandId, caption: 'x', targets: [{ account_id: accountId }] })).toBe('Marca no encontrada.')
+  })
+
   it('import_media_from_url trae el archivo con la dependencia y lo registra sin la query del enlace', async () => {
     const assetId = randomUUID()
     const importMedia = vi.fn(async () => ({ ok: true as const, assetId, name: 'clip.mp4', kind: 'video' as const, sizeBytes: 12_300_000 }))
