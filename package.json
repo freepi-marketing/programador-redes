@@ -7,6 +7,7 @@
     "dev:worker": "pnpm --filter @programador/worker dev",
     "test": "pnpm -r test",
     "test:db": "scripts/with-supabase-env.sh pnpm --filter @programador/db test:integration",
+    "test:web-int": "scripts/with-supabase-env.sh pnpm --filter @programador/web test:integration",
     "db:types": "supabase gen types typescript --local > packages/db/src/types.ts",
     "typecheck": "pnpm -r typecheck"
   },
