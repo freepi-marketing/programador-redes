@@ -6,6 +6,7 @@ import { topCollaborators } from './collaborators'
 import { BOARD_COLUMNS, sortBoardItems, statusesOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
 import { needsApproval, type TargetStatus } from './status'
+import { MEDIA_META_COLUMNS, toMediaMeta, type MediaMetaRow } from './data'
 
 export interface BrandLite { id: string; name: string; color: string; timezone: string }
 export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string; avatar_url: string | null }
@@ -83,40 +84,19 @@ export async function withAvatars<T extends { id: string; avatar_url: string | n
   return Promise.all(accounts.map(async (a) => ({ ...a, avatar_url: await storage.presignGet(`avatars/${a.id}.jpg`) })))
 }
 
-const MEDIA_COLUMNS = 'id, kind, width, height, duration_sec, publish_mime, publish_size_bytes, video_codec, probed_at, probe_error, thumbnail_path, storage_path, purged_at'
+const MEDIA_COLUMNS = `${MEDIA_META_COLUMNS}, thumbnail_path, storage_path`
 
-interface MediaRow {
-  id: string
-  kind: 'image' | 'video'
-  width: number | null
-  height: number | null
-  duration_sec: number | string | null
-  publish_mime: string | null
-  publish_size_bytes: number | null
-  video_codec: string | null
-  probed_at: string | null
-  probe_error: string | null
+interface MediaRow extends MediaMetaRow {
   thumbnail_path: string | null
   storage_path: string
-  purged_at: string | null
 }
 
 async function toLibraryItems(rows: MediaRow[]): Promise<LibraryItem[]> {
   const thumbs = await signedThumbs(rows.map((r) => r.thumbnail_path))
   return rows.map((r) => ({
-    id: r.id,
+    ...toMediaMeta(r),
     name: r.storage_path.split('/').pop() ?? r.id,
     thumbUrl: r.thumbnail_path ? thumbs.get(r.thumbnail_path) ?? null : null,
-    ready: Boolean(r.probed_at && r.publish_mime && !r.probe_error && !r.purged_at),
-    purged: Boolean(r.purged_at),
-    failed: Boolean(r.probe_error),
-    kind: r.kind,
-    mime: r.publish_mime ?? '',
-    width: r.width ?? 0,
-    height: r.height ?? 0,
-    durationSec: r.duration_sec === null ? null : Number(r.duration_sec),
-    sizeBytes: r.publish_size_bytes ?? 0,
-    videoCodec: r.video_codec,
   }))
 }
 
