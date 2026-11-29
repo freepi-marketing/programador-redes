@@ -371,6 +371,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"claude_confirmations": {
+                  Row: {
+                    "action": string,"client_id": string,"created_at": string,"expires_at": string,"fingerprint": string,"id": string,"post_id": string,"scheduled_at": string | null,"used_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"client_id": string,"created_at"?: string,"expires_at"?: string,"fingerprint": string,"id"?: string,"post_id": string,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "action"?: string,"client_id"?: string,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string,"id"?: string,"post_id"?: string,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "claude_confirmations_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: false
+      referencedRelation: "posts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"comment_posts": {
                   Row: {
                     "ad_checked_at": string | null,"ad_name": string | null,"ad_seen_at": string | null,"ad_unreadable_until": string | null,"brand_id": string,"caption": string,"comments_read_at": string | null,"external_post_id": string,"is_ad": boolean,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
@@ -839,6 +859,9 @@ isOneToOne: true
               "id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_attempts": number,"size_bytes": number,"storage_path": string
             }[]
                            },
+"confirm_action":
+{ Args: { "p_confirmation_id": string }; Returns: Json
+                           },
 "count_new_comments":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -905,6 +928,12 @@ isOneToOne: true
                            },
 "pause_account":
 { Args: { "p_account_id": string,"p_lease_token": string,"p_message": string,"p_target_id": string }; Returns: boolean
+                           },
+"post_fingerprint":
+{ Args: { "p_post_id": string }; Returns: string
+                           },
+"prepare_confirmation":
+{ Args: { "p_action": string,"p_post_id": string,"p_scheduled_at"?: string }; Returns: string
                            },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number

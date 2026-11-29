@@ -1,0 +1,46 @@
+import { beforeAll, describe, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import type { Db } from '../src/client'
+import { admin, signedInClient } from './helpers'
+
+// La sesión con contraseña no trae client_id: es el panel, no Claude. El flujo con token OAuth
+// se prueba en apps/web/src/lib/mcp/confirm.int.test.ts.
+let member: Db
+let outsider: Db
+let postId: string
+
+beforeAll(async () => {
+  member = await signedInClient({ allowed: true })
+  outsider = await signedInClient({ allowed: false })
+  const { data: brand, error } = await admin.from('brands').insert({ name: `Prueba confirmar ${randomUUID().slice(0, 6)}` }).select('id').single()
+  if (error) throw error
+  const { data: post, error: postErr } = await admin.from('posts').insert({ brand_id: brand.id, base_caption: 'x' }).select('id').single()
+  if (postErr) throw postErr
+  postId = post.id
+})
+
+describe('prepare_confirmation', () => {
+  it('rechaza una sesión que no viene de un cliente OAuth', async () => {
+    const { error } = await member.rpc('prepare_confirmation', { p_action: 'unschedule', p_post_id: postId })
+    expect(error?.message).toContain('oauth_client_required')
+  })
+
+  it('rechaza a alguien fuera del equipo', async () => {
+    const { error } = await outsider.rpc('prepare_confirmation', { p_action: 'unschedule', p_post_id: postId })
+    expect(error).not.toBeNull()
+  })
+})
+
+describe('confirm_action', () => {
+  it('no encuentra una confirmación que no existe', async () => {
+    const { error } = await member.rpc('confirm_action', { p_confirmation_id: randomUUID() })
+    expect(error?.message).toContain('confirmation_not_found')
+  })
+
+  it('la tabla no se puede escribir directo', async () => {
+    const { error } = await member.from('claude_confirmations').insert({
+      user_id: randomUUID(), client_id: 'x', action: 'approve', post_id: postId, fingerprint: 'x',
+    } as never)
+    expect(error).not.toBeNull()
+  })
+})
