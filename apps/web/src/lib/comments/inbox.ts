@@ -29,11 +29,18 @@ export interface InboxFilters { brandId: string | null; network: StatsNetwork | 
 
 /** Sin 'server-only' ni cookies: el panel le da su cliente y el MCP el del token de Claude. RLS decide qué se ve. */
 export async function readInbox(supabase: Db, { brandId, network, status, origin }: InboxFilters) {
-  const { data: accountRows, error: accountsError } = await supabase
+  let accountsQuery = supabase
     .from('social_accounts')
     .select('id, brand_id, network, external_id, display_name, comments_error, comments_synced_at')
-    .in('network', [...NETWORKS])
+    .in('network', network ? [network] : [...NETWORKS])
     .order('id')
+  // Con marca, solo sus cuentas reales (y las mismas en otras marcas): PostgREST corta en 1000 filas.
+  if (brandId) {
+    const { data: own, error: ownError } = await supabase.from('social_accounts').select('external_id').eq('brand_id', brandId)
+    if (ownError) throw new Error(ownError.message)
+    accountsQuery = accountsQuery.in('external_id', [...new Set((own ?? []).map((a) => a.external_id))])
+  }
+  const { data: accountRows, error: accountsError } = await accountsQuery
   if (accountsError) throw new Error(accountsError.message)
   const all = (accountRows ?? []) as InboxAccount[]
 
