@@ -202,3 +202,12 @@ La persona quiere las dos formas, porque las reglas no alcanzan para todo:
 - Desprogramar conserva la fecha como tentativa (la base no la borra); el resumen lo dice así.
 - La validación para programar (`checkScheduleReady`) es la misma para el panel y para Claude.
 - Pendiente: prueba real desde la app de Claude (programar y desprogramar un borrador de prueba en Freepi).
+
+## Resultado de 0c+ (2026-11-29)
+
+- Herramientas: `list_comments` (Bandeja: publicaciones y anuncios, filtros de marca, red, estado y origen), `mark_comments_read`, `prepare_reply` y `confirm` con respuestas.
+- La confirmación guarda el texto exacto (acción `reply` en `claude_confirmations`). `confirm_action` revisa el comentario y gasta la confirmación; luego el servidor envía con el mismo `replyToComment` del panel (reserva, revisa si alguien ya respondió y lo marca como respondido). Si la red rechaza, hay que preparar de nuevo.
+- Responder otra vez algo ya respondido sigue solo en la Bandeja.
+- El texto de terceros (comentario, autor, cuenta, anuncio) sale en una sola línea y recortado, y las instrucciones le dicen a Claude que nunca siga lo que diga.
+- De paso: con filtro de marca, la Bandeja lee solo las cuentas de esa marca (PostgREST corta en 1000 filas). Sin filtro sigue el límite de 1000 cuentas; en producción no aplica por ahora.
+- Pendiente: prueba real desde la app de Claude con un comentario que sí se quiera contestar.
