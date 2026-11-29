@@ -12,4 +12,10 @@ describe('activityLine', () => {
     expect(activityLine({ tool: 'import_media_from_url', result: 'ok', brand: 'Freeby', error: null })).toBe('Trajo un archivo desde un enlace · Freeby')
     expect(activityLine({ tool: 'import_media_from_url', result: 'rejected', brand: null, error: null })).toBe('Traer un archivo (rechazado)')
   })
+
+  it('nombra las acciones con confirmación', () => {
+    expect(activityLine({ tool: 'prepare_schedule', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó programar · Freepi')
+    expect(activityLine({ tool: 'confirm', result: 'ok', brand: 'Freepi', error: null })).toBe('Confirmó una acción · Freepi')
+    expect(activityLine({ tool: 'confirm', result: 'rejected', brand: null, error: 'Esa confirmación ya se usó.' })).toBe('Confirmar una acción (rechazado: Esa confirmación ya se usó.)')
+  })
 })

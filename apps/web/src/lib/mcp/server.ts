@@ -3,9 +3,10 @@ import { z } from 'zod'
 import { TEAM_TZ, brandLocalToUtc, dayKeyInTz, utcToBrandLocal } from '@/lib/time'
 import { brandWith } from '@/lib/posts/data'
 import { dbErrorMessage } from '@/lib/posts/errors'
-import { checkDraft, saveClaudeDraft } from '@/lib/posts/operations'
+import { checkDraft, checkScheduleReady, saveClaudeDraft } from '@/lib/posts/operations'
 import { logAction } from './audit'
 import type { McpAuth } from './auth'
+import { actionProblem, formatConfirmation, type ConfirmAction } from './confirm-rules'
 import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatIssues, formatMedia, formatPautas, formatPending, formatPost } from './format'
 import type { McpDeps } from './handler'
 import {
@@ -25,6 +26,8 @@ const INSTRUCTIONS = [
   'Planner del equipo de Freepi: marcas, cuentas de redes, calendario y publicaciones.',
   'Las fechas y horas están en la zona de cada marca; sin marca, en America/Mexico_City.',
   'Usa list_brands para conocer los ids de marca y de cuenta (create_draft pide ids de cuenta) y get_agenda para ver qué sale. Los ids de publicación aparecen en la agenda.',
+  'Para programar, publicar ya, cambiar fecha, desprogramar o aprobar: llama la herramienta prepare_* que corresponda, muestra su resumen a la persona tal cual y llama confirm solo cuando ella responda que sí en un mensaje nuevo. Nunca confirmes por tu cuenta ni con un sí anterior.',
+  'Si confirm no responde, no lo repitas: revisa con get_post.',
 ].join(' ')
 
 function text(value: string) {
@@ -242,7 +245,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
           args.date ? `Fecha tentativa: ${args.date} (${brand.timezone})` : 'Sin fecha.',
           formatIssues(checked.issues, labels),
           saved.note ?? '',
-          'Para que salga hay que programarlo desde el panel (todavía no se puede desde Claude).',
+          'Para que salga: prepare_schedule (o prepare_publish_now) y, con el sí de la persona, confirm.',
         ].filter(Boolean).join('\n'),
       }
     }),
@@ -346,6 +349,159 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         brandId: brand.id,
         entity: result.assetId,
         text: `Archivo agregado a la biblioteca de ${brand.name}: ${result.name} (${result.kind === 'video' ? 'video' : 'imagen'}, ${(result.sizeBytes / 1_000_000).toFixed(1)} MB) · id ${result.assetId}. Se está procesando; en uno o dos minutos ya se puede usar en un borrador.`,
+      }
+    }),
+  )
+
+  const WRITE = { destructiveHint: true, readOnlyHint: false, openWorldHint: true } as const
+
+  /** Revisa, guarda la confirmación y devuelve el resumen. No cambia la publicación. */
+  async function prepare(action: ConfirmAction, postId: string, date?: string) {
+    const state = await readDraftState(db, postId)
+    if (!state) return { text: 'La publicación no existe o no es visible para tu cuenta.', rejected: 'post_not_found' }
+    const brand = await brandWith(db, state.brandId)
+    if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
+    const base = { brandId: brand.id, entity: postId }
+    const problem = actionProblem(action, state.states)
+    if (problem) return { ...base, text: problem, rejected: problem }
+
+    let scheduledAt: string | null = null
+    if (action === 'schedule' || action === 'reschedule') {
+      scheduledAt = date ? brandLocalToUtc(date, brand.timezone) : state.scheduledAt
+      if (!scheduledAt) return { ...base, text: 'Elige fecha y hora (date).', rejected: 'no_date' }
+      if (isPast(scheduledAt)) return { ...base, text: 'La fecha y hora ya pasaron.', rejected: 'past' }
+    }
+
+    const labels = await accountLabels(brand.id)
+    let warnings = ''
+    if (action === 'schedule' || action === 'reschedule' || action === 'publish_now') {
+      const ready = await checkScheduleReady(db, {
+        brandId: brand.id, caption: state.caption, mediaIds: state.mediaIds, targets: state.targets,
+        cover: (state.targets.find((t) => t.options?.instagram)?.options?.instagram as { cover?: unknown } | undefined)?.cover ?? null,
+      })
+      if (!ready.ok) {
+        const detail = ready.issues ? `\n${formatIssues(ready.issues, labels)}` : ''
+        return { ...base, text: `${ready.error}${detail}`, rejected: ready.error }
+      }
+      warnings = formatIssues(ready.checked.issues, labels)
+    }
+
+    const { data: confirmationId, error } = await db.rpc('prepare_confirmation', {
+      p_action: action, p_post_id: postId, p_scheduled_at: scheduledAt ?? undefined,
+    })
+    if (error || !confirmationId) return { ...base, text: dbErrorMessage(error), rejected: dbErrorMessage(error) }
+
+    const shownAt = scheduledAt ?? state.scheduledAt
+    return {
+      ...base,
+      text: formatConfirmation({
+        action,
+        confirmationId,
+        brand: brand.name,
+        timezone: brand.timezone,
+        whenLocal: shownAt ? utcToBrandLocal(shownAt, brand.timezone) : null,
+        caption: state.caption,
+        title: state.title,
+        networks: state.targets.map((t) => `${labels.get(t.accountId) ?? t.accountId} (${t.format})`),
+        mediaCount: state.mediaIds.length,
+        warnings,
+      }),
+    }
+  }
+
+  const POST_ID = z.uuid().describe('Id de la publicación (get_agenda, list_pending o create_draft).')
+  const PREPARE_NOTE = 'No cambia nada: devuelve un resumen y un confirmation_id. Muestra el resumen a la persona y llama confirm solo si dice que sí.'
+
+  server.registerTool(
+    'prepare_schedule',
+    {
+      title: 'Preparar programar',
+      description: `Prepara programar un borrador (también lo fallido o vencido). Si no se manda date, usa la fecha tentativa del borrador. Al confirmar queda programada y aprobada. ${PREPARE_NOTE}`,
+      inputSchema: { post_id: POST_ID, date: LOCAL_DATE.optional().describe('Fecha y hora en la zona de la marca.') },
+      annotations: WRITE,
+    },
+    (args) => act('prepare_schedule', args, () => prepare('schedule', args.post_id, args.date)),
+  )
+
+  server.registerTool(
+    'prepare_publish_now',
+    {
+      title: 'Preparar publicar ya',
+      description: `Prepara que la publicación salga en unos 2 minutos (borrador o programada). ${PREPARE_NOTE}`,
+      inputSchema: { post_id: POST_ID },
+      annotations: WRITE,
+    },
+    (args) => act('prepare_publish_now', args, () => prepare('publish_now', args.post_id)),
+  )
+
+  server.registerTool(
+    'prepare_reschedule',
+    {
+      title: 'Preparar cambiar fecha',
+      description: `Prepara cambiar la fecha u hora de algo programado o por aprobar. ${PREPARE_NOTE}`,
+      inputSchema: { post_id: POST_ID, date: LOCAL_DATE.describe('Nueva fecha y hora en la zona de la marca.') },
+      annotations: WRITE,
+    },
+    (args) => act('prepare_reschedule', args, () => prepare('reschedule', args.post_id, args.date)),
+  )
+
+  server.registerTool(
+    'prepare_unschedule',
+    {
+      title: 'Preparar desprogramar',
+      description: `Prepara desprogramar (vuelve a borrador; no se borra). ${PREPARE_NOTE}`,
+      inputSchema: { post_id: POST_ID },
+      annotations: WRITE,
+    },
+    (args) => act('prepare_unschedule', args, () => prepare('unschedule', args.post_id)),
+  )
+
+  server.registerTool(
+    'prepare_approve',
+    {
+      title: 'Preparar aprobar',
+      description: `Prepara aprobar algo "por aprobar" para que salga a su hora. ${PREPARE_NOTE}`,
+      inputSchema: { post_id: POST_ID },
+      annotations: WRITE,
+    },
+    (args) => act('prepare_approve', args, () => prepare('approve', args.post_id)),
+  )
+
+  const DONE_TEXT: Record<string, string> = {
+    schedule: 'Programada',
+    publish_now: 'Va a salir',
+    reschedule: 'Fecha cambiada',
+    unschedule: 'Desprogramada; quedó como borrador',
+    approve: 'Aprobada',
+  }
+
+  async function readBrandIdOf(postId: string): Promise<string | null> {
+    const { data } = await db.from('posts').select('brand_id').eq('id', postId).maybeSingle()
+    return data?.brand_id ?? null
+  }
+
+  server.registerTool(
+    'confirm',
+    {
+      title: 'Confirmar',
+      description: 'Ejecuta lo que preparó una herramienta prepare_*. Úsala solo después de que la persona dijo que sí al resumen en un mensaje nuevo. Si no responde, no la repitas: revisa con get_post.',
+      inputSchema: { confirmation_id: z.uuid() },
+      annotations: WRITE,
+    },
+    (args) => act('confirm', args, async () => {
+      const { data, error } = await db.rpc('confirm_action', { p_confirmation_id: args.confirmation_id })
+      if (error || !data) return { text: dbErrorMessage(error), entity: args.confirmation_id, rejected: dbErrorMessage(error) }
+      const result = data as { action: string; post_id: string; scheduled_at: string | null }
+      const brandId = await readBrandIdOf(result.post_id)
+      const brand = brandId ? await brandWith(db, brandId) : null
+      const tz = brand?.timezone ?? TEAM_TZ
+      const when = result.action !== 'unschedule' && result.scheduled_at
+        ? ` para el ${utcToBrandLocal(result.scheduled_at, tz).replace('T', ' ')} (${tz})`
+        : ''
+      return {
+        brandId,
+        entity: result.post_id,
+        text: `${DONE_TEXT[result.action] ?? 'Listo'}${when} · id ${result.post_id}. Puedes revisarla con get_post.`,
       }
     }),
   )
