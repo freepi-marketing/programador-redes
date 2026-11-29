@@ -65,3 +65,15 @@ describe('confirm_action', () => {
     expect(error).not.toBeNull()
   })
 })
+
+describe('prepare_reply_confirmation', () => {
+  it('rechaza una sesión que no viene de un cliente OAuth', async () => {
+    const { error } = await member.rpc('prepare_reply_confirmation', { p_comment_id: randomUUID(), p_text: 'Hola' })
+    expect(error?.message).toContain('oauth_client_required')
+  })
+
+  it('rechaza a alguien fuera del equipo', async () => {
+    const { error } = await outsider.rpc('prepare_reply_confirmation', { p_comment_id: randomUUID(), p_text: 'Hola' })
+    expect(error?.message).toContain('not_team_member')
+  })
+})

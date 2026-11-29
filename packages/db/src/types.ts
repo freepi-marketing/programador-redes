@@ -373,17 +373,29 @@ isOneToOne: false
                   ]
                 },"claude_confirmations": {
                   Row: {
-                    "action": string,"client_id": string,"created_at": string,"expires_at": string,"fingerprint": string,"id": string,"post_id": string,"scheduled_at": string | null,"used_at": string | null,"user_id": string
+                    "action": string,"client_id": string,"comment_id": string | null,"created_at": string,"expires_at": string,"fingerprint": string | null,"id": string,"post_id": string | null,"reply_text": string | null,"scheduled_at": string | null,"used_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"client_id": string,"created_at"?: string,"expires_at"?: string,"fingerprint": string,"id"?: string,"post_id": string,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id": string
+                    "action": string,"client_id": string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "action"?: string,"client_id"?: string,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string,"id"?: string,"post_id"?: string,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id"?: string
+                    "action"?: string,"client_id"?: string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "claude_confirmations_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "post_comments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "claude_confirmations_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "telegram_pending_comments"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "claude_confirmations_post_id_fkey"
       columns: ["post_id"]
 isOneToOne: false
@@ -934,6 +946,9 @@ isOneToOne: true
                            },
 "prepare_confirmation":
 { Args: { "p_action": string,"p_expected_fingerprint": string,"p_post_id": string,"p_scheduled_at"?: string }; Returns: string
+                           },
+"prepare_reply_confirmation":
+{ Args: { "p_comment_id": string,"p_text": string }; Returns: string
                            },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
