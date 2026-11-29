@@ -186,10 +186,11 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         network: z.enum(['instagram', 'facebook', 'tiktok']).optional(),
         status: z.enum(['nuevos', 'todos', 'respondidos']).optional().describe('Por defecto, nuevos.'),
         origin: z.enum(['todos', 'organico', 'anuncios']).optional().describe('Orgánico, anuncios o todo (por defecto).'),
+        page: z.number().int().min(1).max(100).optional().describe('Página de 20 conversaciones; por defecto 1. La respuesta dice si hay más.'),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ brand_id, network, status, origin }) => safe(async () => {
+    ({ brand_id, network, status, origin, page }) => safe(async () => {
       const filter = status ?? 'nuevos'
       const inbox = await readInbox(db, { brandId: brand_id ?? null, network: network ?? null, status: filter, origin: origin ?? 'todos' })
       const { data: brands } = await db.from('brands').select('id, name')
@@ -199,7 +200,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         name: a.display_name,
         brands: (inbox.brandsByKey.get(key) ?? []).map((id) => names.get(id)).filter((n): n is string => Boolean(n)),
       }]))
-      return formatComments({ status: filter, threads: inbox.threads, accounts, posts: inbox.posts, capped: inbox.capped })
+      return formatComments({ status: filter, threads: inbox.threads, accounts, posts: inbox.posts, capped: inbox.capped, page })
     }),
   )
 

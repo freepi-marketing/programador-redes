@@ -53,11 +53,24 @@ describe('formatComments', () => {
     expect(formatComments({ status: 'respondidos', threads: [], accounts, posts, capped: false })).toBe('No hay comentarios respondidos.')
   })
 
-  it('avisa cuando hay más de las que se muestran', () => {
-    const many = Array.from({ length: THREAD_LIMIT + 1 }, (_, i) => thread(c({ id: `c${i}`, externalCommentId: `e${i}` })))
-    const out = formatComments({ status: 'nuevos', threads: many, accounts, posts, capped: false })
-    expect(out).toContain(`Se muestran ${THREAD_LIMIT}`)
-    expect(out).not.toContain(`id c${THREAD_LIMIT}:`)
+  const many = Array.from({ length: THREAD_LIMIT + 1 }, (_, i) => thread(c({ id: `c${i}`, externalCommentId: `e${i}` })))
+
+  it('reparte en páginas y dice cómo pedir la siguiente', () => {
+    const first = formatComments({ status: 'nuevos', threads: many, accounts, posts, capped: false })
+    expect(first).toContain(`${THREAD_LIMIT + 1} conversaciones (página 1 de 2)`)
+    expect(first).toContain('pide page 2')
+    expect(first).not.toContain(`id c${THREAD_LIMIT}:`)
+    const second = formatComments({ status: 'nuevos', threads: many, accounts, posts, capped: false, page: 2 })
+    expect(second).toContain('(página 2 de 2)')
+    expect(second).toContain(`id c${THREAD_LIMIT}:`)
+    expect(second).not.toContain('id c0:')
+    expect(second).not.toContain('pide page')
+  })
+
+  it('una página que no existe y el corte de la base', () => {
+    expect(formatComments({ status: 'nuevos', threads: many, accounts, posts, capped: false, page: 5 })).toBe('No hay página 5; son 2 páginas.')
+    const capped = formatComments({ status: 'nuevos', threads: [thread(c())], accounts, posts, capped: true })
+    expect(capped).toContain('Puede haber más')
   })
 })
 
