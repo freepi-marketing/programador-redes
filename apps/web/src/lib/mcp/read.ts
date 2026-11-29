@@ -356,6 +356,9 @@ export interface DraftState {
   editable: boolean
   mediaIds: string[]
   targets: { accountId: string; format: Format; captionOverride: string; options: Record<string, unknown> }[]
+  source: string
+  /** Estado de cada red, para decidir qué acción vale. */
+  states: { status: TargetStatus; committed_at: string | null }[]
 }
 
 export async function readDraftState(db: Db, postId: string): Promise<DraftState | null> {
@@ -365,17 +368,19 @@ export async function readDraftState(db: Db, postId: string): Promise<DraftState
     title: string | null
     scheduled_at: string | null
     campaign_id: string | null
+    source: string
     post_targets: {
       social_account_id: string
       format: Format
       caption_override: string | null
       options: Record<string, unknown> | null
       status: string
+      committed_at: string | null
       post_target_media: { media_asset_id: string; position: number }[]
     }[]
   }
   const { data, error } = await db.from('posts')
-    .select('brand_id, base_caption, title, scheduled_at, campaign_id, post_targets(social_account_id, format, caption_override, options, status, post_target_media(media_asset_id, position))')
+    .select('brand_id, base_caption, title, scheduled_at, campaign_id, source, post_targets(social_account_id, format, caption_override, options, status, committed_at, post_target_media(media_asset_id, position))')
     .eq('id', postId).returns<Row[]>().maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) return null
@@ -390,5 +395,7 @@ export async function readDraftState(db: Db, postId: string): Promise<DraftState
     // El panel usa los mismos archivos en todos los destinos.
     mediaIds: first ? [...first.post_target_media].sort((a, b) => a.position - b.position).map((m) => m.media_asset_id) : [],
     targets: data.post_targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '', options: t.options ?? {} })),
+    source: data.source,
+    states: data.post_targets.map((t) => ({ status: t.status as TargetStatus, committed_at: t.committed_at })),
   }
 }
