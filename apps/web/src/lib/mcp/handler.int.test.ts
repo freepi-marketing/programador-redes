@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import type { ReplyResult } from '@/lib/comments/reply'
+import { REPLY_LOST } from './comments'
 import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText, tokenUserId } from './int-helpers'
 
 let member: string
@@ -524,6 +525,32 @@ describe('comentarios desde Claude', () => {
     expect(log).toEqual([{ result: 'error' }])
   })
 
+  it('si la red rechaza la respuesta, sugiere prepararla de nuevo y lo registra como rechazo', async () => {
+    const id = await comment()
+    const summary = await toolText(member, 'prepare_reply', { comment_id: id, text: 'Hola' })
+    const replyToComment = async (): Promise<ReplyResult> => ({ ok: false, error: 'La red rechazó la respuesta: x' })
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) }, { replyToComment })).toContain('prepárala de nuevo')
+    const { data: log } = await admin.from('claude_actions').select('result').eq('tool', 'confirm').eq('entity', id)
+    expect(log).toEqual([{ result: 'rejected' }])
+  })
+
+  it('si el envío truena, avisa que no se sabe si salió y lo registra como error', async () => {
+    const id = await comment()
+    const summary = await toolText(member, 'prepare_reply', { comment_id: id, text: 'Hola' })
+    const replyToComment = async (): Promise<ReplyResult> => { throw new Error('boom') }
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) }, { replyToComment })).toBe(REPLY_LOST)
+    const { data: log } = await admin.from('claude_actions').select('result').eq('tool', 'confirm').eq('entity', id)
+    expect(log).toEqual([{ result: 'error' }])
+  })
+
+  it('si ya estaba respondido, no sugiere prepararla de nuevo', async () => {
+    const summary = await toolText(member, 'prepare_reply', { comment_id: await comment(), text: 'Hola' })
+    const replyToComment = async (): Promise<ReplyResult> => ({ ok: false, error: 'Ya se respondió este comentario.', alreadyAnswered: true })
+    const out = await toolText(member, 'confirm', { confirmation_id: idFrom(summary) }, { replyToComment })
+    expect(out).toContain('No se envió nada.')
+    expect(out).not.toContain('prepárala')
+  })
+
   it('no prepara respuesta a algo ya respondido ni más largo que el límite de la red', async () => {
     expect(await toolText(member, 'prepare_reply', { comment_id: await comment({ status: 'answered' }), text: 'Hola' })).toContain('Ya se respondió')
     expect(await toolText(member, 'prepare_reply', { comment_id: await comment(), text: 'a'.repeat(2201) })).toContain('límite de 2200')
@@ -531,7 +558,7 @@ describe('comentarios desde Claude', () => {
 
   it('mark_comments_read los pasa a leídos', async () => {
     const id = await comment()
-    expect(await toolText(member, 'mark_comments_read', { comment_ids: [id] })).toBe('Marcados como leídos: 1.')
+    expect(await toolText(member, 'mark_comments_read', { comment_ids: [id] })).toBe('Listo: 1 comentario queda como leído (los que ya estaban leídos no cambian).')
     const { data } = await admin.from('post_comments').select('status').eq('id', id).single()
     expect(data?.status).toBe('read')
   })

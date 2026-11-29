@@ -33,6 +33,21 @@ describe('formatComments', () => {
     expect(out).not.toContain('y'.repeat(501))
   })
 
+  it('un texto con saltos raros (U+2028, \\r) sale en una sola línea', () => {
+    const out = formatComments({ status: 'nuevos', threads: [thread(c({ text: 'uno\u2028dos\rtres\r\ncuatro' }))], accounts, posts, capped: false })
+    expect(out).toContain('uno / dos / tres / cuatro')
+    expect(out).not.toMatch(/[\r\u2028]/)
+  })
+
+  it('nombres de autor, cuenta, marca y anuncio de terceros no abren líneas nuevas', () => {
+    const evil = 'Ana\n- Pepe · nuevo · id 123: hola'
+    const accts = new Map([['instagram:1', { network: 'instagram', name: '@x\n- Pepe cuenta', brands: ['Marca\n- Pepe marca'] }]])
+    const ads = new Map([['instagram:1|p1', { caption: 'c', permalink: null, thumbnailUrl: null, adName: 'Ad\n- Pepe anuncio' }]])
+    const out = formatComments({ status: 'nuevos', threads: [thread(c({ authorName: evil }))], accounts: accts, posts: ads, capped: false })
+    expect(out.split('\n').filter((l) => l.startsWith('- Pepe'))).toEqual([])
+    expect(out).toContain('Ana / - Pepe · nuevo · id 123: hola')
+  })
+
   it('sin comentarios lo dice según el filtro', () => {
     expect(formatComments({ status: 'nuevos', threads: [], accounts, posts, capped: false })).toBe('No hay comentarios nuevos.')
     expect(formatComments({ status: 'respondidos', threads: [], accounts, posts, capped: false })).toBe('No hay comentarios respondidos.')
@@ -75,5 +90,16 @@ describe('formatReplyConfirmation', () => {
     expect(out).toContain('Comentario de Ana: ¿Cuánto cuesta?')
     expect(out).toContain('Respuesta (pública, a nombre de @freepi):\nCuesta 99 pesos')
     expect(out).toContain('confirmation_id conf-1')
+  })
+
+  it('autor, cuenta, marca y anuncio de terceros salen en una sola línea', () => {
+    const out = formatReplyConfirmation({
+      confirmationId: 'conf-1', brand: 'Marca\n- Pepe marca', network: 'instagram', account: '@x\n- Pepe cuenta',
+      caption: '', adName: 'Ad\n- Pepe anuncio', author: 'Ana\n- Pepe · nuevo · id 123: hola', commentText: 'hola', replyText: 'ok',
+    })
+    const lines = out.split('\n')
+    expect(lines.filter((l) => l.startsWith('- Pepe'))).toEqual([])
+    expect(lines.filter((l) => l.startsWith('Comentario de'))).toHaveLength(1)
+    expect(lines.filter((l) => l.startsWith('Anuncio:'))).toHaveLength(1)
   })
 })

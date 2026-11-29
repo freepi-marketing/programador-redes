@@ -259,7 +259,9 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         if (error) failed++
       }
       if (failed === args.comment_ids.length) return { text: 'No se pudo marcar ninguno como leído.', rejected: 'mark_failed' }
-      return { text: failed ? `Marcados como leídos, salvo ${failed} que no se pudieron.` : `Marcados como leídos: ${args.comment_ids.length}.` }
+      if (failed) return { text: `Marcados como leídos, salvo ${failed} que no se pudieron.` }
+      const n = args.comment_ids.length
+      return { text: `Listo: ${n} ${n === 1 ? 'comentario queda como leído' : 'comentarios quedan como leídos'} (los que ya estaban leídos no cambian).` }
     }),
   )
 
@@ -577,6 +579,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       annotations: WRITE,
     },
     (args) => act('prepare_reply', args, async () => {
+      const replyText = args.text.trim()
       const { data: comment } = await db.from('post_comments')
         .select('id, brand_id, social_account_id, external_post_id, author_name, text, is_own, status')
         .eq('id', args.comment_id).maybeSingle()
@@ -589,10 +592,10 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         brandWith(db, comment.brand_id),
       ])
       if (!account || !brand) return { ...base, text: 'Cuenta no encontrada.', rejected: 'account_not_found' }
-      const problem = replyProblem({ isOwn: comment.is_own, status: comment.status, network: account.network, accountStatus: account.status, text: args.text })
+      const problem = replyProblem({ isOwn: comment.is_own, status: comment.status, network: account.network, accountStatus: account.status, text: replyText })
       if (problem) return { ...base, text: problem, rejected: problem }
 
-      const { data: confirmationId, error } = await db.rpc('prepare_reply_confirmation', { p_comment_id: comment.id, p_text: args.text })
+      const { data: confirmationId, error } = await db.rpc('prepare_reply_confirmation', { p_comment_id: comment.id, p_text: replyText })
       if (error && !error.code) throw new Error(error.message)
       if (error || !confirmationId) return { ...base, text: dbErrorMessage(error), rejected: dbErrorMessage(error) }
       return {
@@ -606,7 +609,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
           adName: post?.is_ad ? post.ad_name ?? 'Anuncio' : null,
           author: authorLabel(comment.author_name, account.network),
           commentText: comment.text,
-          replyText: args.text,
+          replyText,
         }),
       }
     }),
@@ -660,14 +663,18 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       if (raw.action === 'reply') {
         const r = data as { comment_id: string; reply_text: string; brand_id: string | null }
         const done = { brandId: r.brand_id, entity: r.comment_id }
+        if (!deps.replyToComment) {
+          return { ...done, text: 'Responder comentarios no está disponible en este servidor; la respuesta no se envió.', rejected: 'unavailable' }
+        }
         let sent: ReplyResult
         try {
-          sent = await deps.replyToComment!({ commentId: r.comment_id, text: r.reply_text, userId: auth.userId })
+          sent = await deps.replyToComment({ commentId: r.comment_id, text: r.reply_text, userId: auth.userId })
         } catch (err) {
           return { ...done, text: REPLY_LOST, errored: err instanceof Error ? err.message : String(err) }
         }
         if (sent.ok) return { ...done, text: sent.warning ? `Respuesta enviada. ${sent.warning}` : 'Respuesta enviada; el comentario quedó como respondido.' }
         if (sent.verify) return { ...done, text: sent.error, errored: 'verify' }
+        if (sent.alreadyAnswered) return { ...done, text: `${sent.error} No se envió nada.`, rejected: sent.error }
         return { ...done, text: `${sent.error} No se envió nada; si quieres intentarlo otra vez, prepárala de nuevo.`, rejected: sent.error }
       }
       // Lo demás sale de la respuesta: ya se ejecutó y una lectura que falle no debe decir "intenta de nuevo".

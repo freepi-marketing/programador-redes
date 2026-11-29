@@ -16,7 +16,9 @@ export const REPLY_LOST = 'No sé si la respuesta salió; revisa con list_commen
 
 const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value)
 const local = (iso: string) => utcToBrandLocal(iso, TEAM_TZ).replace('T', ' ')
-const oneLine = (value: string) => value.replace(/\s*\n\s*/g, ' / ')
+const oneLine = (value: string) => value.replace(/\s*[\r\n\u2028\u2029\u0085\v\f]+\s*/g, ' / ')
+/** Nombres que escribe un tercero (autor, cuenta, marca, anuncio): una línea y corto. */
+const label = (value: string) => oneLine(cut(value, 80))
 
 export interface CommentsView {
   status: StatusFilter
@@ -30,7 +32,7 @@ export interface CommentsView {
 }
 
 function commentLine(comment: InboxComment, network: string, indent: string): string {
-  const who = comment.isOwn ? 'De la marca' : authorLabel(comment.authorName, network)
+  const who = comment.isOwn ? 'De la marca' : label(authorLabel(comment.authorName, network))
   const parts = [who, local(comment.commentedAt)]
   if (!comment.isOwn) parts.push(STATUS_WORD[comment.status] ?? comment.status, `id ${comment.id}`)
   return `${indent}- ${parts.join(' · ')}: ${oneLine(cut(comment.text, TEXT_LIMIT))}`
@@ -48,8 +50,8 @@ export function formatComments(view: CommentsView): string {
     const account = view.accounts.get(t.root.accountKey)
     const network = account?.network ?? ''
     const post = view.posts.get(`${t.root.accountKey}|${t.root.externalPostId}`)
-    lines.push('', `${NETWORK_NAME[network] ?? network} ${account?.name ?? ''}${account?.brands.length ? ` · ${account.brands.join(', ')}` : ''}`)
-    if (post?.adName) lines.push(`Anuncio: ${post.adName}`)
+    lines.push('', `${NETWORK_NAME[network] ?? network} ${label(account?.name ?? '')}${account?.brands.length ? ` · ${account.brands.map(label).join(', ')}` : ''}`)
+    if (post?.adName) lines.push(`Anuncio: ${label(post.adName)}`)
     const caption = post?.caption ? `"${oneLine(cut(post.caption, CAPTION_LIMIT))}"` : 'sin texto'
     lines.push(`Publicación: ${caption}${post?.permalink ? ` · ${post.permalink}` : ''}`)
     lines.push(commentLine(t.root, network, ''))
@@ -85,10 +87,10 @@ export interface ReplySummary {
 
 export function formatReplyConfirmation(s: ReplySummary): string {
   return [
-    `Responder un comentario · ${s.brand} · ${NETWORK_NAME[s.network] ?? s.network} ${s.account}`,
-    s.adName ? `Anuncio: ${s.adName}` : `Publicación: ${s.caption ? `"${oneLine(cut(s.caption, CAPTION_LIMIT))}"` : 'sin texto'}`,
-    `Comentario de ${s.author}: ${oneLine(cut(s.commentText, TEXT_LIMIT))}`,
-    `Respuesta (pública, a nombre de ${s.account}):\n${s.replyText.trim()}`,
+    `Responder un comentario · ${label(s.brand)} · ${NETWORK_NAME[s.network] ?? s.network} ${label(s.account)}`,
+    s.adName ? `Anuncio: ${label(s.adName)}` : `Publicación: ${s.caption ? `"${oneLine(cut(s.caption, CAPTION_LIMIT))}"` : 'sin texto'}`,
+    `Comentario de ${label(s.author)}: ${oneLine(cut(s.commentText, TEXT_LIMIT))}`,
+    `Respuesta (pública, a nombre de ${label(s.account)}):\n${s.replyText.trim()}`,
     '',
     `Muestra este resumen a la persona tal cual. Solo si responde que sí, llama confirm con confirmation_id ${s.confirmationId} (vence en 10 minutos).`,
   ].join('\n')
