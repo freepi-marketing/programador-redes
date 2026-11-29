@@ -15,6 +15,7 @@ describe('activityLine', () => {
 
   it('nombra las acciones con confirmación', () => {
     expect(activityLine({ tool: 'prepare_schedule', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó programar · Freepi')
+    expect(activityLine({ tool: 'prepare_reply', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó responder un comentario · Freepi')
     expect(activityLine({ tool: 'confirm', result: 'ok', brand: 'Freepi', error: null })).toBe('Confirmó una acción · Freepi')
     expect(activityLine({ tool: 'confirm', result: 'rejected', brand: null, error: 'Esa confirmación ya se usó.' })).toBe('Confirmar una acción (rechazado: Esa confirmación ya se usó.)')
   })

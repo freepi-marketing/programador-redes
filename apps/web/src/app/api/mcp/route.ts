@@ -1,3 +1,5 @@
+import { replyToComment } from '@/lib/comments/reply'
+import { sendReply } from '@/lib/comments/send'
 import { serverEnv } from '@/lib/env'
 import { importMediaFromUrl } from '@/lib/media/import-url'
 import { handleMcp, type McpDeps } from '@/lib/mcp/handler'
@@ -16,6 +18,7 @@ function env() {
 
 const deps: McpDeps = {
   importMedia: (input) => importMediaFromUrl({ storage: mediaStorage(), service: createService() }, input),
+  replyToComment: (input) => replyToComment({ service: createService(), send: sendReply }, input),
 }
 
 export async function POST(req: Request) {

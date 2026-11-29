@@ -8,6 +8,8 @@ const DONE: Record<string, string> = {
   prepare_reschedule: 'Preparó cambiar fecha',
   prepare_unschedule: 'Preparó desprogramar',
   prepare_approve: 'Preparó aprobar',
+  mark_comments_read: 'Marcó comentarios como leídos',
+  prepare_reply: 'Preparó responder un comentario',
   confirm: 'Confirmó una acción',
 }
 const TRIED: Record<string, string> = {
@@ -20,6 +22,8 @@ const TRIED: Record<string, string> = {
   prepare_reschedule: 'Preparar cambiar fecha',
   prepare_unschedule: 'Preparar desprogramar',
   prepare_approve: 'Preparar aprobar',
+  mark_comments_read: 'Marcar comentarios como leídos',
+  prepare_reply: 'Preparar responder un comentario',
   confirm: 'Confirmar una acción',
 }
 
