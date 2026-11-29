@@ -173,3 +173,56 @@ describe('confirmar con token de Claude', () => {
     expect(data?.map((r) => r.id)).toEqual([recent])
   })
 })
+
+async function comment(over: Record<string, unknown> = {}): Promise<string> {
+  const { data, error } = await admin.from('post_comments').insert({
+    social_account_id: accountId, brand_id: brandId, external_comment_id: randomUUID(), external_post_id: 'ext-post',
+    author_name: 'Ana', text: '¿Cuánto cuesta?', commented_at: new Date().toISOString(), ...over,
+  }).select('id').single()
+  if (error) throw error
+  return data.id
+}
+
+const prepareReply = (commentId: string, text: string, who = token) =>
+  tokenClient(who).rpc('prepare_reply_confirmation', { p_comment_id: commentId, p_text: text })
+
+describe('responder un comentario con token de Claude', () => {
+  it('guarda el texto sin espacios de más y confirm lo devuelve una sola vez', async () => {
+    const id = await comment()
+    const { data: confirmationId, error } = await prepareReply(id, '  Cuesta 99 pesos  ')
+    expect(error).toBeNull()
+    const { data, error: confirmError } = await confirm(confirmationId as string)
+    expect(confirmError).toBeNull()
+    expect(data).toEqual({ action: 'reply', comment_id: id, reply_text: 'Cuesta 99 pesos', brand_id: brandId })
+    const again = await confirm(confirmationId as string)
+    expect(again.error?.message).toContain('confirmation_used')
+  })
+
+  it('no prepara para un comentario ya respondido, de la marca, vacío o que no existe', async () => {
+    expect((await prepareReply(await comment({ status: 'answered' }), 'Hola')).error?.message).toContain('comment_answered')
+    expect((await prepareReply(await comment({ is_own: true }), 'Hola')).error?.message).toContain('comment_is_own')
+    expect((await prepareReply(await comment(), '   ')).error?.message).toContain('reply_empty')
+    expect((await prepareReply(randomUUID(), 'Hola')).error?.message).toContain('comment_not_found')
+  })
+
+  it('si alguien respondió mientras tanto, confirm rechaza y no gasta la confirmación', async () => {
+    const id = await comment()
+    const { data: confirmationId } = await prepareReply(id, 'Hola')
+    await admin.from('post_comments').update({ status: 'answered' }).eq('id', id)
+    expect((await confirm(confirmationId as string)).error?.message).toContain('comment_answered')
+    const { data: row } = await admin.from('claude_confirmations').select('used_at').eq('id', confirmationId as string).single()
+    expect(row?.used_at).toBeNull()
+  })
+
+  it('otra persona no puede confirmar la respuesta', async () => {
+    const { data: confirmationId } = await prepareReply(await comment(), 'Hola')
+    expect((await confirm(confirmationId as string, other)).error?.message).toContain('confirmation_not_found')
+  })
+
+  it('si se borra el comentario, la confirmación desaparece', async () => {
+    const id = await comment()
+    const { data: confirmationId } = await prepareReply(id, 'Hola')
+    await admin.from('post_comments').delete().eq('id', id)
+    expect((await confirm(confirmationId as string)).error?.message).toContain('confirmation_not_found')
+  })
+})
