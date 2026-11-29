@@ -23,6 +23,11 @@ const MESSAGES: Record<string, string> = {
   confirmation_used: 'Esa confirmación ya se usó. Revisa la publicación con get_post.',
   confirmation_expired: 'Pasaron más de 10 minutos desde que se preparó; vuelve a prepararla.',
   confirmation_stale: 'La publicación cambió desde que se preparó; vuelve a prepararla.',
+  comment_not_found: 'El comentario ya no existe.',
+  comment_is_own: 'Es una respuesta de la marca; no se responde.',
+  comment_answered: 'Ya se respondió este comentario. Si hay que responder otra vez, hazlo desde la Bandeja.',
+  reply_empty: 'Escribe la respuesta.',
+  reply_too_long: 'La respuesta es demasiado larga.',
 }
 
 export function dbErrorMessage(error: { message?: string } | null | undefined): string {
