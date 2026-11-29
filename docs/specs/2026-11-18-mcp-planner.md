@@ -154,6 +154,7 @@ Hoy guardar, programar, mover y borrar viven en `apps/web/src/app/(app)/posts/ac
 | 0a | OAuth, `/api/mcp`, `list_brands`, `get_agenda`, `get_post` | Conectado y respondiendo desde la app del celular y la de escritorio |
 | 0b | Código compartido, consultas restantes, herramientas de borrador, `import_media_from_url`, registro de actividad | El panel funciona igual y Claude crea borradores |
 | 0c | `claude_confirmations`, `prepare_*` de programar, publicar ya, mover, desprogramar, aprobar, y `confirm` | Una publicación pedida por chat sale a la red |
+| 0c+ | Comentarios para Claude: leer la Bandeja (publicaciones y anuncios de Meta) y responder con `prepare_reply` + `confirm` (reusa `replyToComment`) | Claude responde un comentario real con tu confirmación |
 | 0d | Eliminación completa (base, worker, panel, MCP) | Borrar en una sola red, varias a la vez y papelera, probado en producción |
 | 0e | `Planner.md` y `Planner-Tecnico.md` en la bóveda | Documentado |
 
@@ -183,3 +184,12 @@ Subir archivos desde el celular (la app de Claude no puede mandar archivos a un 
 - La conexión existente de claude.ai siguió funcionando sin reconectar (su token trae `client_id`).
 - Reel de Facebook 632feaa5…: ya muestra vistas (10) en lugar de ceros; los datos que Meta no da aparecen como "—".
 - Pendiente de probar desde claude.ai con las herramientas nuevas: list_pending, get_pautas, search_media, list_campaigns, create_draft (borrador "Prueba Claude — borrar" en Freepi) e import_media_from_url con un enlace real de Drive o Dropbox.
+
+## Comentarios, mensajes y automatizaciones (decidido 2026-11-29)
+
+La persona quiere las dos formas, porque las reglas no alcanzan para todo:
+
+- **Claude propone:** Claude lee lo nuevo, redacta en la voz de cada marca y la persona aprueba (una por una o en bloque). Primero en el chat (etapa 0c+); después también desde Telegram (sub-proyecto 5).
+- **Reglas automáticas:** corren en el worker sin Claude (p. ej. comentario con "precio" → respuesta fija + WhatsApp). Lo que ninguna regla cubre, o lo que la regla marque como delicado (queja, insulto, pregunta larga), no se responde solo: queda en la Bandeja y en la lista de Claude para proponer. Sub-proyecto propio, con su diseño: límites por publicación y por persona, horarios, freno por marca, registro de cada respuesta automática.
+- **Mensajes directos:** el Planner no los recibe hoy. Requieren el permiso de mensajes de Meta (con revisión) y la ventana de 24 h; TikTok no los da por API salvo que Zernio los cubra. Van después de las reglas de comentarios, junto al agente de Telegram.
+
