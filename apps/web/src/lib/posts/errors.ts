@@ -18,6 +18,11 @@ const MESSAGES: Record<string, string> = {
   not_team_member: 'Tu usuario no pertenece al equipo.',
   invalid_email: 'Ese correo no es válido.',
   cannot_remove_self: 'No puedes quitarte acceso a ti.',
+  oauth_client_required: 'Esto solo se puede hacer desde la conexión de Claude.',
+  confirmation_not_found: 'Esa confirmación no existe o no es tuya. Vuelve a prepararla.',
+  confirmation_used: 'Esa confirmación ya se usó. Revisa la publicación con get_post.',
+  confirmation_expired: 'Pasaron más de 10 minutos desde que se preparó; vuelve a prepararla.',
+  confirmation_stale: 'La publicación cambió desde que se preparó; vuelve a prepararla.',
 }
 
 export function dbErrorMessage(error: { message?: string } | null | undefined): string {

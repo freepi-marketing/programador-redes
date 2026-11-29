@@ -13,3 +13,15 @@ describe('dbErrorMessage', () => {
     expect(dbErrorMessage(null)).toBe('No se pudo completar la acción.')
   })
 })
+
+describe('dbErrorMessage de confirmaciones', () => {
+  it.each([
+    ['oauth_client_required', 'Esto solo se puede hacer desde la conexión de Claude.'],
+    ['confirmation_not_found', 'Esa confirmación no existe o no es tuya. Vuelve a prepararla.'],
+    ['confirmation_used', 'Esa confirmación ya se usó. Revisa la publicación con get_post.'],
+    ['confirmation_expired', 'Pasaron más de 10 minutos desde que se preparó; vuelve a prepararla.'],
+    ['confirmation_stale', 'La publicación cambió desde que se preparó; vuelve a prepararla.'],
+  ])('%s', (code, text) => {
+    expect(dbErrorMessage({ message: code })).toBe(text)
+  })
+})
