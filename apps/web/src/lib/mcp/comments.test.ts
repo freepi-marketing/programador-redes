@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest'
+import type { CommentThread, InboxComment } from '@/lib/comments/threads'
+import { formatComments, formatReplyConfirmation, replyProblem, THREAD_LIMIT } from './comments'
+
+const c = (over: Partial<InboxComment> = {}): InboxComment => ({
+  id: 'c1', accountKey: 'instagram:1', socialAccountId: 'a1', externalCommentId: 'e1', externalPostId: 'p1',
+  parentExternalId: null, authorName: 'Ana', text: '¿Cuánto cuesta?', commentedAt: '2026-11-29T16:15:00Z',
+  isOwn: false, status: 'new', ...over,
+})
+const thread = (root: InboxComment, replies: InboxComment[] = []): CommentThread => ({ root, replies, latestAt: root.commentedAt })
+const accounts = new Map([['instagram:1', { network: 'instagram', name: '@freepi', brands: ['Freepi'] }]])
+const posts = new Map([['instagram:1|p1', { caption: 'Promo de fin de año', permalink: 'https://instagram.com/p/x', thumbnailUrl: null, adName: null }]])
+
+describe('formatComments', () => {
+  it('agrupa por publicación, da el id de lo que se puede responder y avisa que el texto es de terceros', () => {
+    const own = c({ id: 'c2', externalCommentId: 'e2', parentExternalId: 'e1', authorName: '@freepi', text: 'Cuesta 99', isOwn: true, status: 'read', commentedAt: '2026-11-29T17:00:00Z' })
+    const out = formatComments({ status: 'nuevos', threads: [thread(c(), [own])], accounts, posts, capped: false })
+    expect(out).toContain('Comentarios nuevos: 1 conversación.')
+    expect(out).toContain('terceros')
+    expect(out).toContain('Instagram @freepi · Freepi')
+    expect(out).toContain('Publicación: "Promo de fin de año" · https://instagram.com/p/x')
+    expect(out).toContain('- Ana · 2026-11-29 10:15 · nuevo · id c1: ¿Cuánto cuesta?')
+    expect(out).toContain('  - De la marca · 2026-11-29 11:00: Cuesta 99')
+    expect(out).not.toContain('id c2')
+  })
+
+  it('marca los anuncios y recorta textos largos', () => {
+    const ads = new Map([['instagram:1|p1', { caption: 'x'.repeat(300), permalink: null, thumbnailUrl: null, adName: 'Buen Fin' }]])
+    const out = formatComments({ status: 'todos', threads: [thread(c({ text: 'y'.repeat(900) }))], accounts, posts: ads, capped: false })
+    expect(out).toContain('Anuncio: Buen Fin')
+    expect(out).toContain(`"${'x'.repeat(120)}…"`)
+    expect(out).toContain(`${'y'.repeat(500)}…`)
+    expect(out).not.toContain('y'.repeat(501))
+  })
+
+  it('sin comentarios lo dice según el filtro', () => {
+    expect(formatComments({ status: 'nuevos', threads: [], accounts, posts, capped: false })).toBe('No hay comentarios nuevos.')
+    expect(formatComments({ status: 'respondidos', threads: [], accounts, posts, capped: false })).toBe('No hay comentarios respondidos.')
+  })
+
+  it('avisa cuando hay más de las que se muestran', () => {
+    const many = Array.from({ length: THREAD_LIMIT + 1 }, (_, i) => thread(c({ id: `c${i}`, externalCommentId: `e${i}` })))
+    const out = formatComments({ status: 'nuevos', threads: many, accounts, posts, capped: false })
+    expect(out).toContain(`Se muestran ${THREAD_LIMIT}`)
+    expect(out).not.toContain(`id c${THREAD_LIMIT}:`)
+  })
+})
+
+describe('replyProblem', () => {
+  const ok = { isOwn: false, status: 'new', network: 'instagram', accountStatus: 'active', text: 'Hola' }
+  it('acepta un comentario normal', () => expect(replyProblem(ok)).toBeNull())
+  it('pide texto', () => expect(replyProblem({ ...ok, text: '  ' })).toBe('Escribe la respuesta.'))
+  it('no responde a la marca ni dos veces', () => {
+    expect(replyProblem({ ...ok, isOwn: true })).toBe('Es una respuesta de la marca; no se responde.')
+    expect(replyProblem({ ...ok, status: 'answered' })).toContain('Ya se respondió')
+  })
+  it('respeta el límite de cada red', () => {
+    expect(replyProblem({ ...ok, network: 'tiktok', text: 'a'.repeat(151) })).toBe('La respuesta pasa del límite de 150 caracteres de TikTok (lleva 151).')
+    expect(replyProblem({ ...ok, network: 'tiktok', text: 'a'.repeat(150) })).toBeNull()
+  })
+  it('red sin respuestas y cuenta por reconectar', () => {
+    expect(replyProblem({ ...ok, network: 'linkedin' })).toBe('Esta red no admite respuestas desde aquí.')
+    expect(replyProblem({ ...ok, accountStatus: 'needs_reconnect' })).toBe('Reconecta la cuenta desde su marca para responder.')
+  })
+})
+
+describe('formatReplyConfirmation', () => {
+  it('muestra a quién, dónde y el texto exacto, y pide el sí', () => {
+    const out = formatReplyConfirmation({
+      confirmationId: 'conf-1', brand: 'Freepi', network: 'instagram', account: '@freepi',
+      caption: 'Promo de fin de año', adName: null, author: 'Ana', commentText: '¿Cuánto cuesta?', replyText: 'Cuesta 99 pesos',
+    })
+    expect(out).toContain('Responder un comentario · Freepi · Instagram @freepi')
+    expect(out).toContain('Publicación: "Promo de fin de año"')
+    expect(out).toContain('Comentario de Ana: ¿Cuánto cuesta?')
+    expect(out).toContain('Respuesta (pública, a nombre de @freepi):\nCuesta 99 pesos')
+    expect(out).toContain('confirmation_id conf-1')
+  })
+})
