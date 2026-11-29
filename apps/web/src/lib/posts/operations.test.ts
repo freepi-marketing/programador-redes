@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Db } from '@programador/db'
-import { checkDraft } from './operations'
+import { checkDraft, checkScheduleReady } from './operations'
 
 function fakeDb(tables: Record<string, unknown[]>): Db {
   const query = (rows: unknown[]) => {
@@ -34,5 +34,23 @@ describe('checkDraft', () => {
     const db = fakeDb({ social_accounts: [{ id: 'a1', network: 'instagram' }], media_assets: [image] })
     expect(await checkDraft(db, { brandId: 'b1', caption: '', mediaIds: [], targets: [{ accountId: 'a1' }, { accountId: 'a1', format: 'reel' }] }))
       .toEqual({ ok: false, error: 'Una cuenta está repetida.' })
+  })
+})
+
+describe('checkScheduleReady', () => {
+  it('rechaza sin cuentas', async () => {
+    const db = fakeDb({ social_accounts: [{ id: 'a1', network: 'instagram' }], media_assets: [] })
+    expect(await checkScheduleReady(db, { brandId: 'b1', caption: 'x', mediaIds: [], targets: [], cover: null }))
+      .toEqual({ ok: false, error: 'Elige al menos una cuenta.' })
+  })
+  it('rechaza con avisos en rojo y devuelve los avisos', async () => {
+    // Instagram sin archivos es un aviso en rojo.
+    const db = fakeDb({ social_accounts: [{ id: 'a1', network: 'instagram' }], media_assets: [] })
+    const r = await checkScheduleReady(db, { brandId: 'b1', caption: 'x', mediaIds: [], targets: [{ accountId: 'a1' }], cover: null })
+    expect(r.ok).toBe(false)
+    if (!r.ok) {
+      expect(r.error).toBe('Corrige los avisos en rojo antes de programar.')
+      expect(r.issues).toBeDefined()
+    }
   })
 })

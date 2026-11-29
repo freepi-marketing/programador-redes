@@ -1,5 +1,5 @@
 import type { Db, Json } from '@programador/db'
-import { DEFAULT_TIKTOK_OPTIONS, FORMATS_BY_NETWORK, type Format, type Issue, type Network } from '@programador/publishers/rules'
+import { DEFAULT_TIKTOK_OPTIONS, FORMATS_BY_NETWORK, readCover, type Format, type Issue, type Network, type ReelCover } from '@programador/publishers/rules'
 import { dbErrorMessage } from './errors'
 import { suggestFormat } from './formats'
 import { accountNetworks, mediaMetaWith, type MediaMeta } from './data'
@@ -47,6 +47,30 @@ export async function checkDraft(db: Db, input: DraftInput): Promise<CheckedDraf
   }
   const issues = validatePost({ caption: input.caption, media, targets })
   return { ok: true, targets, media, issues }
+}
+
+export type ReadyResult =
+  | { ok: true; checked: Extract<CheckedDraft, { ok: true }> }
+  | { ok: false; error: string; issues?: Record<string, Issue[]> }
+
+/** Lo que debe cumplir una publicación para programarse (sin la fecha). Lo usan el panel y Claude. */
+export async function checkScheduleReady(
+  db: Db,
+  input: DraftInput & { cover: unknown },
+): Promise<ReadyResult> {
+  if (input.targets.length === 0) return { ok: false, error: 'Elige al menos una cuenta.' }
+  const checked = await checkDraft(db, input)
+  if (!checked.ok) return { ok: false, error: checked.error }
+  if (Object.values(checked.issues).some((list) => list.some((i) => i.severity === 'error'))) {
+    return { ok: false, error: 'Corrige los avisos en rojo antes de programar.', issues: checked.issues }
+  }
+  const cover: ReelCover | null = readCover({ instagram: { cover: input.cover } })
+  if (cover?.kind === 'image') {
+    const [image] = await mediaMetaWith(db, input.brandId, [cover.mediaId])
+    if (!image || image.kind !== 'image') return { ok: false, error: 'La imagen de portada ya no existe en la biblioteca de la marca.' }
+    if (!image.ready) return { ok: false, error: 'La imagen de portada todavía se está procesando. Espera un momento.' }
+  }
+  return { ok: true, checked }
 }
 
 export interface ClaudeDraftInput {

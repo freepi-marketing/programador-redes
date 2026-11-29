@@ -4,8 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { MAX_COLLABORATORS, readCollaborators, readCover, readTikTokOptions, type Format, type ReelCover, type Issue, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride } from '@/lib/posts/validate'
-import { checkDraft } from '@/lib/posts/operations'
-import { mediaMetaWith } from '@/lib/posts/data'
+import { checkScheduleReady } from '@/lib/posts/operations'
 import { loadBrand, loadPost, postNeedsApproval, type BrandLite } from '@/lib/posts/queries'
 import { isEditable, NEEDS_APPROVAL_NOW, schedulesOnMove } from '@/lib/posts/status'
 import { brandLocalToUtc, dayKeyInTz, publishNowLocal, timeInTz } from '@/lib/time'
@@ -42,25 +41,15 @@ async function checkSchedule(input: SaveInput, brand: BrandLite): Promise<Action
   const scheduledAt = input.scheduledLocal ? brandLocalToUtc(input.scheduledLocal, brand.timezone) : null
   if (!scheduledAt) return { ok: false, error: 'Elige fecha y hora.' }
   if (new Date(scheduledAt).getTime() <= Date.now()) return { ok: false, error: 'La fecha y hora ya pasaron.' }
-  if (input.targets.length === 0) return { ok: false, error: 'Elige al menos una cuenta.' }
   const supabase = await createClient()
-  const checked = await checkDraft(supabase, {
+  const ready = await checkScheduleReady(supabase, {
     brandId: brand.id,
     caption: input.caption,
     mediaIds: input.mediaIds,
     targets: input.targets.map((t) => ({ accountId: t.accountId, format: t.format, captionOverride: t.captionOverride })),
+    cover: input.cover,
   })
-  if (!checked.ok) return { ok: false, error: checked.error }
-  if (Object.values(checked.issues).some((list) => list.some((i) => i.severity === 'error'))) {
-    return { ok: false, error: 'Corrige los avisos en rojo antes de programar.', issues: checked.issues }
-  }
-  const cover = readCover({ instagram: { cover: input.cover } })
-  if (cover?.kind === 'image') {
-    const [image] = await mediaMetaWith(supabase, brand.id, [cover.mediaId])
-    if (!image || image.kind !== 'image') return { ok: false, error: 'La imagen de portada ya no existe en la biblioteca de la marca.' }
-    if (!image.ready) return { ok: false, error: 'La imagen de portada todavía se está procesando. Espera un momento.' }
-  }
-  return null
+  return ready.ok ? null : { ok: false, error: ready.error, issues: ready.issues }
 }
 
 /** Guarda la publicación; con intent 'schedule' además valida con las reglas de cada red y la programa. */
