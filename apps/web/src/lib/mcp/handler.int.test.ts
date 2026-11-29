@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText } from './int-helpers'
+import type { ReplyResult } from '@/lib/comments/reply'
+import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText, tokenUserId } from './int-helpers'
 
 let member: string
 let memberSession: string
@@ -159,14 +160,14 @@ describe('handleMcp', () => {
     const body = await res.json()
     const tools = body.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'confirm', 'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_pending', 'move_draft',
-      'prepare_approve', 'prepare_publish_now', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule', 'search_media', 'update_draft',
+      'confirm', 'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_comments', 'list_pending', 'mark_comments_read', 'move_draft',
+      'prepare_approve', 'prepare_publish_now', 'prepare_reply', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule', 'search_media', 'update_draft',
     ])
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual([
-      'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_pending', 'search_media',
+      'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_comments', 'list_pending', 'search_media',
     ])
     const destructive = tools.filter((t) => (t.annotations as { destructiveHint?: boolean } | undefined)?.destructiveHint).map((t) => t.name).sort()
-    expect(destructive).toEqual(['confirm', 'prepare_approve', 'prepare_publish_now', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule'])
+    expect(destructive).toEqual(['confirm', 'prepare_approve', 'prepare_publish_now', 'prepare_reply', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule'])
   })
 
   it('list_brands muestra la marca a quien es del equipo', async () => {
@@ -457,5 +458,86 @@ describe('handleMcp', () => {
 
   it('import_media_from_url avisa si el servidor no tiene la importación', async () => {
     expect(await toolText(member, 'import_media_from_url', { brand_id: brandId, url: 'https://cdn.example.com/a.jpg' })).toBe('La importación no está disponible en este servidor.')
+  })
+})
+
+describe('comentarios desde Claude', () => {
+  const postExt = `post-${randomUUID()}`
+
+  async function comment(over: Record<string, unknown> = {}): Promise<string> {
+    const { data, error } = await admin.from('post_comments').insert({
+      social_account_id: accountId, brand_id: brandId, external_comment_id: randomUUID(), external_post_id: postExt,
+      author_name: 'Ana', text: '¿Tienen envío a Monterrey?', commented_at: new Date().toISOString(), ...over,
+    }).select('id').single()
+    if (error) throw error
+    return data.id
+  }
+
+  beforeAll(async () => {
+    const { error } = await admin.from('comment_posts').insert({
+      social_account_id: accountId, brand_id: brandId, external_post_id: postExt,
+      published_at: new Date().toISOString(), caption: 'Lanzamiento de diciembre', permalink: 'https://instagram.com/p/prueba',
+    })
+    if (error) throw error
+  })
+
+  const idFrom = (summary: string) => /confirmation_id ([0-9a-f-]{36})/.exec(summary)![1]
+
+  it('list_comments muestra lo nuevo con su id y el aviso de terceros', async () => {
+    const id = await comment()
+    const out = await toolText(member, 'list_comments', { brand_id: brandId })
+    expect(out).toContain('Lanzamiento de diciembre')
+    expect(out).toContain(`id ${id}: ¿Tienen envío a Monterrey?`)
+    expect(out).toContain('terceros')
+    expect(await toolText(member, 'list_comments', { brand_id: brandId, status: 'respondidos' })).not.toContain(id)
+  })
+
+  it('prepare_reply + confirm envía el texto guardado a nombre de quien confirma', async () => {
+    const id = await comment()
+    const replyToComment = vi.fn(async (): Promise<ReplyResult> => ({ ok: true }))
+    const summary = await toolText(member, 'prepare_reply', { comment_id: id, text: '  Sí, enviamos a todo México.  ' })
+    expect(summary).toContain('Responder un comentario')
+    expect(summary).toContain('Comentario de Ana: ¿Tienen envío a Monterrey?')
+    expect(summary).toContain('Sí, enviamos a todo México.')
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) }, { replyToComment })).toContain('Respuesta enviada')
+    expect(replyToComment).toHaveBeenCalledWith({ commentId: id, text: 'Sí, enviamos a todo México.', userId: tokenUserId(member) })
+    const { data: log } = await admin.from('claude_actions').select('tool, result, brand_id').eq('entity', id).order('id')
+    expect(log).toEqual([
+      { tool: 'prepare_reply', result: 'ok', brand_id: brandId },
+      { tool: 'confirm', result: 'ok', brand_id: brandId },
+    ])
+  })
+
+  it('sin quien envíe no gasta la confirmación', async () => {
+    const summary = await toolText(member, 'prepare_reply', { comment_id: await comment(), text: 'Hola' })
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) })).toContain('no está disponible')
+    const { data } = await admin.from('claude_confirmations').select('used_at').eq('id', idFrom(summary)).single()
+    expect(data?.used_at).toBeNull()
+  })
+
+  it('si la red no confirma, lo dice como error y no como rechazo', async () => {
+    const id = await comment()
+    const summary = await toolText(member, 'prepare_reply', { comment_id: id, text: 'Hola' })
+    const replyToComment = async (): Promise<ReplyResult> => ({ ok: false, verify: true, error: 'No sabemos si la respuesta salió.' })
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) }, { replyToComment })).toBe('No sabemos si la respuesta salió.')
+    const { data: log } = await admin.from('claude_actions').select('result').eq('tool', 'confirm').eq('entity', id)
+    expect(log).toEqual([{ result: 'error' }])
+  })
+
+  it('no prepara respuesta a algo ya respondido ni más largo que el límite de la red', async () => {
+    expect(await toolText(member, 'prepare_reply', { comment_id: await comment({ status: 'answered' }), text: 'Hola' })).toContain('Ya se respondió')
+    expect(await toolText(member, 'prepare_reply', { comment_id: await comment(), text: 'a'.repeat(2201) })).toContain('límite de 2200')
+  })
+
+  it('mark_comments_read los pasa a leídos', async () => {
+    const id = await comment()
+    expect(await toolText(member, 'mark_comments_read', { comment_ids: [id] })).toBe('Marcados como leídos: 1.')
+    const { data } = await admin.from('post_comments').select('status').eq('id', id).single()
+    expect(data?.status).toBe('read')
+  })
+
+  it('alguien fuera del equipo no ve comentarios', async () => {
+    await comment()
+    expect(await toolText(outsider, 'list_comments', { brand_id: brandId })).toBe('No hay comentarios nuevos.')
   })
 })
