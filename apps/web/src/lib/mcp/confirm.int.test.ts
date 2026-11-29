@@ -45,8 +45,16 @@ async function draft(): Promise<string> {
   return data as string
 }
 
+async function fingerprint(postId: string, who = token): Promise<string> {
+  const { data, error } = await tokenClient(who).rpc('read_post_fingerprint', { p_post_id: postId })
+  if (error) throw error
+  return data as string
+}
+
 async function prepare(action: string, postId: string, at?: string, who = token): Promise<string> {
-  const { data, error } = await tokenClient(who).rpc('prepare_confirmation', { p_action: action, p_post_id: postId, p_scheduled_at: at })
+  const { data, error } = await tokenClient(who).rpc('prepare_confirmation', {
+    p_action: action, p_post_id: postId, p_expected_fingerprint: await fingerprint(postId, who), p_scheduled_at: at,
+  })
   if (error) throw error
   return data as string
 }
@@ -63,7 +71,7 @@ describe('confirmar con token de Claude', () => {
     const postId = await draft()
     const { data, error } = await confirm(await prepare('schedule', postId, FUTURE))
     expect(error).toBeNull()
-    expect((data as { action: string }).action).toBe('schedule')
+    expect(data).toMatchObject({ action: 'schedule', post_id: postId, brand_id: brandId, timezone: 'America/Mexico_City' })
     expect(await statuses(postId)).toEqual(['scheduled'])
     const { data: post } = await admin.from('posts').select('approved_by, scheduled_at').eq('id', postId).single()
     expect(post?.approved_by).toBe(tokenUserId(token))
@@ -138,7 +146,30 @@ describe('confirmar con token de Claude', () => {
 
   it('programar rechaza una fecha pasada al preparar', async () => {
     const postId = await draft()
-    const { error } = await tokenClient(token).rpc('prepare_confirmation', { p_action: 'schedule', p_post_id: postId, p_scheduled_at: '2020-01-01T00:00:00Z' })
+    const { error } = await tokenClient(token).rpc('prepare_confirmation', {
+      p_action: 'schedule', p_post_id: postId, p_expected_fingerprint: await fingerprint(postId), p_scheduled_at: '2020-01-01T00:00:00Z',
+    })
     expect(error?.message).toContain('scheduled_at_in_past')
+  })
+
+  it('preparar con una huella distinta a la actual se rechaza (cambió mientras se revisaba)', async () => {
+    const postId = await draft()
+    const seen = await fingerprint(postId)
+    await admin.from('posts').update({ base_caption: 'Cambiado mientras se preparaba' }).eq('id', postId)
+    const { data, error } = await tokenClient(token).rpc('prepare_confirmation', {
+      p_action: 'schedule', p_post_id: postId, p_expected_fingerprint: seen, p_scheduled_at: FUTURE,
+    })
+    expect(data).toBeNull()
+    expect(error?.code).toBe('P0001')
+    expect(error?.message).toContain('confirmation_stale')
+  })
+
+  it('preparar borra mis confirmaciones de hace más de un día', async () => {
+    const postId = await draft()
+    const old = await prepare('schedule', postId, FUTURE)
+    await admin.from('claude_confirmations').update({ created_at: new Date(Date.now() - 2 * 86_400_000).toISOString() }).eq('id', old)
+    const recent = await prepare('schedule', postId, FUTURE)
+    const { data } = await admin.from('claude_confirmations').select('id').in('id', [old, recent])
+    expect(data?.map((r) => r.id)).toEqual([recent])
   })
 })

@@ -933,7 +933,7 @@ isOneToOne: true
 { Args: { "p_post_id": string }; Returns: string
                            },
 "prepare_confirmation":
-{ Args: { "p_action": string,"p_post_id": string,"p_scheduled_at"?: string }; Returns: string
+{ Args: { "p_action": string,"p_expected_fingerprint": string,"p_post_id": string,"p_scheduled_at"?: string }; Returns: string
                            },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
@@ -942,6 +942,9 @@ isOneToOne: true
 { Args: { "p_days": number,"p_limit"?: number }; Returns: {
               "id": string,"publish_path": string,"storage_path": string
             }[]
+                           },
+"read_post_fingerprint":
+{ Args: { "p_post_id": string }; Returns: string
                            },
 "remove_team_member":
 { Args: { "p_email": string }; Returns: undefined

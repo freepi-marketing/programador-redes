@@ -19,15 +19,36 @@ beforeAll(async () => {
   postId = post.id
 })
 
+describe('read_post_fingerprint', () => {
+  it('da la huella a quien es del equipo y cambia si cambia la publicación', async () => {
+    const { data: before, error } = await member.rpc('read_post_fingerprint', { p_post_id: postId })
+    expect(error).toBeNull()
+    expect(before).toMatch(/^[0-9a-f]{32}$/)
+    await admin.from('posts').update({ base_caption: 'otro texto' }).eq('id', postId)
+    const { data: after } = await member.rpc('read_post_fingerprint', { p_post_id: postId })
+    expect(after).not.toBe(before)
+  })
+
+  it('una publicación que no existe', async () => {
+    const { error } = await member.rpc('read_post_fingerprint', { p_post_id: randomUUID() })
+    expect(error?.message).toContain('post_not_found')
+  })
+
+  it('rechaza a alguien fuera del equipo', async () => {
+    const { error } = await outsider.rpc('read_post_fingerprint', { p_post_id: postId })
+    expect(error?.message).toContain('not_team_member')
+  })
+})
+
 describe('prepare_confirmation', () => {
   it('rechaza una sesión que no viene de un cliente OAuth', async () => {
-    const { error } = await member.rpc('prepare_confirmation', { p_action: 'unschedule', p_post_id: postId })
+    const { error } = await member.rpc('prepare_confirmation', { p_action: 'unschedule', p_post_id: postId, p_expected_fingerprint: 'x' })
     expect(error?.message).toContain('oauth_client_required')
   })
 
   it('rechaza a alguien fuera del equipo', async () => {
-    const { error } = await outsider.rpc('prepare_confirmation', { p_action: 'unschedule', p_post_id: postId })
-    expect(error).not.toBeNull()
+    const { error } = await outsider.rpc('prepare_confirmation', { p_action: 'unschedule', p_post_id: postId, p_expected_fingerprint: 'x' })
+    expect(error?.message).toContain('not_team_member')
   })
 })
 
