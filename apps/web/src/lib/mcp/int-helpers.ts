@@ -12,6 +12,18 @@ if (!/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(url ?? '')) {
 export const admin = createServiceClient(url, serviceKey)
 export const env = { siteUrl: 'http://localhost:3000', supabaseUrl: url, anonKey }
 
+/** Cliente de Supabase que llama con el token OAuth de Claude (como lo hace /api/mcp). */
+export function tokenClient(token: string) {
+  return createClient(url, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  })
+}
+
+export function tokenUserId(token: string): string {
+  return (JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as { sub: string }).sub
+}
+
 const createdUsers: string[] = []
 const createdEmails: string[] = []
 const REDIRECT = 'http://localhost:3000/oauth-test-callback'

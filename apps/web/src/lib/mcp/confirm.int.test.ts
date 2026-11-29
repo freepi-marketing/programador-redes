@@ -1,0 +1,144 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { randomUUID } from 'node:crypto'
+import { admin, cleanupUsers, createTestUser, oauthToken, tokenClient, tokenUserId } from './int-helpers'
+
+let token: string
+let other: string
+let brandId: string
+let accountId: string
+let mediaId: string
+const FUTURE = '2030-06-01T16:00:00.000Z'
+
+beforeAll(async () => {
+  token = await oauthToken(await createTestUser(true))
+  other = await oauthToken(await createTestUser(true))
+  const { data: brand, error } = await admin.from('brands').insert({ name: `Confirmar ${randomUUID().slice(0, 8)}` }).select('id').single()
+  if (error) throw error
+  brandId = brand.id
+  const { data: account, error: accErr } = await admin.from('social_accounts')
+    .insert({ brand_id: brandId, network: 'instagram', external_id: randomUUID(), display_name: '@confirmar' })
+    .select('id').single()
+  if (accErr) throw accErr
+  accountId = account.id
+  const { data: media, error: mediaErr } = await admin.from('media_assets').insert({
+    brand_id: brandId, storage_path: `${brandId}/m1/foto.jpg`, kind: 'image', mime: 'image/jpeg', size_bytes: 1000,
+    uploaded_at: new Date().toISOString(), probed_at: new Date().toISOString(), publish_mime: 'image/jpeg', publish_size_bytes: 1000, width: 1080, height: 1350,
+    // Sin publish_path la base lo considera "todavía procesándose" (assert_post_publishable → media_not_ready).
+    publish_path: `${brandId}/m1/publish.jpg`,
+  }).select('id').single()
+  if (mediaErr) throw mediaErr
+  mediaId = media.id
+})
+
+afterAll(async () => {
+  await admin.from('brands').delete().eq('id', brandId)
+  await cleanupUsers()
+})
+
+/** Borrador de Claude con una red y un archivo, fecha tentativa en el futuro. */
+async function draft(): Promise<string> {
+  const { data, error } = await tokenClient(token).rpc('save_claude_draft', {
+    p_brand_id: brandId, p_base_caption: 'Prueba', p_scheduled_at: FUTURE,
+    p_targets: [{ social_account_id: accountId, format: 'post', caption_override: '', options: {}, media_ids: [mediaId] }],
+  })
+  if (error) throw error
+  return data as string
+}
+
+async function prepare(action: string, postId: string, at?: string, who = token): Promise<string> {
+  const { data, error } = await tokenClient(who).rpc('prepare_confirmation', { p_action: action, p_post_id: postId, p_scheduled_at: at })
+  if (error) throw error
+  return data as string
+}
+
+const confirm = (id: string, who = token) => tokenClient(who).rpc('confirm_action', { p_confirmation_id: id })
+
+async function statuses(postId: string) {
+  const { data } = await admin.from('post_targets').select('status').eq('post_id', postId)
+  return data?.map((t) => t.status)
+}
+
+describe('confirmar con token de Claude', () => {
+  it('programar deja la publicación programada y aprobada por quien confirma', async () => {
+    const postId = await draft()
+    const { data, error } = await confirm(await prepare('schedule', postId, FUTURE))
+    expect(error).toBeNull()
+    expect((data as { action: string }).action).toBe('schedule')
+    expect(await statuses(postId)).toEqual(['scheduled'])
+    const { data: post } = await admin.from('posts').select('approved_by, scheduled_at').eq('id', postId).single()
+    expect(post?.approved_by).toBe(tokenUserId(token))
+    expect(new Date(post!.scheduled_at!).toISOString()).toBe(FUTURE)
+  })
+
+  it('preparar no cambia nada', async () => {
+    const postId = await draft()
+    await prepare('schedule', postId, FUTURE)
+    expect(await statuses(postId)).toEqual(['draft'])
+  })
+
+  it('una confirmación se usa una sola vez', async () => {
+    const postId = await draft()
+    const id = await prepare('schedule', postId, FUTURE)
+    expect((await confirm(id)).error).toBeNull()
+    expect((await confirm(id)).error?.message).toContain('confirmation_used')
+  })
+
+  it('otra persona no puede usar mi confirmación', async () => {
+    const postId = await draft()
+    const id = await prepare('schedule', postId, FUTURE)
+    expect((await confirm(id, other)).error?.message).toContain('confirmation_not_found')
+    expect(await statuses(postId)).toEqual(['draft'])
+  })
+
+  it('vence a los 10 minutos', async () => {
+    const postId = await draft()
+    const id = await prepare('schedule', postId, FUTURE)
+    await admin.from('claude_confirmations').update({ expires_at: new Date(Date.now() - 1000).toISOString() }).eq('id', id)
+    expect((await confirm(id)).error?.message).toContain('confirmation_expired')
+  })
+
+  it('si la publicación cambió, no se ejecuta', async () => {
+    const postId = await draft()
+    const id = await prepare('schedule', postId, FUTURE)
+    await admin.from('posts').update({ base_caption: 'Cambiado en el panel' }).eq('id', postId)
+    expect((await confirm(id)).error?.message).toContain('confirmation_stale')
+    expect(await statuses(postId)).toEqual(['draft'])
+  })
+
+  it('publicar ya programa en unos 2 minutos', async () => {
+    const postId = await draft()
+    expect((await confirm(await prepare('publish_now', postId))).error).toBeNull()
+    const { data: post } = await admin.from('posts').select('scheduled_at').eq('id', postId).single()
+    const inMs = new Date(post!.scheduled_at!).getTime() - Date.now()
+    expect(inMs).toBeGreaterThan(60_000)
+    expect(inMs).toBeLessThan(180_000)
+    expect(await statuses(postId)).toEqual(['scheduled'])
+  })
+
+  it('cambiar fecha y desprogramar', async () => {
+    const postId = await draft()
+    await confirm(await prepare('schedule', postId, FUTURE))
+    const later = '2030-07-01T16:00:00.000Z'
+    expect((await confirm(await prepare('reschedule', postId, later))).error).toBeNull()
+    const { data: post } = await admin.from('posts').select('scheduled_at').eq('id', postId).single()
+    expect(new Date(post!.scheduled_at!).toISOString()).toBe(later)
+    expect(await statuses(postId)).toEqual(['scheduled'])
+    expect((await confirm(await prepare('unschedule', postId))).error).toBeNull()
+    expect(await statuses(postId)).toEqual(['draft'])
+  })
+
+  it('aprobar algo por aprobar', async () => {
+    const postId = await draft()
+    await admin.from('post_targets').update({ status: 'pending_approval' } as never).eq('post_id', postId)
+    expect((await confirm(await prepare('approve', postId))).error).toBeNull()
+    expect(await statuses(postId)).toEqual(['scheduled'])
+    const { data: post } = await admin.from('posts').select('approved_by').eq('id', postId).single()
+    expect(post?.approved_by).toBe(tokenUserId(token))
+  })
+
+  it('programar rechaza una fecha pasada al preparar', async () => {
+    const postId = await draft()
+    const { error } = await tokenClient(token).rpc('prepare_confirmation', { p_action: 'schedule', p_post_id: postId, p_scheduled_at: '2020-01-01T00:00:00Z' })
+    expect(error?.message).toContain('scheduled_at_in_past')
+  })
+})
