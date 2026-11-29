@@ -193,3 +193,12 @@ La persona quiere las dos formas, porque las reglas no alcanzan para todo:
 - **Reglas automáticas:** corren en el worker sin Claude (p. ej. comentario con "precio" → respuesta fija + WhatsApp). Lo que ninguna regla cubre, o lo que la regla marque como delicado (queja, insulto, pregunta larga), no se responde solo: queda en la Bandeja y en la lista de Claude para proponer. Sub-proyecto propio, con su diseño: límites por publicación y por persona, horarios, freno por marca, registro de cada respuesta automática.
 - **Mensajes directos:** el Planner no los recibe hoy. Requieren el permiso de mensajes de Meta (con revisión) y la ventana de 24 h; TikTok no los da por API salvo que Zernio los cubra. Van después de las reglas de comentarios, junto al agente de Telegram.
 
+
+## Resultado de 0c (2026-11-29)
+
+- Migraciones `20261130000001_claude_confirmations` y `20261130000002_claude_confirmations_fixes` en la nube; `mcp-0c` unida a `main` (2fe8474) y desplegada.
+- Herramientas: `prepare_schedule`, `prepare_publish_now`, `prepare_reschedule`, `prepare_unschedule`, `prepare_approve` y `confirm`. Programar o publicar ya desde una confirmación también aprueba (`approved_by` = quien confirma).
+- Cambios frente al diseño tras la revisión: `prepare_confirmation` recibe la huella leída antes de validar (`read_post_fingerprint`) y rechaza si cambió; el resumen muestra el texto completo, el texto propio de cada red, la privacidad de TikTok y la portada; al preparar se rechazan cuentas por reconectar; las confirmaciones de más de 1 día se borran al preparar una nueva.
+- Desprogramar conserva la fecha como tentativa (la base no la borra); el resumen lo dice así.
+- La validación para programar (`checkScheduleReady`) es la misma para el panel y para Claude.
+- Pendiente: prueba real desde la app de Claude (programar y desprogramar un borrador de prueba en Freepi).
