@@ -303,13 +303,117 @@ describe('handleMcp', () => {
     const prepared = await toolText(member, 'prepare_schedule', { post_id: id })
     expect(prepared).toContain('Programar · ')
     expect(prepared).toContain('Cuándo: 2030-04-01 10:00 (America/Mexico_City)')
+    expect(prepared).toContain('Redes:\n  · instagram @mcp_prueba (post)\n')
+    // Sin avisos no se agrega el texto de "listo para programar" de create_draft.
+    expect(prepared).not.toContain('Sin avisos')
     expect(await toolText(member, 'get_post', { post_id: id })).toContain('Borrador')
     const confirmationId = prepared.match(/confirmation_id ([0-9a-f-]{36})/)![1]
     expect(await toolText(member, 'confirm', { confirmation_id: confirmationId })).toContain('Programada para el 2030-04-01 10:00')
     expect(await toolText(member, 'get_post', { post_id: id })).toContain('Programada')
     expect(await toolText(member, 'confirm', { confirmation_id: confirmationId })).toContain('ya se usó')
-    const { data: log } = await admin.from('claude_actions').select('tool, result').in('entity', [id, confirmationId]).order('id')
+    const { data: log } = await admin.from('claude_actions').select('tool, result, brand_id').in('entity', [id, confirmationId]).order('id')
     expect(log?.map((l) => `${l.tool}:${l.result}`)).toEqual(['create_draft:ok', 'prepare_schedule:ok', 'confirm:ok', 'confirm:rejected'])
+    // El rechazo también queda ligado a la publicación y su marca, no solo al id de la confirmación.
+    expect(log?.every((l) => l.brand_id === brandId)).toBe(true)
+  })
+
+  it('confirm de una confirmación que no existe se registra con su id', async () => {
+    const missing = randomUUID()
+    expect(await toolText(member, 'confirm', { confirmation_id: missing })).toContain('no existe o no es tuya')
+    const { data: log } = await admin.from('claude_actions').select('result, brand_id').eq('entity', missing)
+    expect(log).toEqual([{ result: 'rejected', brand_id: null }])
+  })
+
+  it('si confirm no recibe respuesta, no dice que intente de nuevo y lo registra como error', async () => {
+    const created = await toolText(member, 'create_draft', { brand_id: brandId, caption: 'Sin respuesta', targets: [{ account_id: accountId }], media_ids: [mediaId], date: '2030-04-02T10:00' })
+    const id = created.match(/id ([0-9a-f-]{36})/)![1]
+    const confirmationId = (await toolText(member, 'prepare_schedule', { post_id: id })).match(/confirmation_id ([0-9a-f-]{36})/)![1]
+    const realFetch = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const target = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      return target.includes('/rpc/confirm_action') ? Promise.reject(new TypeError('fetch failed')) : realFetch(input, init)
+    })
+    try {
+      expect(await toolText(member, 'confirm', { confirmation_id: confirmationId })).toBe('No sé si se ejecutó; revisa con get_post antes de reintentar.')
+    } finally {
+      spy.mockRestore()
+    }
+    const { data: log } = await admin.from('claude_actions').select('result, brand_id').eq('tool', 'confirm').eq('entity', id)
+    expect(log).toEqual([{ result: 'error', brand_id: brandId }])
+    expect(await toolText(member, 'get_post', { post_id: id })).toContain('Borrador')
+  })
+
+  /** Publicación sembrada con la service role, con opciones por red que create_draft no pone. */
+  async function seedPost(targets: { account: string; format: string; status?: string; override?: string; options?: Record<string, unknown> }[]) {
+    const { data: post, error } = await admin.from('posts')
+      .insert({ brand_id: brandId, scheduled_at: '2030-04-03T16:00:00Z', base_caption: 'Texto base sembrado' }).select('id').single()
+    if (error) throw error
+    for (const t of targets) {
+      const { data: target, error: tErr } = await admin.from('post_targets').insert({
+        post_id: post.id, brand_id: brandId, social_account_id: t.account, format: t.format, status: t.status ?? 'draft',
+        caption_override: t.override ?? null, options: t.options ?? {},
+      } as never).select('id').single()
+      if (tErr) throw tErr
+      const { error: mErr } = await admin.from('post_target_media').insert({ post_target_id: (target as { id: string }).id, brand_id: brandId, media_asset_id: mediaId, position: 0 } as never)
+      if (mErr) throw mErr
+    }
+    return post.id as string
+  }
+
+  async function newAccount(network: string, name: string, status = 'active') {
+    const { data, error } = await admin.from('social_accounts')
+      .insert({ brand_id: brandId, network, external_id: randomUUID(), display_name: name, status } as never).select('id').single()
+    if (error) throw error
+    return (data as { id: string }).id
+  }
+
+  it('el resumen muestra por red el texto propio, la privacidad de TikTok y la portada, y solo lo que cambia', async () => {
+    const tiktok = await newAccount('tiktok', '@mcp_tt')
+    const facebook = await newAccount('facebook', 'Página resumen')
+    const long = `Texto propio de Instagram ${'x'.repeat(400)}`
+    const id = await seedPost([
+      { account: accountId, format: 'post', status: 'pending_approval', override: long, options: { instagram: { cover: { kind: 'frame', offsetMs: 500 } } } },
+      { account: tiktok, format: 'photo_carousel', status: 'pending_approval', options: { tiktok: { privacy: 'SELF_ONLY' } } },
+      { account: facebook, format: 'post', status: 'published' },
+    ])
+    const text = await toolText(member, 'prepare_approve', { post_id: id })
+    expect(text).toContain(`  · instagram @mcp_prueba (post) · portada elegida · texto propio: ${long}\n`)
+    expect(text).toContain('  · tiktok @mcp_tt (photo_carousel) · privacidad: Solo yo\n')
+    expect(text).not.toContain('Página resumen')
+    expect(text).toContain('Texto: Texto base sembrado')
+  })
+
+  it('desprogramar dice qué deja de salir y no lista lo ya publicado', async () => {
+    const facebook = await newAccount('facebook', 'Página publicada')
+    const id = await seedPost([
+      { account: accountId, format: 'post', status: 'scheduled' },
+      { account: facebook, format: 'post', status: 'published' },
+    ])
+    const text = await toolText(member, 'prepare_unschedule', { post_id: id })
+    expect(text).toContain('Ya no sale el 2030-04-03 10:00 (America/Mexico_City); queda como borrador')
+    expect(text).toContain('  · instagram @mcp_prueba (post)')
+    expect(text).not.toContain('Página publicada')
+  })
+
+  it('prepare_* rechaza si alguna cuenta necesita reconectarse', async () => {
+    const broken = await newAccount('instagram', '@mcp_reconectar', 'needs_reconnect')
+    const draftId = await seedPost([{ account: broken, format: 'post' }])
+    expect(await toolText(member, 'prepare_schedule', { post_id: draftId })).toBe('Alguna cuenta necesita reconectarse.')
+    expect(await toolText(member, 'prepare_publish_now', { post_id: draftId })).toBe('Alguna cuenta necesita reconectarse.')
+    const pendingId = await seedPost([{ account: broken, format: 'post', status: 'pending_approval' }])
+    expect(await toolText(member, 'prepare_approve', { post_id: pendingId })).toBe('Alguna cuenta necesita reconectarse.')
+    expect(await toolText(member, 'prepare_reschedule', { post_id: pendingId, date: '2030-05-01T10:00' })).toBe('Alguna cuenta necesita reconectarse.')
+    const { data: log } = await admin.from('claude_actions').select('result, error').eq('entity', draftId).eq('tool', 'prepare_schedule')
+    expect(log).toEqual([{ result: 'rejected', error: 'account_not_active' }])
+  })
+
+  it('revisa la portada de cada destino de Instagram, no solo la del primero', async () => {
+    const second = await newAccount('instagram', '@mcp_segunda')
+    const id = await seedPost([
+      { account: accountId, format: 'post', options: { instagram: { cover: { kind: 'frame', offsetMs: 0 } } } },
+      { account: second, format: 'post', options: { instagram: { cover: { kind: 'image', mediaId: randomUUID() } } } },
+    ])
+    expect(await toolText(member, 'prepare_schedule', { post_id: id })).toBe('La imagen de portada ya no existe en la biblioteca de la marca.')
   })
 
   it('prepare_schedule no deja programar con avisos en rojo', async () => {

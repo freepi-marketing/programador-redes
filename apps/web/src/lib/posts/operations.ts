@@ -64,13 +64,19 @@ export async function checkScheduleReady(
   if (Object.values(checked.issues).some((list) => list.some((i) => i.severity === 'error'))) {
     return { ok: false, error: 'Corrige los avisos en rojo antes de programar.', issues: checked.issues }
   }
-  const cover: ReelCover | null = readCover({ instagram: { cover: input.cover } })
-  if (cover?.kind === 'image') {
-    const [image] = await mediaMetaWith(db, input.brandId, [cover.mediaId])
-    if (!image || image.kind !== 'image') return { ok: false, error: 'La imagen de portada ya no existe en la biblioteca de la marca.' }
-    if (!image.ready) return { ok: false, error: 'La imagen de portada todavía se está procesando. Espera un momento.' }
-  }
+  const coverError = await checkCover(db, input.brandId, input.cover)
+  if (coverError) return { ok: false, error: coverError }
   return { ok: true, checked }
+}
+
+/** Por qué no sirve la portada guardada en options.instagram.cover; null si sirve o no hay. */
+export async function checkCover(db: Db, brandId: string, rawCover: unknown): Promise<string | null> {
+  const cover: ReelCover | null = readCover({ instagram: { cover: rawCover } })
+  if (cover?.kind !== 'image') return null
+  const [image] = await mediaMetaWith(db, brandId, [cover.mediaId])
+  if (!image || image.kind !== 'image') return 'La imagen de portada ya no existe en la biblioteca de la marca.'
+  if (!image.ready) return 'La imagen de portada todavía se está procesando. Espera un momento.'
+  return null
 }
 
 export interface ClaudeDraftInput {

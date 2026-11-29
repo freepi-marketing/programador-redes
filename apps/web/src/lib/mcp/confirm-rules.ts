@@ -1,3 +1,4 @@
+import { readCover, readTikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
 import { isEditable, type TargetStatus } from '@/lib/posts/status'
 
 export type ConfirmAction = 'schedule' | 'publish_now' | 'reschedule' | 'unschedule' | 'approve'
@@ -35,7 +36,39 @@ const LABEL: Record<ConfirmAction, string> = {
   approve: 'Aprobar',
 }
 
-const CAPTION_MAX = 280
+/** Lo que hay que decir de una red además de su formato: privacidad de TikTok y portada de Instagram. */
+export function networkExtras(network: string, options: Record<string, unknown>): string[] {
+  if (network === 'tiktok') return [`privacidad: ${TIKTOK_PRIVACY_LABEL[readTikTokOptions(options).privacy]}`]
+  if (network === 'instagram' && readCover(options)) return ['portada elegida']
+  return []
+}
+
+const TIKTOK_PRIVACY_LABEL: Record<TikTokPrivacy, string> = {
+  PUBLIC_TO_EVERYONE: 'Todos',
+  MUTUAL_FOLLOW_FRIENDS: 'Amigos',
+  FOLLOWER_OF_CREATOR: 'Seguidores',
+  SELF_ONLY: 'Solo yo',
+}
+
+/** Destinos que cambian con la acción: desprogramar no toca lo publicado y aprobar solo lo que está por aprobar. */
+export function affectedStatuses(action: ConfirmAction): TargetStatus[] | null {
+  if (action === 'unschedule') return UNSCHEDULABLE
+  if (action === 'approve') return ['pending_approval']
+  return null
+}
+
+/** Si la confirmación no responde, pudo haberse ejecutado: no se confunde con un rechazo. */
+export const CONFIRM_LOST = 'No sé si se ejecutó; revisa con get_post antes de reintentar.'
+
+export interface NetworkLine {
+  /** Red y cuenta, p. ej. "instagram @freepiio". */
+  label: string
+  format: string
+  /** Texto propio de esa red; vacío si usa el texto base. */
+  override: string
+  /** Detalles que cambian lo que sale (networkExtras). */
+  extra: string[]
+}
 
 export interface ConfirmationSummary {
   action: ConfirmAction
@@ -46,24 +79,34 @@ export interface ConfirmationSummary {
   whenLocal: string | null
   caption: string
   title: string | null
-  networks: string[]
+  /** Solo las redes que cambian con la acción. */
+  networks: NetworkLine[]
   mediaCount: number
   /** Avisos amarillos ya formateados (formatIssues); vacío si no hay. */
   warnings: string
 }
 
+function networkLine(n: NetworkLine): string {
+  const parts = [`${n.label} (${n.format})`, ...n.extra]
+  if (n.override) parts.push(`texto propio: ${n.override}`)
+  return `  · ${parts.join(' · ')}`
+}
+
 export function formatConfirmation(s: ConfirmationSummary): string {
-  const caption = s.caption.length > CAPTION_MAX ? `${s.caption.slice(0, CAPTION_MAX)}…` : s.caption
+  const date = s.whenLocal ? `${s.whenLocal.replace('T', ' ')} (${s.timezone})` : null
   const when = s.action === 'publish_now'
-    ? 'en unos 2 minutos'
-    : s.whenLocal ? `${s.whenLocal.replace('T', ' ')} (${s.timezone})` : 'sin fecha'
+    ? 'Cuándo: en unos 2 minutos'
+    : s.action === 'unschedule'
+      ? `${date ? `Ya no sale el ${date}` : 'Ya no sale'}; queda como borrador (la fecha se conserva como tentativa).`
+      : `Cuándo: ${date ?? 'sin fecha'}`
   const approves = s.action === 'schedule' || s.action === 'publish_now' || s.action === 'reschedule' || s.action === 'approve'
   return [
     `${LABEL[s.action]} · ${s.brand}${s.title ? ` · "${s.title}"` : ''}`,
-    `Cuándo: ${when}`,
-    `Redes: ${s.networks.join(', ')}`,
+    when,
+    'Redes:',
+    ...s.networks.map(networkLine),
     `Archivos: ${s.mediaCount}`,
-    `Texto: ${caption}`,
+    `Texto: ${s.caption}`,
     s.warnings,
     approves ? 'Queda aprobada al confirmar.' : '',
     '',

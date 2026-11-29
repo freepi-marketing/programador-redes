@@ -3,10 +3,10 @@ import { z } from 'zod'
 import { TEAM_TZ, brandLocalToUtc, dayKeyInTz, utcToBrandLocal } from '@/lib/time'
 import { brandWith } from '@/lib/posts/data'
 import { dbErrorMessage } from '@/lib/posts/errors'
-import { checkDraft, checkScheduleReady, saveClaudeDraft } from '@/lib/posts/operations'
+import { checkCover, checkDraft, checkScheduleReady, saveClaudeDraft } from '@/lib/posts/operations'
 import { logAction } from './audit'
 import type { McpAuth } from './auth'
-import { actionProblem, formatConfirmation, type ConfirmAction } from './confirm-rules'
+import { actionProblem, affectedStatuses, CONFIRM_LOST, formatConfirmation, networkExtras, type ConfirmAction } from './confirm-rules'
 import { agendaRange, formatAgenda, formatBrands, formatCampaigns, formatIssues, formatMedia, formatPautas, formatPending, formatPost } from './format'
 import type { McpDeps } from './handler'
 import {
@@ -181,16 +181,20 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     caption_override: z.string().max(5000).optional().describe('Texto propio para esta red; vacío usa el texto base.'),
   })).min(1).max(10)
 
-  /** Ejecuta una acción que cambia algo y la registra (ok, rechazada o error). */
+  /**
+   * Ejecuta una acción que cambia algo y la registra (ok, rechazada o error).
+   * `errored`: no se sabe si se ejecutó (sin respuesta de la base); se registra como error y se devuelve el texto tal cual.
+   */
   async function act(
     tool: string,
     args: Record<string, unknown>,
-    run: () => Promise<{ text: string; brandId?: string | null; entity?: string | null; rejected?: string }>,
+    run: () => Promise<{ text: string; brandId?: string | null; entity?: string | null; rejected?: string; errored?: string }>,
   ) {
     try {
       const r = await run()
-      await logAction(db, { tool, brandId: r.brandId, entity: r.entity, args, result: r.rejected ? 'rejected' : 'ok', error: r.rejected ?? null })
-      return text(r.text)
+      const result = r.errored ? 'error' : r.rejected ? 'rejected' : 'ok'
+      await logAction(db, { tool, brandId: r.brandId, entity: r.entity, args, result, error: r.errored ?? r.rejected ?? null })
+      return r.errored ? { ...text(r.text), isError: true } : text(r.text)
     } catch (err) {
       console.error('[mcp]', tool, err)
       await logAction(db, { tool, args, result: 'error', error: err instanceof Error ? err.message : String(err) })
@@ -198,9 +202,14 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     }
   }
 
+  /** Cuentas de la marca con el token de la persona (el equipo puede leerlas). */
+  async function readAccounts(brandId: string): Promise<Map<string, { label: string; network: string; status: string }>> {
+    const { data } = await db.from('social_accounts').select('id, network, display_name, status').eq('brand_id', brandId)
+    return new Map((data ?? []).map((a) => [a.id, { label: `${a.network} ${a.display_name}`, network: a.network, status: a.status }]))
+  }
+
   async function accountLabels(brandId: string): Promise<Map<string, string>> {
-    const { data } = await db.from('social_accounts').select('id, network, display_name').eq('brand_id', brandId)
-    return new Map((data ?? []).map((a) => [a.id, `${a.network} ${a.display_name}`]))
+    return new Map([...(await readAccounts(brandId))].map(([id, a]) => [id, a.label]))
   }
 
   server.registerTool(
@@ -357,8 +366,17 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
 
   /** Revisa, guarda la confirmación y devuelve el resumen. No cambia la publicación. */
   async function prepare(action: ConfirmAction, postId: string, date?: string) {
+    const notVisible = { text: 'La publicación no existe o no es visible para tu cuenta.', rejected: 'post_not_found' }
+    // La huella se lee antes de revisar nada: si la publicación cambia mientras tanto, la base no guarda la confirmación.
+    const { data: fingerprint, error: fpError } = await db.rpc('read_post_fingerprint', { p_post_id: postId })
+    if (fpError && !fpError.code) throw new Error(fpError.message)
+    if (fpError || !fingerprint) {
+      if (!fpError || /post_not_found|not_team_member/.test(fpError.message)) return notVisible
+      return { entity: postId, text: dbErrorMessage(fpError), rejected: dbErrorMessage(fpError) }
+    }
+
     const state = await readDraftState(db, postId)
-    if (!state) return { text: 'La publicación no existe o no es visible para tu cuenta.', rejected: 'post_not_found' }
+    if (!state) return notVisible
     const brand = await brandWith(db, state.brandId)
     if (!brand) return { text: 'Marca no encontrada.', rejected: 'brand_not_found' }
     const base = { brandId: brand.id, entity: postId }
@@ -372,25 +390,43 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       if (isPast(scheduledAt)) return { ...base, text: 'La fecha y hora ya pasaron.', rejected: 'past' }
     }
 
-    const labels = await accountLabels(brand.id)
+    const accounts = await readAccounts(brand.id)
+    const labels = new Map([...accounts].map(([id, a]) => [id, a.label]))
+    if (action !== 'unschedule' && state.targets.some((t) => accounts.get(t.accountId)?.status !== 'active')) {
+      const message = dbErrorMessage({ message: 'account_not_active' })
+      return { ...base, text: message, rejected: 'account_not_active' }
+    }
+
     let warnings = ''
     if (action === 'schedule' || action === 'reschedule' || action === 'publish_now') {
       const ready = await checkScheduleReady(db, {
-        brandId: brand.id, caption: state.caption, mediaIds: state.mediaIds, targets: state.targets,
-        cover: (state.targets.find((t) => t.options?.instagram)?.options?.instagram as { cover?: unknown } | undefined)?.cover ?? null,
+        brandId: brand.id, caption: state.caption, mediaIds: state.mediaIds, targets: state.targets, cover: null,
       })
       if (!ready.ok) {
         const detail = ready.issues ? `\n${formatIssues(ready.issues, labels)}` : ''
         return { ...base, text: `${ready.error}${detail}`, rejected: ready.error }
       }
-      warnings = formatIssues(ready.checked.issues, labels)
+      // Cada destino de Instagram puede tener su propia portada: se revisa cada una distinta.
+      const covers = new Map<string, unknown>()
+      for (const t of state.targets) {
+        const cover = (t.options?.instagram as { cover?: unknown } | undefined)?.cover
+        if (cover != null) covers.set(JSON.stringify(cover), cover)
+      }
+      for (const cover of covers.values()) {
+        const coverError = await checkCover(db, brand.id, cover)
+        if (coverError) return { ...base, text: coverError, rejected: coverError }
+      }
+      const hasIssues = Object.values(ready.checked.issues).some((list) => list.length > 0)
+      warnings = hasIssues ? formatIssues(ready.checked.issues, labels) : ''
     }
 
     const { data: confirmationId, error } = await db.rpc('prepare_confirmation', {
-      p_action: action, p_post_id: postId, p_scheduled_at: scheduledAt ?? undefined,
+      p_action: action, p_post_id: postId, p_expected_fingerprint: fingerprint, p_scheduled_at: scheduledAt ?? undefined,
     })
+    if (error && !error.code) throw new Error(error.message)
     if (error || !confirmationId) return { ...base, text: dbErrorMessage(error), rejected: dbErrorMessage(error) }
 
+    const affected = affectedStatuses(action)
     const shownAt = scheduledAt ?? state.scheduledAt
     return {
       ...base,
@@ -402,7 +438,18 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         whenLocal: shownAt ? utcToBrandLocal(shownAt, brand.timezone) : null,
         caption: state.caption,
         title: state.title,
-        networks: state.targets.map((t) => `${labels.get(t.accountId) ?? t.accountId} (${t.format})`),
+        // states va en el mismo orden que targets (readDraftState).
+        networks: state.targets
+          .filter((_, i) => !affected || affected.includes(state.states[i].status))
+          .map((t) => {
+            const account = accounts.get(t.accountId)
+            return {
+              label: account?.label ?? t.accountId,
+              format: t.format ?? '',
+              override: t.captionOverride?.trim() ? t.captionOverride : '',
+              extra: account ? networkExtras(account.network, t.options ?? {}) : [],
+            }
+          }),
         mediaCount: state.mediaIds.length,
         warnings,
       }),
@@ -467,17 +514,14 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     (args) => act('prepare_approve', args, () => prepare('approve', args.post_id)),
   )
 
+  const confirmAction = (id: string) => db.rpc('confirm_action', { p_confirmation_id: id })
+
   const DONE_TEXT: Record<string, string> = {
     schedule: 'Programada',
     publish_now: 'Va a salir',
     reschedule: 'Fecha cambiada',
     unschedule: 'Desprogramada; quedó como borrador',
     approve: 'Aprobada',
-  }
-
-  async function readBrandIdOf(postId: string): Promise<string | null> {
-    const { data } = await db.from('posts').select('brand_id').eq('id', postId).maybeSingle()
-    return data?.brand_id ?? null
   }
 
   server.registerTool(
@@ -489,17 +533,31 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
       annotations: WRITE,
     },
     (args) => act('confirm', args, async () => {
-      const { data, error } = await db.rpc('confirm_action', { p_confirmation_id: args.confirmation_id })
-      if (error || !data) return { text: dbErrorMessage(error), entity: args.confirmation_id, rejected: dbErrorMessage(error) }
-      const result = data as { action: string; post_id: string; scheduled_at: string | null }
-      const brandId = await readBrandIdOf(result.post_id)
-      const brand = brandId ? await brandWith(db, brandId) : null
-      const tz = brand?.timezone ?? TEAM_TZ
+      // Antes de ejecutar: así también un rechazo queda ligado a su publicación y marca (RLS deja leer las propias).
+      const { data: own } = await db.from('claude_confirmations')
+        .select('post_id, posts(brand_id)').eq('id', args.confirmation_id).maybeSingle()
+      const trace = own
+        ? { entity: own.post_id, brandId: (own.posts as { brand_id: string } | null)?.brand_id ?? null }
+        : { entity: args.confirmation_id, brandId: null }
+
+      let response: Awaited<ReturnType<typeof confirmAction>>
+      try {
+        response = await confirmAction(args.confirmation_id)
+      } catch (err) {
+        return { ...trace, text: CONFIRM_LOST, errored: err instanceof Error ? err.message : String(err) }
+      }
+      const { data, error } = response
+      // Sin código no es un rechazo de la base (red, tiempo agotado): pudo haberse ejecutado.
+      if (error && !error.code) return { ...trace, text: CONFIRM_LOST, errored: error.message || 'sin respuesta' }
+      if (error || !data) return { ...trace, text: dbErrorMessage(error), rejected: dbErrorMessage(error) }
+      // Lo demás sale de la respuesta: ya se ejecutó y una lectura que falle no debe decir "intenta de nuevo".
+      const result = data as { action: string; post_id: string; scheduled_at: string | null; brand_id: string | null; timezone: string | null }
+      const tz = result.timezone ?? TEAM_TZ
       const when = result.action !== 'unschedule' && result.scheduled_at
         ? ` para el ${utcToBrandLocal(result.scheduled_at, tz).replace('T', ' ')} (${tz})`
         : ''
       return {
-        brandId,
+        brandId: result.brand_id,
         entity: result.post_id,
         text: `${DONE_TEXT[result.action] ?? 'Listo'}${when} · id ${result.post_id}. Puedes revisarla con get_post.`,
       }
