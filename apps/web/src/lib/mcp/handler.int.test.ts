@@ -92,6 +92,7 @@ beforeAll(async () => {
     .insert({
       brand_id: brandId, storage_path: `${brandId}/m1/foto.jpg`, kind: 'image', mime: 'image/jpeg', size_bytes: 1000,
       uploaded_at: new Date().toISOString(), probed_at: new Date().toISOString(), publish_mime: 'image/jpeg', publish_size_bytes: 1000, width: 1080, height: 1350,
+      publish_path: `${brandId}/m1/publish.jpg`,
     })
     .select('id')
     .single()
@@ -158,11 +159,14 @@ describe('handleMcp', () => {
     const body = await res.json()
     const tools = body.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_pending', 'move_draft', 'search_media', 'update_draft',
+      'confirm', 'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_pending', 'move_draft',
+      'prepare_approve', 'prepare_publish_now', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule', 'search_media', 'update_draft',
     ])
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual([
       'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_pending', 'search_media',
     ])
+    const destructive = tools.filter((t) => (t.annotations as { destructiveHint?: boolean } | undefined)?.destructiveHint).map((t) => t.name).sort()
+    expect(destructive).toEqual(['confirm', 'prepare_approve', 'prepare_publish_now', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule'])
   })
 
   it('list_brands muestra la marca a quien es del equipo', async () => {
@@ -291,6 +295,36 @@ describe('handleMcp', () => {
 
   it('alguien fuera del equipo no puede crear borradores', async () => {
     expect(await toolText(outsider, 'create_draft', { brand_id: brandId, caption: 'x', targets: [{ account_id: accountId }] })).toBe('Marca no encontrada.')
+  })
+
+  it('crear → preparar → confirmar deja la publicación programada y registrada', async () => {
+    const created = await toolText(member, 'create_draft', { brand_id: brandId, caption: 'Va a salir', targets: [{ account_id: accountId }], media_ids: [mediaId], date: '2030-04-01T10:00' })
+    const id = created.match(/id ([0-9a-f-]{36})/)![1]
+    const prepared = await toolText(member, 'prepare_schedule', { post_id: id })
+    expect(prepared).toContain('Programar · ')
+    expect(prepared).toContain('Cuándo: 2030-04-01 10:00 (America/Mexico_City)')
+    expect(await toolText(member, 'get_post', { post_id: id })).toContain('Borrador')
+    const confirmationId = prepared.match(/confirmation_id ([0-9a-f-]{36})/)![1]
+    expect(await toolText(member, 'confirm', { confirmation_id: confirmationId })).toContain('Programada para el 2030-04-01 10:00')
+    expect(await toolText(member, 'get_post', { post_id: id })).toContain('Programada')
+    expect(await toolText(member, 'confirm', { confirmation_id: confirmationId })).toContain('ya se usó')
+    const { data: log } = await admin.from('claude_actions').select('tool, result').in('entity', [id, confirmationId]).order('id')
+    expect(log?.map((l) => `${l.tool}:${l.result}`)).toEqual(['create_draft:ok', 'prepare_schedule:ok', 'confirm:ok', 'confirm:rejected'])
+  })
+
+  it('prepare_schedule no deja programar con avisos en rojo', async () => {
+    const created = await toolText(member, 'create_draft', { brand_id: brandId, caption: 'Sin foto', targets: [{ account_id: accountId }], date: '2030-04-01T10:00' })
+    const id = created.match(/id ([0-9a-f-]{36})/)![1]
+    expect(await toolText(member, 'prepare_schedule', { post_id: id })).toContain('Corrige los avisos en rojo antes de programar.')
+  })
+
+  it('prepare_* rechaza lo que ya se publicó', async () => {
+    expect(await toolText(member, 'prepare_schedule', { post_id: postId, date: '2030-05-01T10:00' })).toContain('Ya está saliendo o salió')
+    expect(await toolText(member, 'prepare_approve', { post_id: postId })).toContain('No hay nada por aprobar.')
+  })
+
+  it('quien no es del equipo no puede preparar', async () => {
+    expect(await toolText(outsider, 'prepare_unschedule', { post_id: postId })).toContain('no existe o no es visible')
   })
 
   it('import_media_from_url trae el archivo con la dependencia y lo registra sin la query del enlace', async () => {
