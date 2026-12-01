@@ -1,5 +1,5 @@
 import { createServiceClient } from '@programador/db'
-import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createLinkedInPublisher, createTikTokPublisher, INSTAGRAM_GRAPH_HOST } from '@programador/publishers'
+import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createLinkedInPublisher, createLinkedInRemover, createMetaRemover, createTikTokPublisher, INSTAGRAM_GRAPH_HOST, linkedInDeleter, type PublishContext } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { createTelegram } from './notify/telegram'
@@ -23,7 +23,9 @@ import { createStatsReaders, syncStats } from './jobs/sync-stats'
 import { every, inBackground, runForever, singleFlight } from './loop'
 import { publishDueTargets } from './publish/job'
 import { createLoader } from './publish/load'
-import { routeInstagram } from './publish/route-instagram'
+import { isInstagramLogin, routeInstagram } from './publish/route-instagram'
+import { removeTargets } from './jobs/remove-targets'
+import { purgeTrash } from './jobs/purge-trash'
 import { createStore } from './publish/store'
 
 const env = workerEnv()
@@ -42,6 +44,14 @@ const publishers = {
   facebook: createFacebookPublisher(graph),
   tiktok: createTikTokPublisher(),
   linkedin: createLinkedInPublisher({ version: env.LINKEDIN_API_VERSION }),
+}
+const instagramRemovers = { viaFacebook: createMetaRemover(graph, 'instagram'), direct: createMetaRemover(instagramGraph, 'instagram') }
+const removers = {
+  facebook: createMetaRemover(graph, 'facebook'),
+  // Mismo camino que al publicar: el login de Instagram habla con graph.instagram.com.
+  // La base deja Instagram en modo manual (removal_mode) hasta probar el borrado en producción.
+  instagram: { remove: (id: string, ctx: PublishContext) => (isInstagramLogin(ctx.meta) ? instagramRemovers.direct : instagramRemovers.viaFacebook).remove(id, ctx) },
+  linkedin: createLinkedInRemover(linkedInDeleter(env.LINKEDIN_API_VERSION)),
 }
 const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
@@ -62,6 +72,9 @@ await runForever(
   [
     { name: 'probe-media', run: watched('Procesar archivos', () => probePendingMedia({ db, storage })) },
     { name: 'publish', run: watched('Publicar', () => publishDueTargets(publishDeps, 4, controller.signal)) },
+    // Solo hay trabajo si alguien pidió eliminar algo; cada vuelta, para que se vea rápido en el panel.
+    { name: 'remove-targets', run: watched('Eliminar de las redes', () => removeTargets({ db, removers })) },
+    { name: 'purge-trash', run: every(24 * 60 * 60_000, () => purgeTrash(db, 30)) },
     { name: 'purge-oauth-sessions', run: every(60 * 60_000, () => purgeExpiredOauthSessions(db)) },
     { name: 'refresh-instagram-tokens', run: every(6 * 60 * 60_000, () => refreshInstagramTokens({ db })) },
     { name: 'abort-abandoned-uploads', run: every(60 * 60_000, () => abortAbandonedUploads(db, storage)) },

@@ -55,4 +55,4 @@ export function createLinkedInRemover(client: (token: string) => LinkedInDeleter
 }
 
 /** Atajo para el worker. */
-export const linkedInDeleter = (version: string) => (token: string) => createLinkedInClient(token, { version })
+export const linkedInDeleter = (version?: string) => (token: string) => createLinkedInClient(token, { version })
