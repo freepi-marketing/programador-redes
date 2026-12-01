@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
-import { Badge, BrandDot, Card, PageHeader, StatusBadge, Tag } from '@/components/ui'
+import { Badge, BrandDot, Card, Notice, PageHeader, StatusBadge, Tag } from '@/components/ui'
 import { notionContext } from '@/lib/notion/mapping'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
@@ -24,6 +24,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
   const statuses = targets.map((t) => t.status)
   const editable = isEditable(targets)
   const notion = notionContext(post)
+  const inTrash = post.deleted_at !== null
 
   return (
     <div className="space-y-6">
@@ -37,14 +38,17 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
         }
       />
 
+      {inTrash && <Notice>En la papelera desde el {utcToBrandLocal(post.deleted_at!, brand.timezone).slice(0, 10)}. Se borra sola a los 30 días.</Notice>}
+
       {notion && <NotionPiece notion={notion} />}
 
       <PostActions
         postId={postId}
-        canEdit={editable}
-        canApprove={statuses.includes('pending_approval')}
-        canUnschedule={editable && statuses.some((s) => s === 'scheduled' || s === 'pending_approval' || s === 'paused')}
-        canDelete={statuses.every((s) => s === 'draft' || s === 'failed' || s === 'expired')}
+        canEdit={!inTrash && editable}
+        canApprove={!inTrash && statuses.includes('pending_approval')}
+        canUnschedule={!inTrash && editable && statuses.some((s) => s === 'scheduled' || s === 'pending_approval' || s === 'paused')}
+        canTrash={!inTrash && !statuses.some((s) => s === 'published' || s === 'publishing' || s === 'removing' || s === 'needs_review')}
+        inTrash={inTrash}
       />
 
       <section className="space-y-2">
@@ -72,7 +76,14 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
                   </div>
                   {t.caption_override && <p className="whitespace-pre-wrap text-body text-fg-2"><span className="eyebrow mr-1">Texto propio</span>{t.caption_override}</p>}
                   {t.last_error && <p className="text-body text-danger-text">{t.last_error}</p>}
-                  <TargetActions postId={postId} targetId={t.id} status={t.status} />
+                  <TargetActions
+                    postId={postId}
+                    targetId={t.id}
+                    status={t.status}
+                    networkLabel={account ? NETWORK_LABEL[account.network] : 'la red'}
+                    permalink={t.permalink}
+                    removable={Boolean(t.external_id) && (account?.network === 'facebook' || account?.network === 'linkedin')}
+                  />
                   {stats && <TargetStats stats={stats} now={now} />}
                 </Card>
               </li>

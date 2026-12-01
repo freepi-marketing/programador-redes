@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { CalendarX, Check, Pencil, RotateCw, Trash2 } from 'lucide-react'
+import { ArchiveRestore, CalendarX, Check, ExternalLink, Pencil, RotateCw, Trash2 } from 'lucide-react'
 import { Button, Input, Notice } from '@/components/ui'
-import { approvePost, deletePost, resolveReview, retryTarget, unschedulePost, type ActionResult } from '../actions'
+import { approvePost, markRemoved, removeFromNetwork, resolveReview, restoreFromTrash, retryTarget, trashPost, unschedulePost, type ActionResult } from '../actions'
 
 function useAction() {
   const router = useRouter()
@@ -21,22 +21,30 @@ function useAction() {
   return { pending, error, run }
 }
 
-export function PostActions({ postId, canUnschedule, canApprove, canDelete, canEdit }: { postId: string; canUnschedule: boolean; canApprove: boolean; canDelete: boolean; canEdit: boolean }) {
+export function PostActions({ postId, canUnschedule, canApprove, canTrash, canEdit, inTrash }: { postId: string; canUnschedule: boolean; canApprove: boolean; canTrash: boolean; canEdit: boolean; inTrash: boolean }) {
   const router = useRouter()
   const { pending, error, run } = useAction()
+  if (inTrash) {
+    return (
+      <div className="space-y-2">
+        <Button disabled={pending} onClick={() => run(() => restoreFromTrash(postId))}><ArchiveRestore aria-hidden />Restaurar como borrador</Button>
+        {error && <Notice>{error}</Notice>}
+      </div>
+    )
+  }
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {canApprove && <Button variant="primary" disabled={pending} onClick={() => run(() => approvePost(postId))}><Check aria-hidden />Aprobar</Button>}
         {canEdit && <Button onClick={() => router.push(`/posts/${postId}/edit`)}><Pencil aria-hidden />Editar</Button>}
         {canUnschedule && <Button disabled={pending} onClick={() => run(() => unschedulePost(postId))}><CalendarX aria-hidden />Desprogramar</Button>}
-        {canDelete && (
+        {canTrash && (
           <Button
             variant="danger"
             disabled={pending}
-            onClick={() => confirm('¿Borrar esta publicación?') && run(() => deletePost(postId), (r) => r.ok && router.push('/calendar'))}
+            onClick={() => confirm('¿Mandar a la papelera? Lo programado deja de estar programado. Se puede restaurar durante 30 días.') && run(() => trashPost(postId), (r) => r.ok && router.push('/calendar'))}
           >
-            <Trash2 aria-hidden />Borrar
+            <Trash2 aria-hidden />Mandar a la papelera
           </Button>
         )}
       </div>
@@ -45,9 +53,51 @@ export function PostActions({ postId, canUnschedule, canApprove, canDelete, canE
   )
 }
 
-export function TargetActions({ postId, targetId, status }: { postId: string; targetId: string; status: string }) {
+export function TargetActions({ postId, targetId, status, networkLabel, permalink: link, removable }: {
+  postId: string
+  targetId: string
+  status: string
+  networkLabel: string
+  permalink: string | null
+  /** La red se borra desde aquí (ver removal_mode en la migración 20261202000002). */
+  removable: boolean
+}) {
   const { pending, error, run } = useAction()
   const [permalink, setPermalink] = useState('')
+  const [manual, setManual] = useState(false)
+  if (status === 'removing') return <p className="text-meta text-muted">Eliminando de {networkLabel}…</p>
+  if (status === 'published') {
+    const markDone = () => confirm(`¿Ya no aparece en ${networkLabel}? Quedará como eliminada.`) && run(() => markRemoved(postId, targetId))
+    const showManual = manual || !removable
+    return (
+      <div className="space-y-1">
+        {showManual ? (
+          <div className="flex flex-wrap items-center gap-2 text-meta text-muted">
+            <span>Bórrala en la app de {networkLabel}</span>
+            {link && <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-info-text hover:underline">abrir<ExternalLink className="size-3" aria-hidden /></a>}
+            <Button size="sm" disabled={pending} onClick={markDone}>Ya la borré</Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={pending}
+              onClick={() => confirm(`¿Eliminar de ${networkLabel}? Se borra de la red y no se puede deshacer.`) && run(async () => {
+                const r = await removeFromNetwork(postId, targetId)
+                if (r.ok && r.mode === 'manual') setManual(true)
+                return r.ok ? { ok: true, postId } : { ok: false, error: r.error, postId }
+              })}
+            >
+              <Trash2 aria-hidden />Eliminar de {networkLabel}
+            </Button>
+            <button type="button" className="text-meta text-muted hover:underline" disabled={pending} onClick={markDone}>Ya la borré a mano</button>
+          </div>
+        )}
+        {error && <p className="text-meta text-danger-text">{error}</p>}
+      </div>
+    )
+  }
   if (status === 'failed' || status === 'expired') {
     return (
       <div className="space-y-1">

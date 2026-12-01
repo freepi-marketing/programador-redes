@@ -1,5 +1,6 @@
 'use server'
 
+import { markRemovedManual, purgePost, requestRemoval, restorePost, trashPosts, type RemovalResult } from '@/lib/posts/trash'
 import { revalidatePath } from 'next/cache'
 import { MAX_COLLABORATORS, readCollaborators, readCover, readTikTokOptions, type Format, type ReelCover, type Issue, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
@@ -201,16 +202,45 @@ export async function resolveReview(postId: string, targetId: string, published:
   return error ? { ok: false, error: dbErrorMessage(error), postId } : { ok: true, postId }
 }
 
-export async function deletePost(postId: string): Promise<ActionResult> {
-  const bundle = await loadPost(postId)
-  if (!bundle) return { ok: false, error: 'La publicación ya no existe.' }
-  if (bundle.targets.some((t) => t.status !== 'draft' && t.status !== 'failed' && t.status !== 'expired')) {
-    return { ok: false, error: 'Solo se pueden borrar borradores, fallidas o vencidas. Desprográmala primero.', postId }
-  }
-  const supabase = await createClient()
-  const { error } = await supabase.from('posts').delete().eq('id', postId)
+export async function trashPost(postId: string): Promise<ActionResult> {
+  const { failed } = await trashPosts(await createClient(), [postId])
+  refresh(postId)
+  revalidatePath('/papelera')
+  return failed.length ? { ok: false, error: failed[0].error, postId } : { ok: true, postId }
+}
+
+/** Selección múltiple: las que se pueden se van; las demás regresan con su motivo. */
+export async function trashMany(postIds: string[]) {
+  const outcome = await trashPosts(await createClient(), [...new Set(postIds)].slice(0, 100))
   refresh()
-  return error ? { ok: false, error: dbErrorMessage(error), postId } : { ok: true, postId }
+  revalidatePath('/papelera')
+  return outcome
+}
+
+export async function restoreFromTrash(postId: string): Promise<ActionResult> {
+  const r = await restorePost(await createClient(), postId)
+  refresh(postId)
+  revalidatePath('/papelera')
+  return r.ok ? { ok: true, postId } : { ok: false, error: r.error, postId }
+}
+
+export async function purgeFromTrash(postId: string): Promise<ActionResult> {
+  const r = await purgePost(await createClient(), postId)
+  revalidatePath('/papelera')
+  return r.ok ? { ok: true, postId } : { ok: false, error: r.error, postId }
+}
+
+export async function removeFromNetwork(postId: string, targetId: string): Promise<RemovalResult> {
+  const r = await requestRemoval(await createClient(), targetId)
+  refresh(postId)
+  return r
+}
+
+export async function markRemoved(postId: string, targetId: string): Promise<ActionResult> {
+  const r = await markRemovedManual(await createClient(), targetId)
+  refresh(postId)
+  revalidatePath('/papelera')
+  return r.ok ? { ok: true, postId } : { ok: false, error: r.error, postId }
 }
 
 /** Mueve la publicación a otro día conservando la hora local de la marca (arrastrar en el calendario). */
