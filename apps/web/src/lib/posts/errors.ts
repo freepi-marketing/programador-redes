@@ -28,6 +28,15 @@ const MESSAGES: Record<string, string> = {
   comment_answered: 'Ya se respondió este comentario. Si hay que responder otra vez, hazlo desde la Bandeja.',
   reply_empty: 'Escribe la respuesta.',
   reply_too_long: 'La respuesta es demasiado larga.',
+  post_in_trash: 'La publicación está en la papelera; restáurala para cambiarla.',
+  post_in_progress: 'Se está publicando o eliminando en este momento; espera un minuto.',
+  post_has_published: 'Ya salió en alguna red: elimínala primero de las redes donde salió.',
+  post_scheduled: 'Está programada o por aprobar: confírmalo antes de mandarla a la papelera.',
+  post_not_in_trash: 'La publicación no está en la papelera.',
+  post_all_removed: 'Ya se eliminó de todas sus redes; no hay qué restaurar.',
+  target_not_published: 'Solo se puede eliminar lo que ya está publicado.',
+  target_not_found: 'Esa red ya no está en la publicación.',
+  invalid_items: 'Elige de 1 a 20 publicaciones.',
 }
 
 export function dbErrorMessage(error: { message?: string } | null | undefined): string {

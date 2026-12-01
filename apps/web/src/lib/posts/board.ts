@@ -11,7 +11,8 @@ export const BOARD_COLUMNS: { id: BoardColumnId; label: string; tone: Tone }[] =
   { id: 'published', label: 'Publicada', tone: 'success' },
 ]
 
-const BY_STATUS: Record<TargetStatus, BoardColumnId> = {
+/** Lo eliminado de la red no va en el tablero; lo que se está eliminando sigue en "Publicada". */
+const BY_STATUS: Record<Exclude<TargetStatus, 'removed'>, BoardColumnId> = {
   draft: 'draft',
   pending_approval: 'approval',
   scheduled: 'scheduled',
@@ -21,19 +22,20 @@ const BY_STATUS: Record<TargetStatus, BoardColumnId> = {
   paused: 'problems',
   needs_review: 'problems',
   published: 'published',
+  removing: 'published',
 }
 
-export function columnOf(status: TargetStatus): BoardColumnId {
-  return BY_STATUS[status]
+export function columnOf(status: TargetStatus): BoardColumnId | null {
+  return status === 'removed' ? null : BY_STATUS[status]
 }
 
 /** Estados que caen en una columna (para consultarla por separado). */
 export function statusesOf(column: BoardColumnId): TargetStatus[] {
-  return (Object.keys(BY_STATUS) as TargetStatus[]).filter((s) => BY_STATUS[s] === column)
+  return (Object.keys(BY_STATUS) as Exclude<TargetStatus, 'removed'>[]).filter((s) => BY_STATUS[s] === column)
 }
 
 /** Orden dentro de las columnas: primero lo que necesita a una persona. */
-export const BOARD_STATUS_ORDER: TargetStatus[] = ['needs_review', 'failed', 'expired', 'paused', 'pending_approval', 'draft', 'scheduled', 'publishing', 'published']
+export const BOARD_STATUS_ORDER: TargetStatus[] = ['needs_review', 'failed', 'expired', 'paused', 'pending_approval', 'draft', 'scheduled', 'publishing', 'removing', 'published']
 
 interface Sortable { status: TargetStatus; scheduledAt: string | null; publishedAt: string | null }
 
