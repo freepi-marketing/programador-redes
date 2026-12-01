@@ -12,6 +12,7 @@ import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
 import { zernioEnabled } from '@/lib/zernio'
 import { AdAccountsList } from './ad-accounts'
+import { AutoReplies } from './auto-replies'
 import { NotionCalendar } from './notion-calendar'
 import { VoiceGuideForm } from './voice-guide-form'
 import { BrandForm } from '../brand-form'
@@ -143,6 +144,10 @@ export default async function BrandPage({
         <Card className="max-w-3xl p-4">
           <VoiceGuideForm brandId={id} guide={brand.voice_guide} />
         </Card>
+      </section>
+
+      <section id="respuestas" className="scroll-mt-4 space-y-3">
+        <AutoReplies brandId={brand.id} />
       </section>
 
       <section className="space-y-3">
