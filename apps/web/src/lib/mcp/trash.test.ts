@@ -5,11 +5,12 @@ import type { TargetInfo } from './read'
 const t = (over: Partial<TargetInfo> = {}): TargetInfo => ({ id: 't1', network: 'facebook', account: 'Freepi', status: 'published', externalId: 'x1', permalink: 'https://fb.com/x', ...over })
 
 describe('removalMode', () => {
-  it('Facebook y LinkedIn con id van por API; lo demás es manual', () => {
+  it('Facebook, LinkedIn e Instagram por página con id van por API; lo demás es manual', () => {
     expect(removalMode('facebook', 'x')).toBe('api')
     expect(removalMode('linkedin', 'urn')).toBe('api')
     expect(removalMode('facebook', null)).toBe('manual')
-    expect(removalMode('instagram', 'x')).toBe('manual')
+    expect(removalMode('instagram', 'x')).toBe('api')
+    expect(removalMode('instagram', 'x', 'instagram')).toBe('manual')
     expect(removalMode('tiktok', 'x')).toBe('manual')
   })
 })

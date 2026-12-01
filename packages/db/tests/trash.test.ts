@@ -103,10 +103,19 @@ describe('eliminar de una red', () => {
     expect((await targetRow(targetIds[0])).status).toBe('removing')
   })
 
-  it('TikTok, Instagram (por ahora) y lo que no tiene id son manuales: no cambia nada', async () => {
+  it('Instagram por página va por API', async () => {
+    const { targetIds } = await setup([{ network: 'instagram', status: 'published' }])
+    const { data } = await member.rpc('request_target_removal', { p_target_id: targetIds[0] })
+    expect((data as { mode: string }).mode).toBe('api')
+    expect((await targetRow(targetIds[0])).status).toBe('removing')
+  })
+
+  it('TikTok, Instagram con login directo y lo que no tiene id son manuales: no cambia nada', async () => {
     const { targetIds } = await setup([
       { network: 'tiktok', status: 'published' }, { network: 'instagram', status: 'published' }, { network: 'facebook', status: 'published', externalId: null },
     ])
+    const ig = await targetRow(targetIds[1])
+    await admin.from('social_accounts').update({ meta: { login: 'instagram' } }).eq('id', ig.social_account_id)
     for (const id of targetIds) {
       const { data } = await member.rpc('request_target_removal', { p_target_id: id })
       expect((data as { mode: string }).mode).toBe('manual')

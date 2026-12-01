@@ -9,7 +9,7 @@ import { needsApproval, type TargetStatus } from './status'
 import { MEDIA_META_COLUMNS, toMediaMeta, type MediaMetaRow } from './data'
 
 export interface BrandLite { id: string; name: string; color: string; timezone: string }
-export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string; avatar_url: string | null }
+export interface AccountLite { id: string; brand_id: string; network: Network; display_name: string; status: string; avatar_url: string | null; /** 'instagram' si entra con login directo de Instagram. */ login?: string | null }
 export interface LibraryItem extends EditorMediaMeta { name: string; thumbUrl: string | null; failed: boolean }
 export interface TargetRow {
   id: string
@@ -72,7 +72,7 @@ export async function loadAccounts(brandId: string): Promise<AccountLite[]> {
   const supabase = await createClient()
   const { data } = await supabase
     .from('social_accounts')
-    .select('id, brand_id, network, display_name, status, avatar_url')
+    .select('id, brand_id, network, display_name, status, avatar_url, login:meta->>login')
     .eq('brand_id', brandId)
     .order('network')
   return withAvatars((data ?? []) as AccountLite[])

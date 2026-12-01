@@ -823,7 +823,10 @@ isOneToOne: true
                 }
           }
           Functions: {
-            "add_team_member":
+            "account_removal_mode":
+{ Args: { "p_account_id": string }; Returns: string
+                           },
+"add_team_member":
 { Args: { "p_email": string,"p_name"?: string }; Returns: undefined
                            },
 "approve_post":

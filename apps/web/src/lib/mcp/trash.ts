@@ -10,9 +10,11 @@ const when = (iso: string, tz: string) => `${utcToBrandLocal(iso, tz).replace('T
 const snippet = (caption: string, title: string | null) =>
   caption.trim() ? `"${oneLine(cut(caption.trim(), CAPTION))}"` : title ? label(title) : 'sin texto'
 
-/** Igual que removal_mode en la base (migración 20261202000002): sin id no se puede borrar desde aquí. */
-export function removalMode(network: string, externalId: string | null): 'api' | 'manual' {
-  return externalId && (network === 'facebook' || network === 'linkedin') ? 'api' : 'manual'
+/** Igual que account_removal_mode en la base (migración 20261203000001): sin id, o Instagram con login directo, es manual. */
+export function removalMode(network: string, externalId: string | null, login?: string | null): 'api' | 'manual' {
+  if (!externalId) return 'manual'
+  if (network === 'instagram') return login === 'instagram' ? 'manual' : 'api'
+  return network === 'facebook' || network === 'linkedin' ? 'api' : 'manual'
 }
 
 const LIVE: TargetStatus[] = ['published', 'publishing', 'removing', 'needs_review']
@@ -61,7 +63,7 @@ export function formatRemoveConfirmation(confirmationId: string, post: { brand: 
   const lines = [`Eliminar de las redes · ${label(post.brand)} · ${snippet(post.caption, post.title)}`]
   for (const t of targets) {
     const where = `${netName(t.network)} ${label(t.account)}`
-    lines.push(removalMode(t.network, t.externalId) === 'api'
+    lines.push(removalMode(t.network, t.externalId, t.login) === 'api'
       ? `- ${where}: el Planner la borra de la red. No se puede deshacer.`
       : `- ${where}: bórrala tú en la app${t.permalink ? ` (${t.permalink})` : ''} y confirma solo cuando ya no esté; aquí quedará como eliminada.`)
   }

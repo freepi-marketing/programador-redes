@@ -82,7 +82,8 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
                     status={t.status}
                     networkLabel={account ? NETWORK_LABEL[account.network] : 'la red'}
                     permalink={t.permalink}
-                    removable={Boolean(t.external_id) && (account?.network === 'facebook' || account?.network === 'linkedin')}
+                    // Igual que account_removal_mode (migración 20261203000001).
+                    removable={Boolean(t.external_id) && (account?.network === 'facebook' || account?.network === 'linkedin' || (account?.network === 'instagram' && account.login !== 'instagram'))}
                   />
                   {stats && <TargetStats stats={stats} now={now} />}
                 </Card>

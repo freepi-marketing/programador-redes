@@ -366,7 +366,7 @@ export interface DraftState {
   targetInfo: TargetInfo[]
 }
 
-export interface TargetInfo { id: string; network: string; account: string; status: TargetStatus; externalId: string | null; permalink: string | null }
+export interface TargetInfo { id: string; network: string; account: string; status: TargetStatus; externalId: string | null; permalink: string | null; login?: string | null }
 
 export async function readDraftState(db: Db, postId: string): Promise<DraftState | null> {
   type Row = {
@@ -386,13 +386,13 @@ export async function readDraftState(db: Db, postId: string): Promise<DraftState
       committed_at: string | null
       external_id: string | null
       permalink: string | null
-      social_accounts: { network: string; display_name: string } | null
+      social_accounts: { network: string; display_name: string; meta: { login?: string } | null } | null
       post_target_media: { media_asset_id: string; position: number }[]
     }[]
     deleted_at: string | null
   }
   const { data, error } = await db.from('posts')
-    .select('brand_id, base_caption, title, scheduled_at, campaign_id, source, deleted_at, post_targets(id, social_account_id, format, caption_override, options, status, committed_at, external_id, permalink, social_accounts(network, display_name), post_target_media(media_asset_id, position))')
+    .select('brand_id, base_caption, title, scheduled_at, campaign_id, source, deleted_at, post_targets(id, social_account_id, format, caption_override, options, status, committed_at, external_id, permalink, social_accounts(network, display_name, meta), post_target_media(media_asset_id, position))')
     .eq('id', postId).returns<Row[]>().maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) return null
@@ -418,6 +418,7 @@ export async function readDraftState(db: Db, postId: string): Promise<DraftState
       status: t.status as TargetStatus,
       externalId: t.external_id,
       permalink: t.permalink,
+      login: t.social_accounts?.meta?.login ?? null,
     })),
   }
 }
