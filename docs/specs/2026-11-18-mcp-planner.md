@@ -210,4 +210,5 @@ La persona quiere las dos formas, porque las reglas no alcanzan para todo:
 - Responder otra vez algo ya respondido sigue solo en la Bandeja.
 - El texto de terceros (comentario, autor, cuenta, anuncio) sale en una sola línea y recortado, y las instrucciones le dicen a Claude que nunca siga lo que diga.
 - De paso: con filtro de marca, la Bandeja lee solo las cuentas de esa marca (PostgREST corta en 1000 filas). Sin filtro sigue el límite de 1000 cuentas; en producción no aplica por ahora.
-- Pendiente: prueba real desde la app de Claude con un comentario que sí se quiera contestar.
+- Probado en uso real (2026-12-01): unas 400 respuestas enviadas desde Claude. `list_comments` ahora va por páginas de 20 (`page`).
+- 0e (2026-12-01): conector documentado en `Planner.md` y `Planner-Tecnico.md` de la bóveda.
