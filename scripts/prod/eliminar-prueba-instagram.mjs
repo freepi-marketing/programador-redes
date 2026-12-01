@@ -15,21 +15,36 @@ async function rest(path, init = {}) {
   return text ? JSON.parse(text) : null
 }
 
-const targets = await rest(`post_targets?select=id,post_id,status,external_id,permalink,social_account_id&permalink=ilike.*${encodeURIComponent(CODIGO)}*`)
-if (targets.length !== 1) throw new Error(`Se esperaba 1 destino con ese código y hay ${targets.length}.`)
-const t = targets[0]
-const [account] = await rest(`social_accounts?select=network,display_name,status,meta,access_token_secret_id&id=eq.${t.social_account_id}`)
+// 1) Por el enlace guardado al publicar desde el Planner. 2) Si no, por Estadísticas (también lo publicado desde la app),
+// y con su id se busca si el Planner la publicó (a veces el destino no guarda el enlace).
+const code = encodeURIComponent(CODIGO)
+let targets = await rest(`post_targets?select=id,post_id,status,external_id,permalink,social_account_id&permalink=ilike.*${code}*`)
+let stat = null
+if (!targets.length) {
+  const stats = await rest(`post_stats?select=id,social_account_id,external_post_id,permalink,caption,removed_at&permalink=ilike.*${code}*`)
+  if (stats.length !== 1) throw new Error(`No está en el Planner: hay ${targets.length} destinos y ${stats.length} filas de Estadísticas con ese código.`)
+  stat = stats[0]
+  targets = await rest(`post_targets?select=id,post_id,status,external_id,permalink,social_account_id&social_account_id=eq.${stat.social_account_id}&external_id=eq.${encodeURIComponent(stat.external_post_id)}`)
+}
+if (targets.length > 1) throw new Error(`Hay ${targets.length} destinos con ese código; no sé cuál.`)
+const t = targets[0] ?? null
+const accountId = t?.social_account_id ?? stat.social_account_id
+const mediaId = t?.external_id ?? stat.external_post_id
+const [account] = await rest(`social_accounts?select=network,display_name,status,meta,access_token_secret_id&id=eq.${accountId}`)
 const viaInstagram = account.meta?.login === 'instagram'
 console.log(JSON.stringify({
-  destino: t.id, publicacion: t.post_id, estado: t.status, media_id: t.external_id, enlace: t.permalink,
+  origen: t ? 'publicada desde el Planner' : 'solo en Estadísticas (no la publicó el Planner)',
+  destino: t?.id ?? null, publicacion: t?.post_id ?? null, estado: t?.status ?? null, media_id: mediaId,
+  enlace: t?.permalink ?? stat?.permalink, texto: stat?.caption?.slice(0, 80) ?? null,
   cuenta: account.display_name, red: account.network, camino: viaInstagram ? 'graph.instagram.com' : 'graph.facebook.com',
 }, null, 2))
-if (account.network !== 'instagram') throw new Error('No es un destino de Instagram.')
-if (t.status !== 'published' || !t.external_id) throw new Error('El destino no está publicado o no tiene id de Instagram.')
+if (account.network !== 'instagram') throw new Error('No es una cuenta de Instagram.')
+if (!mediaId) throw new Error('No hay id de Instagram para borrarla.')
+if (t && t.status !== 'published') throw new Error(`El destino está en estado ${t.status}, no publicado.`)
 if (BORRAR !== '1') { console.log('Solo lectura. Para borrarla, vuelve a correrlo con -e BORRAR=1.'); process.exit(0) }
 
 const token = await rest('rpc/vault_read_secret', { method: 'POST', body: JSON.stringify({ p_id: account.access_token_secret_id }) })
-const url = new URL(`https://${viaInstagram ? 'graph.instagram.com' : 'graph.facebook.com'}/${META_GRAPH_VERSION}/${t.external_id}`)
+const url = new URL(`https://${viaInstagram ? 'graph.instagram.com' : 'graph.facebook.com'}/${META_GRAPH_VERSION}/${mediaId}`)
 url.searchParams.set('access_token', token)
 if (!viaInstagram && META_APP_SECRET) url.searchParams.set('appsecret_proof', createHmac('sha256', META_APP_SECRET).update(token).digest('hex'))
 const res = await fetch(url, { method: 'DELETE' })
@@ -39,5 +54,9 @@ if (!res.ok || body.error) {
   process.exit(1)
 }
 console.log(JSON.stringify({ resultado: 'borrada en Instagram', respuesta: body }))
-await rest('rpc/mark_target_removed_as', { method: 'POST', body: JSON.stringify({ p_target_id: t.id, p_actor: null, p_mode: 'api' }) })
+if (t) {
+  await rest('rpc/mark_target_removed_as', { method: 'POST', body: JSON.stringify({ p_target_id: t.id, p_actor: null, p_mode: 'api' }) })
+} else {
+  await rest(`post_stats?id=eq.${stat.id}`, { method: 'PATCH', body: JSON.stringify({ removed_at: new Date().toISOString() }) })
+}
 console.log('Marcada como eliminada en el Planner.')
