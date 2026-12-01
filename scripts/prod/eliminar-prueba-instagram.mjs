@@ -3,7 +3,7 @@
 // Sin BORRAR=1 solo muestra qué encontró. Con BORRAR=1 la borra en Instagram y la marca como eliminada en el Planner.
 // Nunca imprime tokens ni llaves.
 
-const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, META_APP_SECRET, META_GRAPH_VERSION = 'v26.0', CODIGO, BORRAR } = process.env
+const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, META_APP_SECRET, META_GRAPH_VERSION = 'v26.0', CODIGO, BORRAR, DIAGNOSTICO } = process.env
 if (!CODIGO) throw new Error('Falta CODIGO (el código del reel en el enlace, p. ej. DgZap58RKoN).')
 const { createHmac } = await import('node:crypto')
 
@@ -41,9 +41,23 @@ console.log(JSON.stringify({
 if (account.network !== 'instagram') throw new Error('No es una cuenta de Instagram.')
 if (!mediaId) throw new Error('No hay id de Instagram para borrarla.')
 if (t && t.status !== 'published') throw new Error(`El destino está en estado ${t.status}, no publicado.`)
-if (BORRAR !== '1') { console.log('Solo lectura. Para borrarla, vuelve a correrlo con -e BORRAR=1.'); process.exit(0) }
+if (BORRAR !== '1' && DIAGNOSTICO !== '1') { console.log('Solo lectura. Para borrarla, vuelve a correrlo con -e BORRAR=1 (o -e DIAGNOSTICO=1 para ver los permisos del token).'); process.exit(0) }
 
 const token = await rest('rpc/vault_read_secret', { method: 'POST', body: JSON.stringify({ p_id: account.access_token_secret_id }) })
+if (DIAGNOSTICO === '1') {
+  // Qué permisos dio Meta a este token. Solo se imprimen tipo, vigencia y permisos, nunca el token.
+  const proof = META_APP_SECRET && !viaInstagram ? `&appsecret_proof=${createHmac('sha256', META_APP_SECRET).update(token).digest('hex')}` : ''
+  const host = viaInstagram ? 'graph.instagram.com' : 'graph.facebook.com'
+  const dbg = await fetch(`https://${host}/${META_GRAPH_VERSION}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(token)}${proof}`).then((r) => r.json()).catch((e) => ({ error: { message: String(e) } }))
+  const d = dbg.data ?? {}
+  console.log(JSON.stringify({
+    tipo: d.type, valido: d.is_valid, app: d.application, vence: d.expires_at, acceso_a_datos_vence: d.data_access_expires_at,
+    permisos: d.scopes, tiene_manage_contents: (d.scopes ?? []).includes('instagram_manage_contents'),
+    por_objeto: (d.granular_scopes ?? []).filter((g) => g.scope.startsWith('instagram')).map((g) => ({ permiso: g.scope, objetos: g.target_ids?.length ?? 'todos' })),
+    error: dbg.error?.message,
+  }, null, 2))
+  process.exit(0)
+}
 const url = new URL(`https://${viaInstagram ? 'graph.instagram.com' : 'graph.facebook.com'}/${META_GRAPH_VERSION}/${mediaId}`)
 url.searchParams.set('access_token', token)
 if (!viaInstagram && META_APP_SECRET) url.searchParams.set('appsecret_proof', createHmac('sha256', META_APP_SECRET).update(token).digest('hex'))
