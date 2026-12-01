@@ -15,6 +15,8 @@ export const META_SCOPES = [
   'pages_read_user_content',
   'instagram_manage_messages',
   'pages_messaging',
+  // Borrar publicaciones de Instagram (DELETE /<ig-media-id>, etapa 0d).
+  'instagram_manage_contents',
 ] as const
 
 export function buildMetaAuthorizeUrl(opts: { appId: string; redirectUri: string; state: string; version: string; configId?: string }): string {

@@ -212,3 +212,11 @@ La persona quiere las dos formas, porque las reglas no alcanzan para todo:
 - De paso: con filtro de marca, la Bandeja lee solo las cuentas de esa marca (PostgREST corta en 1000 filas). Sin filtro sigue el límite de 1000 cuentas; en producción no aplica por ahora.
 - Probado en uso real (2026-12-01): unas 400 respuestas enviadas desde Claude. `list_comments` ahora va por páginas de 20 (`page`).
 - 0e (2026-12-01): conector documentado en `Planner.md` y `Planner-Tecnico.md` de la bóveda.
+
+## Resultado de 0d (2026-12-01)
+
+- Migraciones `20261202000001_removal_statuses`, `20261202000002_trash` y `20261202000003_claude_trash_confirmations` en la nube; `main` 7f88c58 desplegado.
+- Papelera (restaurar, eliminar ya, se vacía a los 30 días), eliminar de una red, selección múltiple en Pendientes y Calendario, "Eliminada" en Estadísticas y cinco herramientas nuevas de Claude (`list_trash`, `trash_draft`, `restore_from_trash`, `prepare_trash`, `prepare_remove_from_network`).
+- Instagram por API, probado en producción con un reel de @freeleadscrm (cuenta por página de Facebook): Meta respondió `(#10) Insufficient permissions`. `DELETE /<ig-media-id>` en graph.facebook.com pide `instagram_manage_contents` (con `instagram_basic`), que la app no tenía. Se agregó a `META_SCOPES`; como el login usa una configuración de Facebook Login for Business (`META_LOGIN_CONFIG_ID`), también hay que agregarlo en esa configuración de la app de Meta (y en Acceso avanzado si lo pide) y reconectar las cuentas de Instagram por página. Los tokens viejos no ganan permisos nuevos. Las cuentas con login directo de Instagram (Freeby) probablemente no puedan borrar por esta vía. Mientras tanto Instagram sigue manual (`removal_mode`).
+- Script de prueba: `scripts/prod/eliminar-prueba-instagram.mjs` (lectura sin `BORRAR=1`).
+
