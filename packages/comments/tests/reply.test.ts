@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Db } from '@programador/db'
 import { GraphError, ZernioError } from '@programador/publishers'
-import { replyToComment, type ReplySender } from './reply'
+import { replyToComment, type ReplySender } from '../src/reply'
 
 const now = new Date('2026-11-01T15:00:00Z')
 type Row = Record<string, unknown>

@@ -1,4 +1,4 @@
-import { replyToComment } from '@/lib/comments/reply'
+import { replyToComment } from '@programador/comments'
 import { sendReply } from '@/lib/comments/send'
 import { serverEnv } from '@/lib/env'
 import { importMediaFromUrl } from '@/lib/media/import-url'

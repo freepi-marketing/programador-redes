@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import type { ReplyResult } from '@/lib/comments/reply'
+import type { ReplyResult } from '@programador/comments'
 import { REPLY_LOST } from './comments'
 import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText, tokenUserId } from './int-helpers'
 

@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { replyToComment, type ReplyResult } from '@/lib/comments/reply'
+import { replyToComment, type ReplyResult } from '@programador/comments'
 import { sendReply } from '@/lib/comments/send'
 import { createClient } from '@/lib/supabase/server'
 import { createService } from '@/lib/supabase/service'

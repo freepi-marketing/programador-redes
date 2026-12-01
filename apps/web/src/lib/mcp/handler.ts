@@ -1,5 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import type { ReplyResult } from '@/lib/comments/reply'
+import type { ReplyResult } from '@programador/comments'
 import type { ImportResult } from '@/lib/media/import-url'
 import { authenticate } from './auth'
 import { unauthorized, type McpEnv } from './http'
