@@ -226,3 +226,82 @@ describe('responder un comentario con token de Claude', () => {
     expect((await confirm(confirmationId as string)).error?.message).toContain('confirmation_not_found')
   })
 })
+
+describe('papelera y eliminar con token de Claude', () => {
+  /** Publicación publicada con un destino por red (cuentas nuevas en la misma marca). */
+  async function published(networks: ('facebook' | 'tiktok')[]) {
+    const { data: post } = await admin.from('posts').insert({ brand_id: brandId, base_caption: 'Salió' }).select('id').single()
+    const ids: string[] = []
+    for (const network of networks) {
+      const { data: acc } = await admin.from('social_accounts')
+        .insert({ brand_id: brandId, network, external_id: randomUUID(), display_name: `@${network}` }).select('id').single()
+      const { data: t, error } = await admin.from('post_targets').insert({
+        post_id: post!.id, brand_id: brandId, social_account_id: acc!.id, format: 'post', status: 'published',
+        external_id: randomUUID(), published_at: new Date().toISOString(),
+      }).select('id').single()
+      if (error) throw error
+      ids.push(t!.id)
+    }
+    return { postId: post!.id, targetIds: ids }
+  }
+
+  const prepareTrash = async (postIds: string[]) =>
+    tokenClient(token).rpc('prepare_trash_confirmation', {
+      p_items: await Promise.all(postIds.map(async (id) => ({ post_id: id, fingerprint: await fingerprint(id) }))),
+    })
+
+  it('manda varias a la papelera en una sola confirmación', async () => {
+    const a = await draft()
+    const b = await draft()
+    await confirm(await prepare('schedule', b, FUTURE))
+    const { data: id, error } = await prepareTrash([a, b])
+    expect(error).toBeNull()
+    const { data, error: confirmError } = await confirm(id as string)
+    expect(confirmError).toBeNull()
+    expect(data).toMatchObject({ action: 'trash', post_ids: [a, b], brand_id: brandId })
+    const { data: posts } = await admin.from('posts').select('deleted_at').in('id', [a, b])
+    expect(posts?.every((p) => p.deleted_at)).toBe(true)
+    expect(await statuses(b)).toEqual(['draft'])
+  })
+
+  it('si una cambió, no se mueve ninguna', async () => {
+    const a = await draft()
+    const b = await draft()
+    const { data: id } = await prepareTrash([a, b])
+    await admin.from('posts').update({ base_caption: 'Cambió' }).eq('id', b)
+    expect((await confirm(id as string)).error?.message).toContain('confirmation_stale')
+    const { data: posts } = await admin.from('posts').select('deleted_at').in('id', [a, b])
+    expect(posts?.every((p) => p.deleted_at === null)).toBe(true)
+  })
+
+  it('lista vacía o de más de 20', async () => {
+    expect((await tokenClient(token).rpc('prepare_trash_confirmation', { p_items: [] })).error?.message).toContain('invalid_items')
+    const many = Array.from({ length: 21 }, () => ({ post_id: randomUUID(), fingerprint: 'x' }))
+    expect((await tokenClient(token).rpc('prepare_trash_confirmation', { p_items: many })).error?.message).toContain('invalid_items')
+  })
+
+  it('eliminar: Facebook por API y TikTok manual', async () => {
+    const { postId, targetIds } = await published(['facebook', 'tiktok'])
+    const { data: id, error } = await tokenClient(token).rpc('prepare_remove_confirmation', {
+      p_post_id: postId, p_expected_fingerprint: await fingerprint(postId), p_target_ids: targetIds,
+    })
+    expect(error).toBeNull()
+    const { data, error: confirmError } = await confirm(id as string)
+    expect(confirmError).toBeNull()
+    const results = (data as { results: { network: string; mode: string }[] }).results
+    expect(results.map((r) => [r.network, r.mode])).toEqual([['facebook', 'api'], ['tiktok', 'manual']])
+    const { data: rows } = await admin.from('post_targets').select('id, status').in('id', targetIds)
+    const byId = new Map(rows?.map((r) => [r.id, r.status]))
+    expect([byId.get(targetIds[0]), byId.get(targetIds[1])]).toEqual(['removing', 'removed'])
+  })
+
+  it('eliminar rechaza destinos ajenos o sin publicar', async () => {
+    const { postId } = await published(['tiktok'])
+    const other = await draft()
+    const { data: t } = await admin.from('post_targets').select('id').eq('post_id', other).single()
+    const { error } = await tokenClient(token).rpc('prepare_remove_confirmation', {
+      p_post_id: postId, p_expected_fingerprint: await fingerprint(postId), p_target_ids: [t!.id],
+    })
+    expect(error?.message).toContain('target_not_published')
+  })
+})

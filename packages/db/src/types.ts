@@ -373,14 +373,14 @@ isOneToOne: false
                   ]
                 },"claude_confirmations": {
                   Row: {
-                    "action": string,"client_id": string,"comment_id": string | null,"created_at": string,"expires_at": string,"fingerprint": string | null,"id": string,"post_id": string | null,"reply_text": string | null,"scheduled_at": string | null,"used_at": string | null,"user_id": string
+                    "action": string,"client_id": string,"comment_id": string | null,"created_at": string,"expires_at": string,"fingerprint": string | null,"id": string,"items": Json | null,"post_id": string | null,"reply_text": string | null,"scheduled_at": string | null,"target_ids": (string)[] | null,"used_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"client_id": string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id": string
+                    "action": string,"client_id": string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"items"?: Json | null,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"target_ids"?: (string)[] | null,"used_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "action"?: string,"client_id"?: string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"used_at"?: string | null,"user_id"?: string
+                    "action"?: string,"client_id"?: string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"items"?: Json | null,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"target_ids"?: (string)[] | null,"used_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -571,14 +571,14 @@ isOneToOne: false
                   ]
                 },"post_stats": {
                   Row: {
-                    "avg_watch_ms": number | null,"brand_id": string,"caption": string,"clicks": number | null,"comments": number | null,"completion_rate": number | null,"external_post_id": string,"id": string,"likes": number | null,"media_type": string | null,"permalink": string | null,"published_at": string,"reach": number | null,"retention": Json | null,"saves": number | null,"shares": number | null,"social_account_id": string,"synced_at": string,"thumbnail_url": string | null,"views": number | null
+                    "avg_watch_ms": number | null,"brand_id": string,"caption": string,"clicks": number | null,"comments": number | null,"completion_rate": number | null,"external_post_id": string,"id": string,"likes": number | null,"media_type": string | null,"permalink": string | null,"published_at": string,"reach": number | null,"removed_at": string | null,"retention": Json | null,"saves": number | null,"shares": number | null,"social_account_id": string,"synced_at": string,"thumbnail_url": string | null,"views": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "avg_watch_ms"?: number | null,"brand_id": string,"caption"?: string,"clicks"?: number | null,"comments"?: number | null,"completion_rate"?: number | null,"external_post_id": string,"id"?: string,"likes"?: number | null,"media_type"?: string | null,"permalink"?: string | null,"published_at": string,"reach"?: number | null,"retention"?: Json | null,"saves"?: number | null,"shares"?: number | null,"social_account_id": string,"synced_at"?: string,"thumbnail_url"?: string | null,"views"?: number | null
+                    "avg_watch_ms"?: number | null,"brand_id": string,"caption"?: string,"clicks"?: number | null,"comments"?: number | null,"completion_rate"?: number | null,"external_post_id": string,"id"?: string,"likes"?: number | null,"media_type"?: string | null,"permalink"?: string | null,"published_at": string,"reach"?: number | null,"removed_at"?: string | null,"retention"?: Json | null,"saves"?: number | null,"shares"?: number | null,"social_account_id": string,"synced_at"?: string,"thumbnail_url"?: string | null,"views"?: number | null
                   }
                   Update: {
-                    "avg_watch_ms"?: number | null,"brand_id"?: string,"caption"?: string,"clicks"?: number | null,"comments"?: number | null,"completion_rate"?: number | null,"external_post_id"?: string,"id"?: string,"likes"?: number | null,"media_type"?: string | null,"permalink"?: string | null,"published_at"?: string,"reach"?: number | null,"retention"?: Json | null,"saves"?: number | null,"shares"?: number | null,"social_account_id"?: string,"synced_at"?: string,"thumbnail_url"?: string | null,"views"?: number | null
+                    "avg_watch_ms"?: number | null,"brand_id"?: string,"caption"?: string,"clicks"?: number | null,"comments"?: number | null,"completion_rate"?: number | null,"external_post_id"?: string,"id"?: string,"likes"?: number | null,"media_type"?: string | null,"permalink"?: string | null,"published_at"?: string,"reach"?: number | null,"removed_at"?: string | null,"retention"?: Json | null,"saves"?: number | null,"shares"?: number | null,"social_account_id"?: string,"synced_at"?: string,"thumbnail_url"?: string | null,"views"?: number | null
                   }
                   Relationships: [
                     {
@@ -623,14 +623,14 @@ isOneToOne: false
                   ]
                 },"post_targets": {
                   Row: {
-                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"claim_count": number,"committed_at": string | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"lease_token": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"retry_requested_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
+                    "attempts": number,"brand_id": string,"caption_override": string | null,"checkpoint": Json | null,"claim_count": number,"committed_at": string | null,"external_id": string | null,"format": Database["public"]['Enums']["target_format"],"id": string,"last_error": string | null,"lease_token": string | null,"next_attempt_at": string | null,"options": NonNullable<Json>,"permalink": string | null,"post_id": string,"published_at": string | null,"removal_attempts": number,"removal_requested_by": string | null,"removed_at": string | null,"removed_mode": string | null,"retry_requested_at": string | null,"social_account_id": string,"status": Database["public"]['Enums']["target_status"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"committed_at"?: string | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id": string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"committed_at"?: string | null,"external_id"?: string | null,"format": Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id": string,"published_at"?: string | null,"removal_attempts"?: number,"removal_requested_by"?: string | null,"removed_at"?: string | null,"removed_mode"?: string | null,"retry_requested_at"?: string | null,"social_account_id": string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Update: {
-                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"committed_at"?: string | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"retry_requested_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
+                    "attempts"?: number,"brand_id"?: string,"caption_override"?: string | null,"checkpoint"?: Json | null,"claim_count"?: number,"committed_at"?: string | null,"external_id"?: string | null,"format"?: Database["public"]['Enums']["target_format"],"id"?: string,"last_error"?: string | null,"lease_token"?: string | null,"next_attempt_at"?: string | null,"options"?: NonNullable<Json>,"permalink"?: string | null,"post_id"?: string,"published_at"?: string | null,"removal_attempts"?: number,"removal_requested_by"?: string | null,"removed_at"?: string | null,"removed_mode"?: string | null,"retry_requested_at"?: string | null,"social_account_id"?: string,"status"?: Database["public"]['Enums']["target_status"]
                   }
                   Relationships: [
                     {
@@ -663,14 +663,14 @@ isOneToOne: false
                   ]
                 },"posts": {
                   Row: {
-                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"campaign_id": string | null,"created_at": string,"created_by": string | null,"id": string,"notion_page_id": string | null,"notion_synced_at": string | null,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"title": string | null,"updated_at": string
+                    "approved_at": string | null,"approved_by": string | null,"base_caption": string,"brand_id": string,"campaign_id": string | null,"created_at": string,"created_by": string | null,"deleted_at": string | null,"deleted_by": string | null,"id": string,"notion_page_id": string | null,"notion_synced_at": string | null,"scheduled_at": string | null,"source": Database["public"]['Enums']["post_source"],"title": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notion_page_id"?: string | null,"notion_synced_at"?: string | null,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"title"?: string | null,"updated_at"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id": string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"id"?: string,"notion_page_id"?: string | null,"notion_synced_at"?: string | null,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"title"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notion_page_id"?: string | null,"notion_synced_at"?: string | null,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"title"?: string | null,"updated_at"?: string
+                    "approved_at"?: string | null,"approved_by"?: string | null,"base_caption"?: string,"brand_id"?: string,"campaign_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"id"?: string,"notion_page_id"?: string | null,"notion_synced_at"?: string | null,"scheduled_at"?: string | null,"source"?: Database["public"]['Enums']["post_source"],"title"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -856,6 +856,10 @@ isOneToOne: true
 "permalink": string | null,
 "post_id": string,
 "published_at": string | null,
+"removal_attempts": number,
+"removal_requested_by": string | null,
+"removed_at": string | null,
+"removed_mode": string | null,
 "retry_requested_at": string | null,
 "social_account_id": string,
 "status": Database["public"]['Enums']["target_status"]
@@ -869,6 +873,11 @@ isOneToOne: true
 "claim_media_to_probe":
 { Args: { "p_lease"?: string,"p_limit": number,"p_max_attempts"?: number }; Returns: {
               "id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"probe_attempts": number,"size_bytes": number,"storage_path": string
+            }[]
+                           },
+"claim_removals":
+{ Args: { "p_limit": number }; Returns: {
+              "external_id": string,"id": string,"post_id": string,"removal_attempts": number,"social_account_id": string
             }[]
                            },
 "confirm_action":
@@ -895,6 +904,10 @@ isOneToOne: true
 "permalink": string | null,
 "post_id": string,
 "published_at": string | null,
+"removal_attempts": number,
+"removal_requested_by": string | null,
+"removed_at": string | null,
+"removed_mode": string | null,
 "retry_requested_at": string | null,
 "social_account_id": string,
 "status": Database["public"]['Enums']["target_status"]
@@ -907,6 +920,9 @@ isOneToOne: true
       } },
 "extend_lease":
 { Args: { "p_lease"?: string,"p_lease_token": string,"p_target_id": string }; Returns: boolean
+                           },
+"finish_removal":
+{ Args: { "p_error"?: string,"p_outcome": string,"p_retry_sec"?: number,"p_target_id": string }; Returns: undefined
                            },
 "import_notion_draft":
 { Args: { "p_base_caption": string,"p_brand_id": string,"p_notion_page_id": string,"p_scheduled_at": string,"p_targets": Json,"p_title": string }; Returns: string
@@ -930,6 +946,12 @@ isOneToOne: true
 "mark_comment_read":
 { Args: { "p_id": string }; Returns: undefined
                            },
+"mark_target_removed_as":
+{ Args: { "p_actor": string,"p_mode": string,"p_target_id": string }; Returns: undefined
+                           },
+"mark_target_removed_manual":
+{ Args: { "p_target_id": string }; Returns: undefined
+                           },
 "media_storage_usage":
 { Args: Record<PropertyKey, never>; Returns: {
               "brand_id": string,"bytes": number,"files": number
@@ -947,11 +969,23 @@ isOneToOne: true
 "prepare_confirmation":
 { Args: { "p_action": string,"p_expected_fingerprint": string,"p_post_id": string,"p_scheduled_at"?: string }; Returns: string
                            },
+"prepare_remove_confirmation":
+{ Args: { "p_expected_fingerprint": string,"p_post_id": string,"p_target_ids": (string)[] }; Returns: string
+                           },
 "prepare_reply_confirmation":
 { Args: { "p_comment_id": string,"p_text": string }; Returns: string
                            },
+"prepare_trash_confirmation":
+{ Args: { "p_items": Json }; Returns: string
+                           },
 "purge_expired_oauth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"purge_post":
+{ Args: { "p_post_id": string }; Returns: undefined
+                           },
+"purge_trash":
+{ Args: { "p_days": number }; Returns: number
                            },
 "purgeable_media":
 { Args: { "p_days": number,"p_limit"?: number }; Returns: {
@@ -961,8 +995,17 @@ isOneToOne: true
 "read_post_fingerprint":
 { Args: { "p_post_id": string }; Returns: string
                            },
+"removal_mode":
+{ Args: { "p_network": string }; Returns: string
+                           },
 "remove_team_member":
 { Args: { "p_email": string }; Returns: undefined
+                           },
+"request_target_removal":
+{ Args: { "p_target_id": string }; Returns: Json
+                           },
+"request_target_removal_as":
+{ Args: { "p_actor": string,"p_target_id": string }; Returns: Json
                            },
 "require_team_member":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -975,6 +1018,9 @@ isOneToOne: true
                            },
 "resolve_review_as":
 { Args: { "p_actor": string,"p_external_id"?: string,"p_permalink"?: string,"p_published": boolean,"p_target_id": string }; Returns: undefined
+                           },
+"restore_post":
+{ Args: { "p_post_id": string }; Returns: undefined
                            },
 "resume_account_targets":
 { Args: { "p_account_id": string }; Returns: number
@@ -1027,6 +1073,12 @@ isOneToOne: true
 "telegram_resurgence_baselines":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"trash_post":
+{ Args: { "p_drafts_only"?: boolean,"p_post_id": string }; Returns: undefined
+                           },
+"trash_post_as":
+{ Args: { "p_actor": string,"p_drafts_only"?: boolean,"p_post_id": string }; Returns: undefined
+                           },
 "unschedule_post":
 { Args: { "p_post_id": string }; Returns: undefined
                            },
@@ -1053,7 +1105,7 @@ isOneToOne: true
                            }
           }
           Enums: {
-            "account_status": "active"|"needs_reconnect"|"disabled","activity_kind": "junta"|"grabacion"|"tarea","ad_account_status": "active"|"needs_reconnect","ad_budget_type": "daily"|"total","ad_objective": "awareness"|"traffic"|"engagement"|"leads"|"sales","ad_status": "planned"|"in_review"|"active"|"paused"|"finished","campaign_status": "planned"|"active"|"finished","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube"|"linkedin","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","recurrence": "none"|"daily"|"weekly"|"biweekly"|"monthly","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"
+            "account_status": "active"|"needs_reconnect"|"disabled","activity_kind": "junta"|"grabacion"|"tarea","ad_account_status": "active"|"needs_reconnect","ad_budget_type": "daily"|"total","ad_objective": "awareness"|"traffic"|"engagement"|"leads"|"sales","ad_status": "planned"|"in_review"|"active"|"paused"|"finished","campaign_status": "planned"|"active"|"finished","media_kind": "image"|"video","network": "instagram"|"facebook"|"tiktok"|"youtube"|"linkedin","notify_on": "failures"|"failures_and_success","post_source": "panel"|"claude","recurrence": "none"|"daily"|"weekly"|"biweekly"|"monthly","target_format": "post"|"carousel"|"reel"|"story"|"video"|"short"|"photo_carousel","target_status": "draft"|"pending_approval"|"scheduled"|"publishing"|"published"|"failed"|"expired"|"paused"|"needs_review"|"removing"|"removed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1173,7 +1225,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "account_status": ["active", "needs_reconnect", "disabled"],"activity_kind": ["junta", "grabacion", "tarea"],"ad_account_status": ["active", "needs_reconnect"],"ad_budget_type": ["daily", "total"],"ad_objective": ["awareness", "traffic", "engagement", "leads", "sales"],"ad_status": ["planned", "in_review", "active", "paused", "finished"],"campaign_status": ["planned", "active", "finished"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube", "linkedin"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"recurrence": ["none", "daily", "weekly", "biweekly", "monthly"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review"]
+            "account_status": ["active", "needs_reconnect", "disabled"],"activity_kind": ["junta", "grabacion", "tarea"],"ad_account_status": ["active", "needs_reconnect"],"ad_budget_type": ["daily", "total"],"ad_objective": ["awareness", "traffic", "engagement", "leads", "sales"],"ad_status": ["planned", "in_review", "active", "paused", "finished"],"campaign_status": ["planned", "active", "finished"],"media_kind": ["image", "video"],"network": ["instagram", "facebook", "tiktok", "youtube", "linkedin"],"notify_on": ["failures", "failures_and_success"],"post_source": ["panel", "claude"],"recurrence": ["none", "daily", "weekly", "biweekly", "monthly"],"target_format": ["post", "carousel", "reel", "story", "video", "short", "photo_carousel"],"target_status": ["draft", "pending_approval", "scheduled", "publishing", "published", "failed", "expired", "paused", "needs_review", "removing", "removed"]
           }
         }
 } as const

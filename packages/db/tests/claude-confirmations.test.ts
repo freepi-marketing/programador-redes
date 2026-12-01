@@ -77,3 +77,12 @@ describe('prepare_reply_confirmation', () => {
     expect(error?.message).toContain('not_team_member')
   })
 })
+
+describe('confirmaciones de papelera y eliminación', () => {
+  it('rechazan una sesión que no viene de un cliente OAuth', async () => {
+    const trash = await member.rpc('prepare_trash_confirmation', { p_items: [{ post_id: postId, fingerprint: 'x' }] })
+    expect(trash.error?.message).toContain('oauth_client_required')
+    const remove = await member.rpc('prepare_remove_confirmation', { p_post_id: postId, p_expected_fingerprint: 'x', p_target_ids: [randomUUID()] })
+    expect(remove.error?.message).toContain('oauth_client_required')
+  })
+})
