@@ -94,6 +94,12 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
     post<T>(path: string, params: GraphParams, call?: CallOptions): Promise<T> {
       return send<T>(endpoint(path), { method: 'POST', body: new URLSearchParams(entries(params)) }, call)
     },
+    /** DELETE: Graph responde { success: true }. */
+    delete<T>(path: string, params: GraphParams, call?: CallOptions): Promise<T> {
+      const url = endpoint(path)
+      for (const [k, v] of entries(params)) url.searchParams.set(k, v)
+      return send<T>(url, { method: 'DELETE' }, call)
+    },
     /** POST a otro host de Meta (rupload.facebook.com) con encabezados y sin cuerpo. */
     postUrl<T>(url: string, headers: Record<string, string>, call?: CallOptions): Promise<T> {
       return send<T>(url, { method: 'POST', headers }, call)

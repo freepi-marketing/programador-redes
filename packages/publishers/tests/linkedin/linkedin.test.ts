@@ -46,6 +46,7 @@ function fakeClient(over: Partial<LinkedInClient> = {}) {
     finalizeVideo: vi.fn(async (_v: string, _t: string, ids: string[]) => { calls.push(`finalize ${ids.join(',')}`) }),
     videoStatus: vi.fn(async () => 'AVAILABLE'),
     createPost: vi.fn(async (body: unknown) => { calls.push(`post ${JSON.stringify(body)}`); return 'urn:li:share:99' }),
+    deletePost: vi.fn(async () => {}),
     ...over,
   }
   return { client, calls }

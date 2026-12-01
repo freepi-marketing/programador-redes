@@ -81,6 +81,10 @@ export function createLinkedInClient(token: string, { version = DEFAULT_LINKEDIN
       return r.status ?? 'PROCESSING'
     },
     /** Crea la publicación; el id viene en el encabezado x-restli-id. */
+    /** Borra un post propio. 204 si se borró. */
+    async deletePost(urn: string): Promise<void> {
+      await call('DELETE', `/rest/posts/${encodeURIComponent(urn)}`)
+    },
     async createPost(body: unknown): Promise<string | null> {
       const res = await call('POST', '/rest/posts', body)
       return res.headers.get('x-restli-id') ?? res.headers.get('x-linkedin-id')
