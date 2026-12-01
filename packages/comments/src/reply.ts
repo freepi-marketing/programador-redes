@@ -5,6 +5,7 @@ import { GraphError, isAmbiguousMetaError, isMetaRateLimit, isMetaTokenError, sa
 
 const CLAIM_MS = 2 * 60_000
 const SAVED_LATER = 'La respuesta salió, pero no se pudo guardar aquí; aparecerá en la próxima sincronización. No la envíes de nuevo.'
+const AUTO_BUSY = 'Una regla automática lo está respondiendo.'
 const VERIFY = 'No sabemos si la respuesta salió. Revisa la publicación en la red antes de volver a intentar.'
 
 export interface ReplySendInput {
@@ -19,15 +20,27 @@ export interface ReplySendInput {
 }
 export type ReplySender = (input: ReplySendInput) => Promise<SentReply>
 
-export type ReplyResult = { ok: true; warning?: string } | { ok: false; error: string; verify?: boolean; alreadyAnswered?: boolean }
+/** retry: conviene intentarlo de nuevo más tarde (límite de la red u otro envío en curso). */
+export type ReplyResult =
+  | { ok: true; warning?: string }
+  | { ok: false; error: string; verify?: boolean; alreadyAnswered?: boolean; retry?: boolean }
 
 const isMetaPermission = (err: unknown) => err instanceof GraphError && err.code !== undefined && (err.code === 10 || (err.code >= 200 && err.code < 300))
 const isAmbiguous = (err: unknown) => (err instanceof ZernioError ? err.status >= 500 : isAmbiguousMetaError(err))
 
-/** Solo por acción de una persona; quien llama ya comprobó que es del equipo. */
+/**
+ * Por acción de una persona (userId) o del worker de respuestas automáticas (userId null y auto).
+ * Quien llama ya comprobó que es del equipo o que es el worker.
+ */
 export async function replyToComment(
   { service, send, now = new Date() }: { service: Db; send: ReplySender; now?: Date },
-  { commentId, text: rawText, userId, allowAgain = false }: { commentId: string; text: string; userId: string; allowAgain?: boolean },
+  { commentId, text: rawText, userId, allowAgain = false, auto }: {
+    commentId: string
+    text: string
+    userId: string | null
+    allowAgain?: boolean
+    auto?: { ruleId: string | null }
+  },
 ): Promise<ReplyResult> {
   const text = rawText.trim()
   if (!text) return { ok: false, error: 'Escribe la respuesta.' }
@@ -61,10 +74,16 @@ export async function replyToComment(
     .update({ reply_claimed_at: stamp })
     .eq('id', commentId)
     .or(`reply_claimed_at.is.null,reply_claimed_at.lt.${new Date(now.getTime() - CLAIM_MS).toISOString()}`)
-    .select('id, status')
+    .select('id, status, auto_state')
   if (claimError) return { ok: false, error: 'No se pudo preparar el envío.' }
-  if (!claimed?.length) return { ok: false, error: 'Esta respuesta se está enviando o espera revisión; intenta en un par de minutos.' }
+  if (!claimed?.length) return { ok: false, retry: true, error: 'Esta respuesta se está enviando o espera revisión; intenta en un par de minutos.' }
   const release = () => service.from('post_comments').update({ reply_claimed_at: null }).eq('id', commentId)
+  const autoState = claimed[0]!.auto_state
+  // La Bandeja y Claude no pisan a una regla; el worker solo envía lo que tomó.
+  if (auto ? autoState !== 'sending' : autoState === 'queued' || autoState === 'sending') {
+    await release()
+    return { ok: false, error: auto ? 'La respuesta automática ya no está en cola.' : AUTO_BUSY }
+  }
   // Se mira con la reserva puesta: otra pestaña pudo responder mientras esta tenía el texto abierto.
   if (claimed[0]!.status === 'answered' && !allowAgain) {
     await release()
@@ -94,9 +113,9 @@ export async function replyToComment(
       await service.from('social_accounts').update({ status: 'needs_reconnect' }).eq('id', account.id).eq('access_token_secret_id', secretId)
       return { ok: false, error: 'Meta rechazó el token. Reconecta la cuenta desde su marca.' }
     }
-    if (isMetaRateLimit(err)) return { ok: false, error: 'Meta pidió esperar por exceso de llamadas. Intenta en unos minutos.' }
+    if (isMetaRateLimit(err)) return { ok: false, retry: true, error: 'Meta pidió esperar por exceso de llamadas. Intenta en unos minutos.' }
     if (isMetaPermission(err)) return { ok: false, error: 'Meta no dio permiso para responder en esta cuenta. Reconéctala aceptando los permisos de comentarios.' }
-    if (err instanceof ZernioError && err.status === 429) return { ok: false, error: 'Zernio pidió esperar. Intenta en unos minutos.' }
+    if (err instanceof ZernioError && err.status === 429) return { ok: false, retry: true, error: 'Zernio pidió esperar. Intenta en unos minutos.' }
     if (err instanceof ZernioError && (err.status === 403 || err.code === 'PLATFORM_LIMITATION')) return { ok: false, error: 'Zernio no permite responder en esta cuenta: requiere el add-on Inbox y TikTok for Business.' }
     const detail = err instanceof GraphError ? err.userMessage ?? err.message : err instanceof Error ? err.message : 'error desconocido'
     return { ok: false, error: `La red rechazó la respuesta: ${sanitize(detail, token)}` }
@@ -117,6 +136,7 @@ export async function replyToComment(
       status: 'read',
       replied_at: stamp,
       replied_by: userId,
+      auto_rule_id: auto?.ruleId ?? null,
       notified_at: stamp,
       synced_at: stamp,
     }, { onConflict: 'social_account_id,external_comment_id', ignoreDuplicates: true })
