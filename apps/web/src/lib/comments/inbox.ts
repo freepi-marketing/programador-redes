@@ -2,6 +2,7 @@ import type { Db } from '@programador/db'
 import type { Network } from '@programador/publishers/rules'
 import { chunks } from '@/lib/supabase/chunks'
 import { accountKey, type StatsNetwork } from '@/lib/stats/summary'
+import type { AutoState } from './rules'
 import { buildThreads, type CommentStatus, type InboxComment, type OriginFilter, type StatusFilter } from './threads'
 
 const MATCHING_LIMIT = 100
@@ -69,7 +70,7 @@ export async function readInbox(supabase: Db, { brandId, network, status, origin
   const [commentResults, postResults] = await Promise.all([
     Promise.all(groups.map((group) => supabase
       .from('post_comments')
-      .select('id, social_account_id, external_comment_id, external_post_id, parent_external_id, author_name, text, commented_at, is_own, status')
+      .select('id, social_account_id, external_comment_id, external_post_id, parent_external_id, author_name, text, commented_at, is_own, status, auto_rule_id, auto_state, auto_error, comment_rules(name)')
       .in('social_account_id', group)
       .in('external_post_id', postIds)
       .order('commented_at', { ascending: false })
@@ -93,6 +94,10 @@ export async function readInbox(supabase: Db, { brandId, network, status, origin
     commentedAt: c.commented_at,
     isOwn: c.is_own,
     status: c.status as CommentStatus,
+    autoState: (c.auto_state ?? null) as AutoState | null,
+    autoRuleId: c.auto_rule_id ?? null,
+    autoRuleName: (c.comment_rules as { name: string } | null)?.name ?? null,
+    autoError: c.auto_error ?? null,
   }))
   const postMap = new Map<string, InboxPost>((posts.data ?? []).map((p) => [
     `${keyById.get(p.social_account_id)}|${p.external_post_id}`,

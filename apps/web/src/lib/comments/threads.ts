@@ -1,3 +1,4 @@
+import type { AutoState } from './rules'
 export type CommentStatus = 'new' | 'read' | 'answered'
 export type StatusFilter = 'nuevos' | 'todos' | 'respondidos'
 
@@ -11,16 +12,17 @@ export function parseStatusFilter(value: string | undefined): StatusFilter {
   return value === 'todos' || value === 'respondidos' ? value : 'nuevos'
 }
 
-export type OriginFilter = 'todos' | 'organico' | 'anuncios'
+export type OriginFilter = 'todos' | 'organico' | 'anuncios' | 'automaticas'
 
 export const ORIGIN_FILTERS: { id: OriginFilter; label: string }[] = [
   { id: 'todos', label: 'Todo' },
   { id: 'organico', label: 'Orgánico' },
   { id: 'anuncios', label: 'Anuncios' },
+  { id: 'automaticas', label: 'Automáticas' },
 ]
 
 export function parseOriginFilter(value: string | undefined): OriginFilter {
-  return value === 'organico' || value === 'anuncios' ? value : 'todos'
+  return value === 'organico' || value === 'anuncios' || value === 'automaticas' ? value : 'todos'
 }
 
 const NETWORK_NAME: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' }
@@ -43,6 +45,11 @@ export interface InboxComment {
   commentedAt: string
   isOwn: boolean
   status: CommentStatus
+  /** Respuesta automática: estado, regla y error. En una respuesta propia, autoRuleId dice que la envió una regla. */
+  autoState: AutoState | null
+  autoRuleId: string | null
+  autoRuleName: string | null
+  autoError: string | null
 }
 
 export interface CommentThread {

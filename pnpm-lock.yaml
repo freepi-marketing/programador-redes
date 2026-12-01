@@ -29,6 +29,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+      '@programador/comments':
+        specifier: workspace:*
+        version: link:../../packages/comments
       '@programador/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -105,6 +108,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.6.0
         version: 1.6.0(zod@3.25.76)
+      '@programador/comments':
+        specifier: workspace:*
+        version: link:../../packages/comments
       '@programador/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -123,6 +129,22 @@ importers:
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
+        version: 22.20.5
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@22.20.5)(lightningcss@1.33.0)(msw@2.15.0(@types/node@22.20.5)(typescript@5.9.3))(supports-color@7.2.0)
+
+  packages/comments:
+    dependencies:
+      '@programador/db':
+        specifier: workspace:*
+        version: link:../db
+      '@programador/publishers':
+        specifier: workspace:*
+        version: link:../publishers
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.5
         version: 22.20.5
       vitest:
         specifier: ^2.1.0

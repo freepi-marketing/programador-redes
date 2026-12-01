@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { CommentThread, InboxComment } from '@/lib/comments/threads'
+import { parseOriginFilter, type CommentThread, type InboxComment } from '@/lib/comments/threads'
 import { formatComments, formatReplyConfirmation, replyProblem, THREAD_LIMIT } from './comments'
 
 const c = (over: Partial<InboxComment> = {}): InboxComment => ({
   id: 'c1', accountKey: 'instagram:1', socialAccountId: 'a1', externalCommentId: 'e1', externalPostId: 'p1',
   parentExternalId: null, authorName: 'Ana', text: '¿Cuánto cuesta?', commentedAt: '2026-11-29T16:15:00Z',
-  isOwn: false, status: 'new', ...over,
+  isOwn: false, status: 'new', autoState: null, autoRuleId: null, autoRuleName: null, autoError: null, ...over,
 })
 const thread = (root: InboxComment, replies: InboxComment[] = []): CommentThread => ({ root, replies, latestAt: root.commentedAt })
 const accounts = new Map([['instagram:1', { network: 'instagram', name: '@freepi', brands: ['Freepi'] }]])
@@ -114,5 +114,26 @@ describe('formatReplyConfirmation', () => {
     expect(lines.filter((l) => l.startsWith('- Pepe'))).toEqual([])
     expect(lines.filter((l) => l.startsWith('Comentario de'))).toHaveLength(1)
     expect(lines.filter((l) => l.startsWith('Anuncio:'))).toHaveLength(1)
+  })
+})
+
+describe('respuestas automáticas en Claude', () => {
+  it('prepare_reply rechaza lo que una regla tiene en cola o enviando', () => {
+    const base = { isOwn: false, status: 'new', network: 'instagram', accountStatus: 'active', text: 'Hola' }
+    expect(replyProblem({ ...base, autoState: 'queued' })).toBe('Una regla automática lo está respondiendo.')
+    expect(replyProblem({ ...base, autoState: 'sending' })).toBe('Una regla automática lo está respondiendo.')
+    expect(replyProblem({ ...base, autoState: 'failed' })).toBeNull()
+  })
+
+  it('list_comments muestra el estado automático y la respuesta propia automática', () => {
+    const root = c({ id: 'c1', status: 'answered', text: 'precio', autoState: 'sent', autoRuleId: 'r', autoRuleName: 'Precio' })
+    const own = c({ id: 'c2', externalCommentId: 'e2', parentExternalId: 'e1', isOwn: true, status: 'read', text: 'Te escribimos', autoRuleId: 'r' })
+    const text = formatComments({ status: 'todos', threads: [{ root, replies: [own], latestAt: root.commentedAt }], accounts: new Map([[root.accountKey, { network: 'instagram', name: '@marca', brands: ['Marca'] }]]), posts: new Map(), capped: false })
+    expect(text).toContain('Respondido · automático (Precio)')
+    expect(text).toContain('De la marca (automática)')
+  })
+
+  it('el filtro de origen acepta automaticas', () => {
+    expect(parseOriginFilter('automaticas')).toBe('automaticas')
   })
 })

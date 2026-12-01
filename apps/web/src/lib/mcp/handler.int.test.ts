@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import type { ReplyResult } from '@/lib/comments/reply'
+import type { ReplyResult } from '@programador/comments'
 import { REPLY_LOST } from './comments'
 import { admin, call, cleanupUsers, createTestUser, oauthToken, toolText, tokenUserId } from './int-helpers'
 
@@ -491,6 +491,11 @@ describe('comentarios desde Claude', () => {
     expect(out).toContain(`id ${id}: ¿Tienen envío a Monterrey?`)
     expect(out).toContain('terceros')
     expect(await toolText(member, 'list_comments', { brand_id: brandId, status: 'respondidos' })).not.toContain(id)
+  })
+
+  it('prepare_reply no prepara lo que una regla automática está respondiendo', async () => {
+    const id = await comment({ auto_state: 'queued', auto_reply_text: 'Te escribimos por DM' })
+    expect(await toolText(member, 'prepare_reply', { comment_id: id, text: 'Hola' })).toBe('Una regla automática lo está respondiendo.')
   })
 
   it('prepare_reply + confirm envía el texto guardado a nombre de quien confirma', async () => {

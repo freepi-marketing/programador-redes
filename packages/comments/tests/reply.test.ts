@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Db } from '@programador/db'
 import { GraphError, ZernioError } from '@programador/publishers'
-import { replyToComment, type ReplySender } from './reply'
+import { replyToComment, type ReplySender } from '../src/reply'
 
 const now = new Date('2026-11-01T15:00:00Z')
 type Row = Record<string, unknown>
 
 function fakeDb(over: { comment?: Row; account?: Row; secret?: string | null; claimed?: boolean; saveError?: boolean } = {}) {
-  const comment: Row = { id: 'c', social_account_id: 'acc', brand_id: 'brand', external_comment_id: 'ext-c', external_post_id: 'post', parent_external_id: null, is_own: false, status: 'new', reply_claimed_at: null, ...over.comment }
+  const comment: Row = { id: 'c', social_account_id: 'acc', brand_id: 'brand', external_comment_id: 'ext-c', external_post_id: 'post', parent_external_id: null, is_own: false, status: 'new', reply_claimed_at: null, auto_state: null, ...over.comment }
   const account: Row = { id: 'acc', network: 'facebook', external_id: 'page', display_name: 'Marca', status: 'active', access_token_secret_id: 'sec', meta: {}, ...over.account }
   const inserted: Row[] = []
   const log: string[] = []
@@ -34,7 +34,7 @@ function fakeDb(over: { comment?: Row; account?: Row; secret?: string | null; cl
             log.push('claim')
             if (over.claimed) return resolve({ data: [], error: null })
             Object.assign(comment, change)
-            return resolve({ data: [{ id: 'c', status: comment.status }], error: null })
+            return resolve({ data: [{ id: 'c', status: comment.status, auto_state: comment.auto_state }], error: null })
           }
           log.push(change && 'status' in change ? 'answered' : 'release')
           if (over.saveError && change && 'status' in change) return resolve({ data: null, error: { message: 'x' } })
@@ -201,5 +201,43 @@ describe('replyToComment', () => {
     expect(result).toMatchObject({ ok: true, warning: expect.stringMatching(/sincronización/) })
     expect(fake.inserted).toEqual([])
     expect(fake.comment.status).toBe('answered')
+  })
+})
+
+describe('replyToComment y las respuestas automáticas', () => {
+  it('a mano no se responde lo que una regla tiene en cola o enviando', async () => {
+    for (const auto_state of ['queued', 'sending']) {
+      const fake = fakeDb({ comment: { auto_state } })
+      const s = send()
+      expect(await reply(fake, s)).toEqual({ ok: false, error: 'Una regla automática lo está respondiendo.' })
+      expect(s).not.toHaveBeenCalled()
+      expect(fake.log).toEqual(['claim', 'release'])
+    }
+  })
+
+  it('el worker envía con userId null y deja la respuesta propia marcada con la regla', async () => {
+    const fake = fakeDb({ comment: { auto_state: 'sending' } })
+    const s = send()
+    const result = await replyToComment({ service: fake.db, send: s, now }, { commentId: 'c', text: 'Te escribimos', userId: null, auto: { ruleId: 'regla' } })
+    expect(result).toEqual({ ok: true })
+    expect(fake.inserted[0]).toMatchObject({ is_own: true, replied_by: null, auto_rule_id: 'regla' })
+    expect(fake.comment).toMatchObject({ status: 'answered', replied_by: null })
+  })
+
+  it('el worker no envía si ya no está en sending', async () => {
+    const fake = fakeDb({ comment: { auto_state: 'cancelled' } })
+    const s = send()
+    const result = await replyToComment({ service: fake.db, send: s, now }, { commentId: 'c', text: 'x', userId: null, auto: { ruleId: 'regla' } })
+    expect(result.ok).toBe(false)
+    expect(s).not.toHaveBeenCalled()
+  })
+
+  it('marca para reintentar: límite de Meta, Zernio 429 y otro envío en curso', async () => {
+    const rate = await reply(fakeDb(), send(async () => { throw new GraphError('limit', 400, 4) }))
+    expect(rate).toMatchObject({ ok: false, retry: true })
+    const zernio = await reply(fakeDb({ account: { network: 'tiktok' } }), send(async () => { throw new ZernioError('x', 429, null) }))
+    expect(zernio).toMatchObject({ ok: false, retry: true })
+    const busy = await reply(fakeDb({ claimed: true }), send())
+    expect(busy).toMatchObject({ ok: false, retry: true })
   })
 })

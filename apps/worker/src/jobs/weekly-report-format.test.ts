@@ -33,7 +33,7 @@ const base: BrandWeek = {
   followers: [{ network: 'facebook', total: 168, delta: 1 }, { network: 'instagram', total: 89, delta: 6 }],
   top: [{ network: 'instagram', caption: '¿quién contesta tus WhatsApp si te vas una semana? 👀\nmás texto', permalink: 'https://instagram.com/p/x', views: 1940, saves: 14 }],
   pautas: [{ name: 'Campaña noviembre', cost: 1145.74, budget: 2000 }],
-  scheduledNext: 5, undatedDrafts: 2, lateInWeek: false,
+  scheduledNext: 5, undatedDrafts: 2, lateInWeek: false, autoReplies: 0,
   statsUrl: 'https://planner/estadisticas?marca=1&periodo=7',
 }
 
@@ -64,5 +64,11 @@ describe('formatReport', () => {
   })
   it('sin semana anterior no compara', () => {
     expect(formatReport({ ...base, prevViews: 0 })).toContain('Vistas: 4,820\n')
+  })
+
+  it('cuenta respuestas automáticas', () => {
+    expect(formatReport({ ...base, autoReplies: 7 })).toContain('🤖 7 respuestas automáticas')
+    expect(formatReport({ ...base, autoReplies: 1 })).toContain('🤖 1 respuesta automática')
+    expect(formatReport({ ...base, autoReplies: 0 })).not.toContain('automátic')
   })
 })

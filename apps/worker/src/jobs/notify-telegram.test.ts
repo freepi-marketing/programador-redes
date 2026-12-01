@@ -197,6 +197,14 @@ describe('mensajes', () => {
     expect(notified).toEqual(['c1'])
   })
 
+  it('avisa que la respuesta automática falló; lo cancelado avisa como siempre', async () => {
+    const { db } = fakeDb({ comments: [comment('c1', 'a', { auto_state: 'failed' }), comment('c2', 'a', { auto_state: 'cancelled' })] })
+    const telegram = telegramOk()
+    await run(db, telegram)
+    expect(telegram.sent[0]).toContain('⚠️ La respuesta automática falló; respóndelo desde la Bandeja.')
+    expect(telegram.sent[1]).not.toContain('automática')
+  })
+
   it('comentario largo se recorta; vacío no deja el mensaje raro', async () => {
     const { db } = fakeDb({ comments: [comment('c1', 'a', { text: 'y'.repeat(2000) }), comment('c2', 'a', { text: '' })] })
     const telegram = telegramOk()

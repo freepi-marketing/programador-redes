@@ -33,7 +33,7 @@ Que los comentarios repetitivos ("precio", "info", "cuánto cuesta") se responda
 
 ### `post_comments` (columnas nuevas)
 
-`auto_rule_id uuid` (FK a `comment_rules`, `on delete set null`), `auto_state text` (`queued`, `sending`, `sent`, `failed`, `cancelled`, `verify`), `auto_reply_text text`, `auto_error text`, `auto_queued_at timestamptz`.
+`auto_rule_id uuid` (FK a `comment_rules`, `on delete set null`), `auto_state text` (`queued`, `sending`, `sent`, `failed`, `cancelled`, `verify`), `auto_reply_text text`, `auto_error text`, `auto_queued_at timestamptz`, `auto_claimed_at timestamptz` (si se queda más de 10 minutos en `sending`, pasa a `verify`).
 
 ## Cómo decide (disparador `before insert` en `post_comments`)
 
@@ -48,11 +48,11 @@ Entonces busca la primera regla de la marca, por `position`, que cumpla todo:
 - origen: según `comment_posts.is_ad` de esa publicación (sin fila de `comment_posts`, cuenta como orgánico);
 - publicación en `post_keys` (o null);
 - `max_length` null o largo del comentario menor o igual;
-- alguna palabra clave aparece como palabra o frase completa en el texto normalizado (límites de palabra `\m…\M` de Postgres; sin acentos con `unaccent`).
+- alguna palabra clave aparece como palabra o frase completa en el texto normalizado (palabra completa: después de normalizar quedan solo letras, números y espacios, y se busca la palabra entre espacios; sin acentos con `unaccent`).
 
 Si encuentra una: `auto_rule_id`, `auto_state = 'queued'`, `auto_queued_at = now()`, `auto_reply_text` = variante `replies[next_reply % n]` con `{nombre}` ya reemplazado por el nombre que muestra la Bandeja (en Instagram el usuario; en Facebook el nombre), y `next_reply` de la regla avanza. Normalizar y comparar vive en funciones de la base (`normalize_comment_text`, `match_comment_rule`) que también usa la caja de prueba del panel.
 
-Un comentario que ya existía y se vuelve a leer (upsert que actualiza) no pasa por el disparador: solo `insert`.
+Postgres corre el disparador aunque el upsert termine en conflicto; por eso sale sin hacer nada si el comentario ya existe (una relectura no gasta variante). Si algo falla adentro, el comentario se guarda como siempre, sin respuesta automática.
 
 ## Cómo envía (worker, tarea `auto-replies`)
 

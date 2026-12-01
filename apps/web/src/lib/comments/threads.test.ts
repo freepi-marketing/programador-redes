@@ -3,7 +3,7 @@ import { authorLabel, buildThreads, parseOriginFilter, parseStatusFilter, type I
 
 const row = (id: string, extra: Partial<InboxComment> = {}): InboxComment => ({
   id, accountKey: 'instagram:ig', socialAccountId: 'a', externalCommentId: id, externalPostId: 'p1', parentExternalId: null,
-  authorName: 'ana', text: id, commentedAt: '2026-10-20T10:00:00Z', isOwn: false, status: 'read', ...extra,
+  authorName: 'ana', text: id, commentedAt: '2026-10-20T10:00:00Z', isOwn: false, status: 'read', autoState: null, autoRuleId: null, autoRuleName: null, autoError: null, ...extra,
 })
 
 describe('parseStatusFilter', () => {

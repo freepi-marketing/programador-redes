@@ -4,6 +4,7 @@ import { cn } from '@/lib/ui/cn'
 import { Badge, BrandDot, ButtonLink, Card, EmptyState, Notice, PageHeader, Segmented } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { countNewComments, loadInbox, type InboxAccount } from '@/lib/comments/queries'
+import { autoStateLabel } from '@/lib/comments/rules'
 import { authorLabel, ORIGIN_FILTERS, parseOriginFilter, parseStatusFilter, STATUS_FILTERS, type CommentThread, type InboxComment } from '@/lib/comments/threads'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBrands } from '@/lib/posts/queries'
@@ -15,18 +16,22 @@ type Params = { marca?: string; red?: string; estado?: string; origen?: string }
 
 function Comment({ comment, network, now }: { comment: InboxComment; network: InboxAccount['network']; now: number }) {
   const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT]
+  const auto = comment.isOwn ? null : autoStateLabel({ state: comment.autoState, ruleName: comment.autoRuleName, error: comment.autoError })
+  // Una regla lo está respondiendo: responder a mano aquí daría una respuesta doble.
+  const autoBusy = comment.autoState === 'queued' || comment.autoState === 'sending'
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
         <span className="font-medium text-fg">{authorLabel(comment.authorName, network)}</span>
         <time dateTime={comment.commentedAt} title={new Date(comment.commentedAt).toLocaleString('es-MX')}>{timeAgo(comment.commentedAt, now)}</time>
-        {comment.isOwn && <Badge tone="info" size="xs">De la marca</Badge>}
+        {comment.isOwn && <Badge tone="info" size="xs">{comment.autoRuleId ? 'De la marca · automática' : 'De la marca'}</Badge>}
         {!comment.isOwn && comment.status === 'new' && <Badge tone="primary" size="xs">Nuevo</Badge>}
-        {comment.status === 'answered' && <Badge tone="success" size="xs">Respondido</Badge>}
+        {comment.status === 'answered' && comment.autoState !== 'sent' && <Badge tone="success" size="xs">Respondido</Badge>}
+        {auto && <Badge tone={auto.tone} size="xs" className="whitespace-normal">{auto.text}</Badge>}
       </p>
       {/* Texto de terceros: siempre como texto. */}
       <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
-      {!comment.isOwn && limit && <CommentActions commentId={comment.id} isNew={comment.status === 'new'} answered={comment.status === 'answered'} limit={limit} />}
+      {!comment.isOwn && limit && !autoBusy && <CommentActions commentId={comment.id} isNew={comment.status === 'new'} answered={comment.status === 'answered'} limit={limit} />}
     </div>
   )
 }

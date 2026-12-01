@@ -281,14 +281,14 @@ isOneToOne: false
                   ]
                 },"brands": {
                   Row: {
-                    "auto_approve_claude": boolean,"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"team_share": boolean,"timezone": string,"voice_guide": string
+                    "auto_approve_claude": boolean,"auto_replies_enabled": boolean,"auto_reply_block_words": (string)[],"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"team_share": boolean,"timezone": string,"voice_guide": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string,"voice_guide"?: string
+                    "auto_approve_claude"?: boolean,"auto_replies_enabled"?: boolean,"auto_reply_block_words"?: (string)[],"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name": string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string,"voice_guide"?: string
                   }
                   Update: {
-                    "auto_approve_claude"?: boolean,"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string,"voice_guide"?: string
+                    "auto_approve_claude"?: boolean,"auto_replies_enabled"?: boolean,"auto_reply_block_words"?: (string)[],"color"?: string,"created_at"?: string,"id"?: string,"logo_path"?: string | null,"name"?: string,"notion_calendar_id"?: string | null,"team_share"?: boolean,"timezone"?: string,"voice_guide"?: string
                   }
                   Relationships: [
                     
@@ -429,6 +429,26 @@ isOneToOne: false
       referencedColumns: ["id","brand_id"]
     }
                   ]
+                },"comment_rules": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"enabled": boolean,"enabled_at": string | null,"id": string,"keywords": (string)[],"last_sent_at": string | null,"max_length": number | null,"name": string,"networks": (string)[] | null,"next_reply": number,"origin": string,"position": number,"post_keys": (string)[] | null,"replies": (string)[],"sent_count": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords": (string)[],"last_sent_at"?: string | null,"max_length"?: number | null,"name": string,"networks"?: (string)[] | null,"next_reply"?: number,"origin"?: string,"position"?: number,"post_keys"?: (string)[] | null,"replies": (string)[],"sent_count"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords"?: (string)[],"last_sent_at"?: string | null,"max_length"?: number | null,"name"?: string,"networks"?: (string)[] | null,"next_reply"?: number,"origin"?: string,"position"?: number,"post_keys"?: (string)[] | null,"replies"?: (string)[],"sent_count"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comment_rules_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"media_assets": {
                   Row: {
                     "brand_id": string,"created_at": string,"duration_sec": number | null,"height": number | null,"id": string,"kind": Database["public"]['Enums']["media_kind"],"mime": string,"next_probe_at": string,"probe_attempts": number,"probe_error": string | null,"probed_at": string | null,"publish_mime": string | null,"publish_path": string | null,"publish_size_bytes": number | null,"purged_at": string | null,"size_bytes": number,"storage_path": string,"thumbnail_path": string | null,"upload_id": string | null,"uploaded_at": string | null,"video_codec": string | null,"width": number | null
@@ -545,17 +565,23 @@ isOneToOne: false
                   ]
                 },"post_comments": {
                   Row: {
-                    "author_name": string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id": string,"is_own": boolean,"notified_at": string | null,"parent_external_id": string | null,"replied_at": string | null,"replied_by": string | null,"reply_claimed_at": string | null,"social_account_id": string,"status": string,"synced_at": string,"text": string
+                    "author_name": string | null,"auto_claimed_at": string | null,"auto_error": string | null,"auto_queued_at": string | null,"auto_reply_text": string | null,"auto_rule_id": string | null,"auto_state": string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id": string,"is_own": boolean,"notified_at": string | null,"parent_external_id": string | null,"replied_at": string | null,"replied_by": string | null,"reply_claimed_at": string | null,"social_account_id": string,"status": string,"synced_at": string,"text": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_name"?: string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id": string,"status"?: string,"synced_at"?: string,"text"?: string
+                    "author_name"?: string | null,"auto_claimed_at"?: string | null,"auto_error"?: string | null,"auto_queued_at"?: string | null,"auto_reply_text"?: string | null,"auto_rule_id"?: string | null,"auto_state"?: string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id": string,"status"?: string,"synced_at"?: string,"text"?: string
                   }
                   Update: {
-                    "author_name"?: string | null,"brand_id"?: string,"commented_at"?: string,"external_comment_id"?: string,"external_post_id"?: string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id"?: string,"status"?: string,"synced_at"?: string,"text"?: string
+                    "author_name"?: string | null,"auto_claimed_at"?: string | null,"auto_error"?: string | null,"auto_queued_at"?: string | null,"auto_reply_text"?: string | null,"auto_rule_id"?: string | null,"auto_state"?: string | null,"brand_id"?: string,"commented_at"?: string,"external_comment_id"?: string,"external_post_id"?: string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id"?: string,"status"?: string,"synced_at"?: string,"text"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "post_comments_auto_rule_id_fkey"
+      columns: ["auto_rule_id"]
+isOneToOne: false
+      referencedRelation: "comment_rules"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "post_comments_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -774,7 +800,7 @@ isOneToOne: true
                   ]
                 },"telegram_pending_comments": {
                   Row: {
-                    "account": string,"ad_name": string | null,"author_name": string | null,"brand": string | null,"commented_at": string,"entity": string | null,"external_id": string,"id": string,"network": string | null,"text": string
+                    "account": string,"ad_name": string | null,"author_name": string | null,"auto_state": string | null,"brand": string | null,"commented_at": string,"entity": string | null,"external_id": string,"id": string,"network": string | null,"text": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -840,6 +866,11 @@ isOneToOne: true
                            },
 "assert_post_publishable":
 { Args: { "p_post_id": string }; Returns: undefined
+                           },
+"claim_auto_replies":
+{ Args: { "p_limit": number }; Returns: {
+              "auto_reply_text": string,"auto_rule_id": string,"id": string
+            }[]
                            },
 "claim_due_targets":
 { Args: { "p_grace"?: string,"p_lease"?: string,"p_limit": number,"p_max_claims"?: number,"p_retry_window"?: string }; Returns: {
@@ -924,6 +955,9 @@ isOneToOne: true
 "extend_lease":
 { Args: { "p_lease"?: string,"p_lease_token": string,"p_target_id": string }; Returns: boolean
                            },
+"finish_auto_reply":
+{ Args: { "p_comment_id": string,"p_error"?: string,"p_outcome": string }; Returns: undefined
+                           },
 "finish_removal":
 { Args: { "p_error"?: string,"p_outcome": string,"p_retry_sec"?: number,"p_target_id": string }; Returns: undefined
                            },
@@ -955,13 +989,27 @@ isOneToOne: true
 "mark_target_removed_manual":
 { Args: { "p_target_id": string }; Returns: undefined
                            },
+"match_comment_rule":
+{ Args: { "p_at": string,"p_brand_id": string,"p_is_ad": boolean,"p_network": string,"p_post_key": string,"p_preview"?: boolean,"p_text": string }; Returns: {
+              "reason": string,"rule_id": string
+            }[]
+                           },
 "media_storage_usage":
 { Args: Record<PropertyKey, never>; Returns: {
               "brand_id": string,"bytes": number,"files": number
             }[]
                            },
+"move_comment_rule":
+{ Args: { "p_rule_id": string,"p_up": boolean }; Returns: undefined
+                           },
 "move_draft":
 { Args: { "p_post_id": string,"p_scheduled_at": string }; Returns: undefined
+                           },
+"normalize_comment_text":
+{ Args: { "p_text": string }; Returns: string
+                           },
+"normalize_comment_words":
+{ Args: { "p_words": (string)[] }; Returns: (string)[]
                            },
 "pause_account":
 { Args: { "p_account_id": string,"p_lease_token": string,"p_message": string,"p_target_id": string }; Returns: boolean
