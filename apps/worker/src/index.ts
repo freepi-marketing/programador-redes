@@ -1,3 +1,4 @@
+import { createReplySender, replyToComment } from '@programador/comments'
 import { createServiceClient } from '@programador/db'
 import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createLinkedInPublisher, createLinkedInRemover, createMetaRemover, createTikTokPublisher, INSTAGRAM_GRAPH_HOST, linkedInDeleter, type PublishContext } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
@@ -5,6 +6,7 @@ import { workerEnv } from './env'
 import { createTelegram } from './notify/telegram'
 import { createAdNotices } from './jobs/ad-notices'
 import { notifyTelegram } from './jobs/notify-telegram'
+import { sendAutoReplies, type AutoReply } from './jobs/auto-replies'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
@@ -55,6 +57,10 @@ const removers = {
 }
 const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
+// Mismo envío que la Bandeja y Claude; sin persona (userId null) y con la regla que lo encoló.
+const sendReply = createReplySender({ graph, instagramGraph })
+const autoReply: AutoReply = ({ commentId, text, ruleId }) =>
+  replyToComment({ service: db, send: sendReply }, { commentId, text, userId: null, auto: { ruleId } })
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
 const writeAsk = env.ANTHROPIC_API_KEY ? createTeamAskWriter(env.ANTHROPIC_API_KEY) : undefined
 const writeInsight = env.ANTHROPIC_API_KEY ? createReportInsightWriter(env.ANTHROPIC_API_KEY) : undefined
@@ -84,6 +90,8 @@ await runForever(
     { name: 'sync-stats', run: every(10 * 60_000, inBackground('sync-stats', () => syncStats({ db, readers: statsReaders }))) },
     // Revisa cada 5 minutos, pero cada cuenta se lee como máximo cada 15: la cuota es la misma de publicar.
     { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
+    // Cada vuelta y en segundo plano: lo que una regla encoló sale en el siguiente minuto.
+    { name: 'auto-replies', run: watched('Respuestas automáticas', inBackground('auto-replies', async () => { await sendAutoReplies({ db, reply: autoReply }) })) },
     // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
     // Revisa cada 5 minutos; cada cuenta publicitaria se lee como máximo cada hora (guardado en base: reiniciar no gasta).
