@@ -242,7 +242,7 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
     }
     for (const c of group) {
       if (!open()) break
-      const text = lines(`💬 ${c.author_name || 'Alguien'} comentó`, who({ brand: c.brand, network: c.network }), c.ad_name && `📣 En anuncio: ${truncate(c.ad_name, 120)}`, truncate(c.text || '(sin texto)', MAX_FREE_TEXT), panel('/bandeja'))
+      const text = lines(`💬 ${c.author_name || 'Alguien'} comentó`, who({ brand: c.brand, network: c.network }), c.ad_name && `📣 En anuncio: ${truncate(c.ad_name, 120)}`, c.auto_state === 'failed' && '⚠️ La respuesta automática falló; respóndelo desde la Bandeja.', truncate(c.text || '(sin texto)', MAX_FREE_TEXT), panel('/bandeja'))
       if (await deliver('comment', [c.entity!], 0, text)) await markNotified([c.id!])
     }
   }

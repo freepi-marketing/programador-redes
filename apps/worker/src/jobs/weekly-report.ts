@@ -39,7 +39,7 @@ export async function collectBrandWeek(db: Db, brand: { id: string; name: string
   const [startIso, nextIso, prevIso] = [iso(week.start), iso(week.nextStart), iso(week.prevStart)]
   const followAfter = localMidnight(week.nextStart, REPORT_TZ)
 
-  const [stats, weekPosts, followers, pautas, upcoming, undated] = await Promise.all([
+  const [stats, weekPosts, followers, pautas, upcoming, undated, autoSent] = await Promise.all([
     db.from('post_stats')
       .select('external_post_id, published_at, caption, permalink, views, likes, comments, shares, saves, social_accounts(network)')
       .eq('brand_id', brand.id).gte('published_at', prevIso).lt('published_at', nextIso),
@@ -52,8 +52,10 @@ export async function collectBrandWeek(db: Db, brand: { id: string; name: string
     db.from('posts').select('id, post_targets!inner(status)').eq('brand_id', brand.id).is('deleted_at', null)
       .gte('scheduled_at', nextIso).lt('scheduled_at', new Date(followAfter + 7 * 864e5).toISOString()).in('post_targets.status', SCHEDULED),
     db.from('posts').select('id, post_targets(status)').eq('brand_id', brand.id).is('deleted_at', null).is('scheduled_at', null),
+    db.from('post_comments').select('id', { count: 'exact', head: true })
+      .eq('brand_id', brand.id).eq('auto_state', 'sent').gte('replied_at', startIso).lt('replied_at', nextIso),
   ])
-  for (const r of [stats, weekPosts, followers, pautas, upcoming, undated]) if (r.error) throw r.error
+  for (const r of [stats, weekPosts, followers, pautas, upcoming, undated, autoSent]) if (r.error) throw r.error
 
   // Una misma publicación puede llegar dos veces si la cuenta está conectada por dos caminos.
   const seen = new Set<string>()
@@ -122,6 +124,7 @@ export async function collectBrandWeek(db: Db, brand: { id: string; name: string
     undatedDrafts: (undated.data ?? []).filter((p) => (p.post_targets ?? []).every((t) => t.status === 'draft')).length,
     lateInWeek: thisWeek.some((r) => r.published_at >= sundayStart),
     statsUrl: siteUrl ? `${siteUrl.replace(/\/+$/, '')}/estadisticas?marca=${brand.id}&periodo=7` : null,
+    autoReplies: autoSent.count ?? 0,
   }
 }
 

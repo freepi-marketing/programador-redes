@@ -83,6 +83,8 @@ export interface BrandWeek {
   /** Hubo publicaciones el domingo: todavía van a sumar vistas. */
   lateInWeek: boolean
   statsUrl: string | null
+  /** Respuestas que salieron solas en la semana. */
+  autoReplies: number
   insight?: string | null
 }
 
@@ -132,6 +134,7 @@ export function formatReport(w: BrandWeek): string {
     if (w.lateInWeek) out.push('(lo del domingo todavía va a sumar)')
   }
   if (total === 0 && w.failed) out.push(`⚠️ ${w.failed} ${w.failed === 1 ? 'publicación no salió' : 'publicaciones no salieron'}.`)
+  if (w.autoReplies > 0) out.push(`🤖 ${w.autoReplies} ${w.autoReplies === 1 ? 'respuesta automática' : 'respuestas automáticas'}`)
 
   if (w.followers.length) {
     out.push('', 'Seguidores')
