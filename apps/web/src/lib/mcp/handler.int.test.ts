@@ -161,14 +161,14 @@ describe('handleMcp', () => {
     const body = await res.json()
     const tools = body.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]
     expect(tools.map((t) => t.name).sort()).toEqual([
-      'confirm', 'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_comments', 'list_pending', 'mark_comments_read', 'move_draft',
-      'prepare_approve', 'prepare_publish_now', 'prepare_reply', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule', 'search_media', 'update_draft',
+      'confirm', 'create_draft', 'get_agenda', 'get_pautas', 'get_post', 'import_media_from_url', 'list_brands', 'list_campaigns', 'list_comments', 'list_pending', 'list_trash', 'mark_comments_read', 'move_draft',
+      'prepare_approve', 'prepare_publish_now', 'prepare_remove_from_network', 'prepare_reply', 'prepare_reschedule', 'prepare_schedule', 'prepare_trash', 'prepare_unschedule', 'restore_from_trash', 'search_media', 'trash_draft', 'update_draft',
     ])
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual([
-      'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_comments', 'list_pending', 'search_media',
+      'get_agenda', 'get_pautas', 'get_post', 'list_brands', 'list_campaigns', 'list_comments', 'list_pending', 'list_trash', 'search_media',
     ])
     const destructive = tools.filter((t) => (t.annotations as { destructiveHint?: boolean } | undefined)?.destructiveHint).map((t) => t.name).sort()
-    expect(destructive).toEqual(['confirm', 'prepare_approve', 'prepare_publish_now', 'prepare_reply', 'prepare_reschedule', 'prepare_schedule', 'prepare_unschedule'])
+    expect(destructive).toEqual(['confirm', 'prepare_approve', 'prepare_publish_now', 'prepare_remove_from_network', 'prepare_reply', 'prepare_reschedule', 'prepare_schedule', 'prepare_trash', 'prepare_unschedule'])
   })
 
   it('list_brands muestra la marca a quien es del equipo', async () => {
@@ -566,5 +566,55 @@ describe('comentarios desde Claude', () => {
   it('alguien fuera del equipo no ve comentarios', async () => {
     await comment()
     expect(await toolText(outsider, 'list_comments', { brand_id: brandId })).toBe('No hay comentarios nuevos.')
+  })
+})
+
+describe('papelera y eliminar desde Claude', () => {
+  const idFrom = (summary: string) => /confirmation_id ([0-9a-f-]{36})/.exec(summary)![1]
+  const draftId = async (caption: string) => {
+    const created = await toolText(member, 'create_draft', { brand_id: brandId, caption, targets: [{ account_id: accountId }], media_ids: [mediaId] })
+    return created.match(/id ([0-9a-f-]{36})/)![1]
+  }
+  const deleted = async (id: string) => (await admin.from('posts').select('deleted_at').eq('id', id).single()).data?.deleted_at ?? null
+
+  it('trash_draft, list_trash y restore_from_trash', async () => {
+    const id = await draftId('Para la papelera')
+    expect(await toolText(member, 'trash_draft', { post_id: id })).toContain('Quedó en la papelera')
+    expect(await deleted(id)).not.toBeNull()
+    expect(await toolText(member, 'list_trash', { brand_id: brandId })).toContain(`id ${id}`)
+    expect(await toolText(member, 'get_post', { post_id: id })).toContain('En la papelera desde')
+    expect(await toolText(member, 'restore_from_trash', { post_id: id })).toContain('Restaurada como borrador')
+    expect(await deleted(id)).toBeNull()
+  })
+
+  it('prepare_trash + confirm manda varias, incluso programadas', async () => {
+    const a = await draftId('Uno')
+    const b = await draftId('Dos')
+    const scheduled = await toolText(member, 'prepare_schedule', { post_id: b, date: '2030-05-01T10:00' })
+    await toolText(member, 'confirm', { confirmation_id: idFrom(scheduled) })
+    expect(await toolText(member, 'trash_draft', { post_id: b })).toContain('usa prepare_trash')
+    const summary = await toolText(member, 'prepare_trash', { post_ids: [a, b] })
+    expect(summary).toContain('Mandar a la papelera 2 publicaciones')
+    expect(summary).toContain('deja de estar programado')
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) })).toContain('Quedaron 2 en la papelera')
+    expect(await deleted(a)).not.toBeNull()
+    expect(await deleted(b)).not.toBeNull()
+  })
+
+  it('prepare_remove_from_network + confirm en TikTok la marca como eliminada', async () => {
+    const { data: tiktok } = await admin.from('social_accounts')
+      .insert({ brand_id: brandId, network: 'tiktok', external_id: randomUUID(), display_name: '@tk' }).select('id').single()
+    const { data: post } = await admin.from('posts').insert({ brand_id: brandId, base_caption: 'Ya salió' }).select('id').single()
+    await admin.from('post_targets').insert({
+      post_id: post!.id, brand_id: brandId, social_account_id: tiktok!.id, format: 'video', status: 'published',
+      external_id: randomUUID(), permalink: 'https://tiktok.com/@tk/video/1', published_at: new Date().toISOString(),
+    })
+    expect(await toolText(member, 'prepare_trash', { post_ids: [post!.id] })).toContain('elimínala primero')
+    expect(await toolText(member, 'prepare_remove_from_network', { post_id: post!.id, networks: ['facebook'] })).toBe('No está publicada en Facebook.')
+    const summary = await toolText(member, 'prepare_remove_from_network', { post_id: post!.id })
+    expect(summary).toContain('bórrala tú en la app (https://tiktok.com/@tk/video/1)')
+    expect(await toolText(member, 'confirm', { confirmation_id: idFrom(summary) })).toContain('Quedó como eliminada en TikTok')
+    expect(await toolText(member, 'get_post', { post_id: post!.id })).toContain('Eliminada')
+    expect(await deleted(post!.id)).not.toBeNull()
   })
 })

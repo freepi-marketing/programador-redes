@@ -40,6 +40,8 @@ export interface PostStatsLite {
 
 export interface PostDetail extends Omit<AgendaPost, 'scheduled_at' | 'targets'> {
   scheduled_at: string | null
+  /** En la papelera desde esta fecha. */
+  deleted_at?: string | null
   targets: (AgendaTarget & { published_at: string | null; stats: PostStatsLite | null })[]
 }
 
@@ -110,6 +112,7 @@ export function formatPost(post: PostDetail): string {
     `${snippet(post)} · ${post.brand} · id ${post.id}`,
     `Fecha: ${post.scheduled_at ? `${localStamp(post.scheduled_at, post.timezone)} (${post.timezone})` : 'sin fecha (borrador)'}`,
     post.source === 'claude' ? 'Creada por Claude' : 'Creada desde el panel',
+    ...(post.deleted_at ? [`En la papelera desde el ${localStamp(post.deleted_at, post.timezone)}; se borra sola a los 30 días (restore_from_trash la regresa como borrador).`] : []),
     '',
     'Texto:',
     post.caption || '(sin texto)',
@@ -121,7 +124,7 @@ export function formatPost(post: PostDetail): string {
     const when = t.status === 'published' && t.published_at ? ` el ${localStamp(t.published_at, post.timezone)}` : ''
     const link = t.permalink ? ` · ${t.permalink}` : ''
     lines.push(`  · ${t.network} ${t.account} (${t.format}): ${targetState(t)}${when}${link}`)
-    if (t.status === 'published') {
+    if (t.status === 'published' || t.status === 'removed' || t.status === 'removing') {
       lines.push(t.stats
         ? `    vistas ${n(t.stats.views)} · alcance ${n(t.stats.reach)} · me gusta ${n(t.stats.likes)} · comentarios ${n(t.stats.comments)} · compartidos ${n(t.stats.shares)} · guardados ${n(t.stats.saves)}`
         : '    sin números todavía')

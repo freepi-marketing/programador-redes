@@ -16,6 +16,10 @@ describe('activityLine', () => {
   it('nombra las acciones con confirmación', () => {
     expect(activityLine({ tool: 'prepare_schedule', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó programar · Freepi')
     expect(activityLine({ tool: 'prepare_reply', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó responder un comentario · Freepi')
+    expect(activityLine({ tool: 'prepare_trash', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó mandar a la papelera · Freepi')
+    expect(activityLine({ tool: 'prepare_remove_from_network', result: 'ok', brand: 'Freepi', error: null })).toBe('Preparó eliminar de redes · Freepi')
+    expect(activityLine({ tool: 'trash_draft', result: 'ok', brand: 'Freepi', error: null })).toBe('Mandó un borrador a la papelera · Freepi')
+    expect(activityLine({ tool: 'restore_from_trash', result: 'rejected', brand: null, error: 'x' })).toBe('Restaurar de la papelera (rechazado: x)')
     expect(activityLine({ tool: 'confirm', result: 'ok', brand: 'Freepi', error: null })).toBe('Confirmó una acción · Freepi')
     expect(activityLine({ tool: 'confirm', result: 'rejected', brand: null, error: 'Esa confirmación ya se usó.' })).toBe('Confirmar una acción (rechazado: Esa confirmación ya se usó.)')
   })

@@ -17,7 +17,7 @@ import type {
 } from './format'
 
 const POST_SELECT =
-  'id, title, base_caption, scheduled_at, source, brands(name, timezone), post_targets(status, format, permalink, last_error, published_at, external_id, social_account_id, social_accounts(network, display_name))'
+  'id, title, base_caption, scheduled_at, source, deleted_at, brands(name, timezone), post_targets(status, format, permalink, last_error, published_at, external_id, social_account_id, social_accounts(network, display_name))'
 
 export async function readBrands(db: Db): Promise<BrandSummary[]> {
   const { data, error } = await db.from('brands').select('id, name, timezone, social_accounts(id, network, display_name, status)').order('name')
@@ -42,6 +42,7 @@ type PostRow = {
   base_caption: string
   scheduled_at: string | null
   source: 'panel' | 'claude'
+  deleted_at: string | null
   brands: { name: string; timezone: string } | null
   post_targets: {
     status: string
@@ -70,7 +71,7 @@ function toTargets(row: PostRow) {
 export const AGENDA_LIMIT = 200
 
 export async function readAgenda(db: Db, opts: { fromIso: string; toIso: string; brandId?: string }): Promise<AgendaPost[]> {
-  let query = db.from('posts').select(POST_SELECT).gte('scheduled_at', opts.fromIso).lt('scheduled_at', opts.toIso).order('scheduled_at').limit(AGENDA_LIMIT)
+  let query = db.from('posts').select(POST_SELECT).is('deleted_at', null).gte('scheduled_at', opts.fromIso).lt('scheduled_at', opts.toIso).order('scheduled_at').limit(AGENDA_LIMIT)
   if (opts.brandId) query = query.eq('brand_id', opts.brandId)
   const { data, error } = await query.returns<PostRow[]>()
   if (error) throw new Error(error.message)
@@ -169,6 +170,7 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
     caption: row.base_caption,
     scheduled_at: row.scheduled_at,
     source: row.source,
+    deleted_at: row.deleted_at,
     targets: row.post_targets.map((t, i) => ({
       ...base[i],
       published_at: t.published_at,
@@ -359,7 +361,12 @@ export interface DraftState {
   source: string
   /** Estado de cada red, para decidir qué acción vale. */
   states: { status: TargetStatus; committed_at: string | null }[]
+  /** En la papelera (null si no). */
+  deletedAt: string | null
+  targetInfo: TargetInfo[]
 }
+
+export interface TargetInfo { id: string; network: string; account: string; status: TargetStatus; externalId: string | null; permalink: string | null }
 
 export async function readDraftState(db: Db, postId: string): Promise<DraftState | null> {
   type Row = {
@@ -374,13 +381,18 @@ export async function readDraftState(db: Db, postId: string): Promise<DraftState
       format: Format
       caption_override: string | null
       options: Record<string, unknown> | null
+      id: string
       status: string
       committed_at: string | null
+      external_id: string | null
+      permalink: string | null
+      social_accounts: { network: string; display_name: string } | null
       post_target_media: { media_asset_id: string; position: number }[]
     }[]
+    deleted_at: string | null
   }
   const { data, error } = await db.from('posts')
-    .select('brand_id, base_caption, title, scheduled_at, campaign_id, source, post_targets(social_account_id, format, caption_override, options, status, committed_at, post_target_media(media_asset_id, position))')
+    .select('brand_id, base_caption, title, scheduled_at, campaign_id, source, deleted_at, post_targets(id, social_account_id, format, caption_override, options, status, committed_at, external_id, permalink, social_accounts(network, display_name), post_target_media(media_asset_id, position))')
     .eq('id', postId).returns<Row[]>().maybeSingle()
   if (error) throw new Error(error.message)
   if (!data) return null
@@ -397,5 +409,15 @@ export async function readDraftState(db: Db, postId: string): Promise<DraftState
     targets: data.post_targets.map((t) => ({ accountId: t.social_account_id, format: t.format, captionOverride: t.caption_override ?? '', options: t.options ?? {} })),
     source: data.source,
     states: data.post_targets.map((t) => ({ status: t.status as TargetStatus, committed_at: t.committed_at })),
+    deletedAt: data.deleted_at,
+    /** Para eliminar de redes: mismo orden que targets. */
+    targetInfo: data.post_targets.map((t) => ({
+      id: t.id,
+      network: t.social_accounts?.network ?? '?',
+      account: t.social_accounts?.display_name ?? '?',
+      status: t.status as TargetStatus,
+      externalId: t.external_id,
+      permalink: t.permalink,
+    })),
   }
 }

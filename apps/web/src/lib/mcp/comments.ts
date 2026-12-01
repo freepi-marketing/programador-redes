@@ -6,7 +6,7 @@ import { TEAM_TZ, utcToBrandLocal } from '@/lib/time'
 export const THREAD_LIMIT = 20
 const TEXT_LIMIT = 500
 const CAPTION_LIMIT = 120
-const NETWORK_NAME: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' }
+export const NETWORK_NAME: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', linkedin: 'LinkedIn', youtube: 'YouTube' }
 const STATUS_WORD: Record<string, string> = { new: 'nuevo', read: 'leído', answered: 'respondido' }
 const TITLE: Record<StatusFilter, string> = { nuevos: 'Comentarios nuevos', todos: 'Comentarios', respondidos: 'Comentarios respondidos' }
 const EMPTY: Record<StatusFilter, string> = { nuevos: 'No hay comentarios nuevos.', todos: 'No hay comentarios.', respondidos: 'No hay comentarios respondidos.' }
@@ -14,11 +14,11 @@ const EMPTY: Record<StatusFilter, string> = { nuevos: 'No hay comentarios nuevos
 /** Si la respuesta no responde, pudo haber salido: no se confunde con un rechazo. */
 export const REPLY_LOST = 'No sé si la respuesta salió; revisa con list_comments (o en la red) antes de reintentar.'
 
-const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value)
+export const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max)}…` : value)
 const local = (iso: string) => utcToBrandLocal(iso, TEAM_TZ).replace('T', ' ')
-const oneLine = (value: string) => value.replace(/\s*[\r\n\u2028\u2029\u0085\v\f]+\s*/g, ' / ')
+export const oneLine = (value: string) => value.replace(/\s*[\r\n\u2028\u2029\u0085\v\f]+\s*/g, ' / ')
 /** Nombres que escribe un tercero (autor, cuenta, marca, anuncio): una línea y corto. */
-const label = (value: string) => oneLine(cut(value, 80))
+export const label = (value: string) => oneLine(cut(value, 80))
 
 export interface CommentsView {
   status: StatusFilter

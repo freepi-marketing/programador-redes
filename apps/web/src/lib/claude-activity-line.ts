@@ -10,6 +10,10 @@ const DONE: Record<string, string> = {
   prepare_approve: 'Preparó aprobar',
   mark_comments_read: 'Marcó comentarios como leídos',
   prepare_reply: 'Preparó responder un comentario',
+  trash_draft: 'Mandó un borrador a la papelera',
+  restore_from_trash: 'Restauró de la papelera',
+  prepare_trash: 'Preparó mandar a la papelera',
+  prepare_remove_from_network: 'Preparó eliminar de redes',
   confirm: 'Confirmó una acción',
 }
 const TRIED: Record<string, string> = {
@@ -24,6 +28,10 @@ const TRIED: Record<string, string> = {
   prepare_approve: 'Preparar aprobar',
   mark_comments_read: 'Marcar comentarios como leídos',
   prepare_reply: 'Preparar responder un comentario',
+  trash_draft: 'Mandar un borrador a la papelera',
+  restore_from_trash: 'Restaurar de la papelera',
+  prepare_trash: 'Preparar mandar a la papelera',
+  prepare_remove_from_network: 'Preparar eliminar de redes',
   confirm: 'Confirmar una acción',
 }
 
