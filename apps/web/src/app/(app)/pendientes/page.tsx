@@ -7,6 +7,7 @@ import { loadBoard, type BoardItem } from '@/lib/posts/queries'
 import { STATUS_LABEL } from '@/lib/posts/status'
 
 import { CopyLink } from '../posts/copy-link'
+import { Selectable, SelectionProvider, SelectToggle } from '@/components/selection'
 import { cn } from '@/lib/ui/cn'
 import type { Tone } from '@/lib/ui/tone'
 
@@ -37,8 +38,9 @@ export default async function PendingPage() {
   const board = await loadBoard()
   const attention = board.approval.total + board.problems.total
   return (
+    <SelectionProvider>
     <div className="space-y-4">
-      <PageHeader title="Pendientes" subtitle={attention ? `${attention} por atender` : 'Lo que necesita a una persona'} />
+      <PageHeader title="Pendientes" subtitle={attention ? `${attention} por atender` : 'Lo que necesita a una persona'} actions={isBoardEmpty(board) ? undefined : <SelectToggle />} />
       {isBoardEmpty(board) ? (
         <EmptyState title="Todo en orden" body="No hay publicaciones que necesiten tu atención." />
       ) : (
@@ -56,7 +58,7 @@ export default async function PendingPage() {
                   <p className="rounded-[14px] bg-surface-2 px-3 py-6 text-center text-meta text-muted">Nada aquí</p>
                 ) : (
                   <ul className="space-y-2">
-                    {items.map((i) => <li key={i.targetId}><BoardCard item={i} problems={col.id === 'problems'} /></li>)}
+                    {items.map((i) => <li key={i.targetId}><Selectable postId={i.postId} disabled={col.id === 'published'}><BoardCard item={i} problems={col.id === 'problems'} /></Selectable></li>)}
                     {total > items.length && <li className="px-1 text-meta text-muted">y {total - items.length} más</li>}
                   </ul>
                 )}
@@ -66,6 +68,7 @@ export default async function PendingPage() {
         </div>
       )}
     </div>
+    </SelectionProvider>
   )
 }
 

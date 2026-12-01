@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { BrandDot, ButtonLink, Card, EmptyState, PageHeader, Segmented } from '@/components/ui'
+import { BrandDot, ButtonLink, Card, EmptyState, PageHeader, Segmented, Tag } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBrands } from '@/lib/posts/queries'
@@ -262,6 +262,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                         rank: i + 1,
                         network: accountOf.get(p.accountId)!.network,
                         caption: p.caption,
+                        removed: p.removedAt !== null,
                         permalink: safeHttpUrl(p.permalink),
                         thumbnailUrl: safeHttpUrl(p.thumbnailUrl),
                         value: sort === 'completionRate' ? formatPercent(p.completionRate) : formatCount(p[sort]),
@@ -374,7 +375,7 @@ function PostRow({ post, accounts, timezone }: { post: StatsPostRow; accounts: S
       <div className="flex gap-3">
         <PostThumb url={post.thumbnailUrl} network={account.network} />
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-body text-fg">{post.caption || <span className="text-muted">Sin texto</span>}</p>
+          <p className="line-clamp-2 text-body text-fg">{post.removedAt && <Tag>Eliminada</Tag>} {post.caption || <span className="text-muted">Sin texto</span>}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-meta text-muted">
             <NetworkIcon network={account.network} className="size-3.5" />
             <span>{account.display_name}</span>

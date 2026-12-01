@@ -10,6 +10,7 @@ export interface TopPost {
   rank: number
   network: Network
   caption: string
+  removed?: boolean
   permalink: string | null
   thumbnailUrl: string | null
   /** El número grande y su etiqueta, según el orden elegido. */
@@ -41,7 +42,7 @@ export function TopPostCard({ post }: { post: TopPost }) {
         <p className="text-[22px] font-semibold leading-none tracking-[-0.02em] tabular-nums">
           {post.value}<span className="ml-1 text-[11px] font-normal text-white/75">{post.unit}</span>
         </p>
-        <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-white/90">{post.caption || 'Sin texto'}</p>
+        <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-white/90">{post.removed && <span className="mr-1 rounded-full bg-white/20 px-1.5 py-px text-[10.5px] font-medium">Eliminada</span>}{post.caption || 'Sin texto'}</p>
         <p className="mt-2 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] tabular-nums text-white/75">
           {post.likes && <span className="inline-flex items-center gap-1"><Heart className="size-3" aria-label="Me gusta" />{post.likes}</span>}
           {post.saves && <span className="inline-flex items-center gap-1"><Bookmark className="size-3" aria-label="Guardados" />{post.saves}</span>}

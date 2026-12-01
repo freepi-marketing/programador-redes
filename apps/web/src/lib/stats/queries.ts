@@ -22,6 +22,8 @@ export interface StatsPostRow extends StatsPost {
   permalink: string | null
   thumbnailUrl: string | null
   mediaType: string | null
+  /** Se eliminó de la red: los números se quedan. */
+  removedAt: string | null
 }
 
 const PAGE = 1000
@@ -56,7 +58,7 @@ export async function loadStats({ brandId, network, days, now }: { brandId: stri
     Promise.all(chunks(ids).map((group) => allPages((from, to) =>
       supabase
         .from('post_stats')
-        .select('id, social_account_id, brand_id, external_post_id, published_at, caption, permalink, thumbnail_url, media_type, views, reach, likes, comments, shares, saves, completion_rate, synced_at')
+        .select('id, social_account_id, brand_id, external_post_id, published_at, caption, permalink, thumbnail_url, media_type, views, reach, likes, comments, shares, saves, completion_rate, synced_at, removed_at')
         .in('social_account_id', group)
         .gte('published_at', since)
         .order('published_at', { ascending: false })
@@ -89,6 +91,7 @@ export async function loadStats({ brandId, network, days, now }: { brandId: stri
     permalink: p.permalink,
     thumbnailUrl: p.thumbnail_url,
     mediaType: p.media_type,
+    removedAt: p.removed_at,
     views: p.views,
     reach: p.reach,
     likes: p.likes,

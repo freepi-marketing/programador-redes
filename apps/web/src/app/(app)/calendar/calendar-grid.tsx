@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Selectable } from '@/components/selection'
 import { Plus } from 'lucide-react'
 import { Badge, DateChip, Notice } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
@@ -21,7 +22,13 @@ const MOVABLE = ['draft', 'scheduled', 'pending_approval', 'failed', 'expired', 
 const MONTH_MAX = 3
 const dayTitle = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 
-function PostCard({ item, baseHref, onDrag }: { item: CalendarItem; baseHref: string; onDrag?: (id: string | null) => void }) {
+function PostCard(props: { item: CalendarItem; baseHref: string; onDrag?: (id: string | null) => void }) {
+  // Algo publicado no va a la papelera: se elimina por red desde la publicación.
+  const published = props.item.targets.some((t) => t.status === 'published' || t.status === 'publishing' || t.status === 'removing' || t.status === 'needs_review')
+  return <Selectable postId={props.item.postId} disabled={published}><PostCardLink {...props} /></Selectable>
+}
+
+function PostCardLink({ item, baseHref, onDrag }: { item: CalendarItem; baseHref: string; onDrag?: (id: string | null) => void }) {
   const movable = item.targets.every((t) => MOVABLE.includes(t.status))
   return (
     <Link

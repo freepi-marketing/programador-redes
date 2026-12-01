@@ -18,6 +18,7 @@ import { CalendarGrid } from './calendar-grid'
 import { CreateChooserModal } from './create-chooser-modal'
 import { NotionImportButton, type NotionBrand } from './notion-import-button'
 import { PostModal } from './post-modal'
+import { SelectionProvider, SelectToggle } from '@/components/selection'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
@@ -186,6 +187,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     // El color de la página es el de la marca que se está viendo.
+    <SelectionProvider>
     <div className="relative space-y-4" style={{ '--brand': brand?.color ?? 'var(--fl-pink)' } as React.CSSProperties}>
       <div
         aria-hidden
@@ -248,10 +250,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           )
         })}
       </nav>
+      <span className="ml-auto"><SelectToggle /></span>
       {notionBrands.length > 0 && <NotionImportButton key={brandId ?? 'todas'} brands={notionBrands} brandId={brandId ?? null} month={anchor.slice(0, 7)} />}
       </div>
       <div className="relative"><CalendarGrid days={days} items={items} currentMonth={view === 'mes' ? anchor.slice(0, 7) : null} today={today} baseHref={closeHref} planning={planning} weekHref={href({ vista: 'semana', dia: '__DIA__' })} /></div>
       {modal}
     </div>
+    </SelectionProvider>
   )
 }
