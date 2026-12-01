@@ -1,5 +1,6 @@
 import { COMMENT_TEXT_LIMIT } from '@programador/publishers/rules'
 import type { InboxPost } from '@/lib/comments/inbox'
+import { autoStateLabel } from '@/lib/comments/rules'
 import { authorLabel, type CommentThread, type InboxComment, type StatusFilter } from '@/lib/comments/threads'
 import { TEAM_TZ, utcToBrandLocal } from '@/lib/time'
 
@@ -34,9 +35,11 @@ export interface CommentsView {
 }
 
 function commentLine(comment: InboxComment, network: string, indent: string): string {
-  const who = comment.isOwn ? 'De la marca' : label(authorLabel(comment.authorName, network))
+  const who = comment.isOwn ? (comment.autoRuleId ? 'De la marca (automática)' : 'De la marca') : label(authorLabel(comment.authorName, network))
   const parts = [who, local(comment.commentedAt)]
   if (!comment.isOwn) parts.push(STATUS_WORD[comment.status] ?? comment.status, `id ${comment.id}`)
+  const auto = autoStateLabel({ state: comment.autoState, ruleName: comment.autoRuleName ? label(comment.autoRuleName) : null, error: comment.autoError ? label(comment.autoError) : null })
+  if (auto && !comment.isOwn) parts.push(auto.text)
   return `${indent}- ${parts.join(' · ')}: ${oneLine(cut(comment.text, TEXT_LIMIT))}`
 }
 
@@ -68,10 +71,11 @@ export function formatComments(view: CommentsView): string {
   return lines.join('\n')
 }
 
-export function replyProblem(c: { isOwn: boolean; status: string; network: string; accountStatus: string; text: string }): string | null {
+export function replyProblem(c: { isOwn: boolean; status: string; network: string; accountStatus: string; text: string; autoState?: string | null }): string | null {
   const text = c.text.trim()
   if (!text) return 'Escribe la respuesta.'
   if (c.isOwn) return 'Es una respuesta de la marca; no se responde.'
+  if (c.autoState === 'queued' || c.autoState === 'sending') return 'Una regla automática lo está respondiendo.'
   if (c.status === 'answered') return 'Ya se respondió este comentario. Si hay que responder otra vez, hazlo desde la Bandeja.'
   const limit = COMMENT_TEXT_LIMIT[c.network as keyof typeof COMMENT_TEXT_LIMIT]
   if (!limit) return 'Esta red no admite respuestas desde aquí.'

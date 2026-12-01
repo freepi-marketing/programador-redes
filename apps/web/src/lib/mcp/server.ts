@@ -586,7 +586,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
     (args) => act('prepare_reply', args, async () => {
       const replyText = args.text.trim()
       const { data: comment } = await db.from('post_comments')
-        .select('id, brand_id, social_account_id, external_post_id, author_name, text, is_own, status')
+        .select('id, brand_id, social_account_id, external_post_id, author_name, text, is_own, status, auto_state')
         .eq('id', args.comment_id).maybeSingle()
       if (!comment) return { text: 'El comentario no existe o no es visible para tu cuenta.', rejected: 'comment_not_found' }
       const base = { brandId: comment.brand_id, entity: comment.id }
@@ -597,7 +597,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         brandWith(db, comment.brand_id),
       ])
       if (!account || !brand) return { ...base, text: 'Cuenta no encontrada.', rejected: 'account_not_found' }
-      const problem = replyProblem({ isOwn: comment.is_own, status: comment.status, network: account.network, accountStatus: account.status, text: replyText })
+      const problem = replyProblem({ isOwn: comment.is_own, status: comment.status, network: account.network, accountStatus: account.status, text: replyText, autoState: comment.auto_state })
       if (problem) return { ...base, text: problem, rejected: problem }
 
       const { data: confirmationId, error } = await db.rpc('prepare_reply_confirmation', { p_comment_id: comment.id, p_text: replyText })
