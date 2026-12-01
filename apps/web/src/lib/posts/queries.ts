@@ -211,6 +211,7 @@ export async function loadCollaboratorSuggestions(brandId: string): Promise<stri
     .select('id, post_targets!inner(options, social_accounts!inner(network))')
     .eq('brand_id', brandId)
     .eq('post_targets.social_accounts.network', 'instagram')
+    .is('deleted_at', null)
     .not('post_targets.options->instagram->collaborators', 'is', null)
     .order('created_at', { ascending: false })
     .limit(100)
@@ -234,6 +235,7 @@ export async function loadCalendar(fromIso: string, toIso: string, brandId?: str
   let query = supabase
     .from('posts')
     .select('id, brand_id, base_caption, scheduled_at, title')
+    .is('deleted_at', null)
     .gte('scheduled_at', fromIso)
     .lt('scheduled_at', toIso)
     .order('scheduled_at')
@@ -302,7 +304,7 @@ export interface BoardColumnData {
 
 const BOARD_LIMIT = 50
 /** Publicación y cuenta embebidas (a uno): una consulta por columna, sin listas de ids en la URL. */
-const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at, title), social_accounts!inner(network, display_name)'
+const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at, title, deleted_at), social_accounts!inner(network, display_name)'
 
 interface BoardRow {
   permalink: string | null
@@ -331,8 +333,9 @@ export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData
     ...BOARD_COLUMNS.map(async ({ id }) => {
       const statuses = statusesOf(id)
       const isPublished = id === 'published'
-      let countQuery = supabase.from('post_targets').select('id', { count: 'exact', head: true }).in('status', statuses)
-      let rowsQuery = supabase.from('post_targets').select(BOARD_SELECT).in('status', statuses)
+      // Lo que está en la papelera no cuenta ni se muestra.
+      let countQuery = supabase.from('post_targets').select('id, posts!inner(deleted_at)', { count: 'exact', head: true }).in('status', statuses).is('posts.deleted_at', null)
+      let rowsQuery = supabase.from('post_targets').select(BOARD_SELECT).in('status', statuses).is('posts.deleted_at', null)
       if (isPublished) {
         countQuery = countQuery.gte('published_at', since)
         rowsQuery = rowsQuery.gte('published_at', since).order('published_at', { ascending: false })
@@ -377,6 +380,6 @@ export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData
 
 export async function countPending(): Promise<number> {
   const supabase = await createClient()
-  const { count } = await supabase.from('post_targets').select('id', { count: 'exact', head: true }).in('status', PENDING)
+  const { count } = await supabase.from('post_targets').select('id, posts!inner(deleted_at)', { count: 'exact', head: true }).in('status', PENDING).is('posts.deleted_at', null)
   return count ?? 0
 }

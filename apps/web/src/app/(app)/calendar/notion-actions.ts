@@ -37,6 +37,7 @@ export async function listNotionMonth(brandId: string, month: string): Promise<N
       ? await supabase
         .from('posts')
         .select('notion_page_id, updated_at, notion_synced_at, post_targets(status)')
+        // Lo que está en la papelera cuenta como "ya está en Planner": no se vuelve a importar en silencio.
         .eq('brand_id', brandId)
         .in('notion_page_id', pages.map((p) => p.id))
       : { data: [], error: null }
@@ -75,6 +76,7 @@ export async function importNotionPieces(brandId: string, month: string, pageIds
         .from('posts')
         .select('title, notion_page_id, post_targets(status)')
         .eq('brand_id', brandId)
+        .is('deleted_at', null)
         .not('notion_page_id', 'is', null)
         .gte('scheduled_at', monthStart > nowIso ? monthStart : nowIso)
         .lt('scheduled_at', brandLocalToUtc(`${shiftDay(last, 1)}T00:00`, timezone))

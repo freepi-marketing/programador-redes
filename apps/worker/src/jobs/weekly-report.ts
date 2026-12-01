@@ -43,15 +43,15 @@ export async function collectBrandWeek(db: Db, brand: { id: string; name: string
     db.from('post_stats')
       .select('external_post_id, published_at, caption, permalink, views, likes, comments, shares, saves, social_accounts(network)')
       .eq('brand_id', brand.id).gte('published_at', prevIso).lt('published_at', nextIso),
-    db.from('posts').select('id, post_targets(status)').eq('brand_id', brand.id).gte('scheduled_at', startIso).lt('scheduled_at', nextIso),
+    db.from('posts').select('id, post_targets(status)').eq('brand_id', brand.id).is('deleted_at', null).gte('scheduled_at', startIso).lt('scheduled_at', nextIso),
     db.from('account_stats_daily')
       .select('day, followers, social_account_id, social_accounts(network, external_id)')
       .eq('brand_id', brand.id).gte('day', week.prevStart).lte('day', week.end),
     db.from('pautas').select('id, name, budget, price, ends_on')
       .eq('brand_id', brand.id).eq('cancelled', false).lte('starts_on', week.end).or(`ends_on.is.null,ends_on.gte.${week.start}`),
-    db.from('posts').select('id, post_targets!inner(status)').eq('brand_id', brand.id)
+    db.from('posts').select('id, post_targets!inner(status)').eq('brand_id', brand.id).is('deleted_at', null)
       .gte('scheduled_at', nextIso).lt('scheduled_at', new Date(followAfter + 7 * 864e5).toISOString()).in('post_targets.status', SCHEDULED),
-    db.from('posts').select('id, post_targets(status)').eq('brand_id', brand.id).is('scheduled_at', null),
+    db.from('posts').select('id, post_targets(status)').eq('brand_id', brand.id).is('deleted_at', null).is('scheduled_at', null),
   ])
   for (const r of [stats, weekPosts, followers, pautas, upcoming, undated]) if (r.error) throw r.error
 

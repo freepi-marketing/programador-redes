@@ -8,6 +8,7 @@ export async function loadPostDays(fromIso: string, toIso: string, brandId?: str
   let query = supabase
     .from('posts')
     .select('scheduled_at, brands(timezone)')
+    .is('deleted_at', null)
     .gte('scheduled_at', fromIso)
     .lt('scheduled_at', toIso)
   if (brandId) query = query.eq('brand_id', brandId)

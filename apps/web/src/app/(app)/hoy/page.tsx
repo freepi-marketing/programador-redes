@@ -65,7 +65,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const weekAhead = new Date(now + 7 * DAY).toISOString()
   const weekAgo = new Date(now - 7 * DAY).toISOString()
   const count = (q: PromiseLike<{ count: number | null }>) => Promise.resolve(q).then((r) => r.count ?? 0)
-  const targets = () => supabase.from('post_targets').select('id, posts!inner(scheduled_at)', { count: 'exact', head: true })
+  // Lo que está en la papelera no cuenta.
+  const targets = () => supabase.from('post_targets').select('id, posts!inner(scheduled_at, deleted_at)', { count: 'exact', head: true }).is('posts.deleted_at', null)
 
   const [profile, brands, items, planning, scheduled, approval, problems, published, upcoming, comments, pautas, connections, week] = await Promise.all([
     supabase.from('team_profiles').select('display_name').eq('email', email).maybeSingle(),
@@ -76,9 +77,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
       include: { activities: true, campaigns: false, ads: false },
     }),
     count(targets().eq('status', 'scheduled').gte('posts.scheduled_at', nowIso).lt('posts.scheduled_at', weekAhead)),
-    count(supabase.from('post_targets').select('id', { count: 'exact', head: true }).eq('status', 'pending_approval')),
-    count(supabase.from('post_targets').select('id', { count: 'exact', head: true }).in('status', PROBLEMS)),
-    count(supabase.from('post_targets').select('id', { count: 'exact', head: true }).eq('status', 'published').gte('published_at', weekAgo)),
+    count(targets().eq('status', 'pending_approval')),
+    count(targets().in('status', PROBLEMS)),
+    count(targets().eq('status', 'published').gte('published_at', weekAgo)),
     loadCalendar(nowIso, weekAhead),
     countNewComments(),
     loadPautas(),

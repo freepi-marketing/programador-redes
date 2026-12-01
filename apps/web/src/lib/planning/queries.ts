@@ -128,7 +128,7 @@ export async function loadCampaign(id: string): Promise<{ campaign: CampaignRow;
   if (!data) return null
   const [checklist, posts, activities, ads] = await Promise.all([
     loadChecklist('campaign_id', id),
-    supabase.from('posts').select('id, base_caption, scheduled_at').eq('campaign_id', id).order('scheduled_at'),
+    supabase.from('posts').select('id, base_caption, scheduled_at').eq('campaign_id', id).is('deleted_at', null).order('scheduled_at'),
     supabase.from('activities').select('id, title, starts_at').eq('campaign_id', id).order('starts_at'),
     supabase.from('ad_plans').select('id, name, starts_on, budget_mxn, budget_type, objective, ad_insights_totals(spend, impressions, reach, clicks, link_clicks, leads, purchases, engagements), ad_accounts(currency)').eq('campaign_id', id).order('starts_on'),
   ])
