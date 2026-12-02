@@ -33,6 +33,12 @@ export function RuleTester({ brandId, networks }: { brandId: string; networks: s
         <Notice tone="info">
           <span className="block">{state.result}</span>
           {state.reply && <span className="mt-1 block whitespace-pre-wrap break-words">Respondería: {state.reply}</span>}
+          {state.dmText && (
+            <span className="mt-1 block whitespace-pre-wrap break-words">
+              DM en Instagram: {state.dmText}
+              {state.dmButtons?.length ? ` · Botones: ${state.dmButtons.map((b) => b.title).join(', ')}` : ''}
+            </span>
+          )}
         </Notice>
       )}
       <p className="text-meta text-muted">Las reglas de publicaciones específicas solo se prueban con comentarios reales.</p>

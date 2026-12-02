@@ -1,28 +1,37 @@
 import { Plus } from 'lucide-react'
 import { Badge, ButtonLink, Card, EmptyState } from '@/components/ui'
-import { RULE_NETWORKS, RULE_ORIGINS } from '@/lib/comments/rules'
+import { normalizeDmButtons, RULE_NETWORKS, RULE_ORIGINS, type StoryTriggerType } from '@/lib/comments/rules'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { timeAgo } from '@/lib/stats/summary'
 import { createClient } from '@/lib/supabase/server'
 import { AutoRepliesSettings } from './auto-replies-settings'
 import { RuleRowActions } from './rule-row-actions'
 import { RuleTester } from './rule-tester'
+import { StoryRules, type StoryRuleRow } from './story-rules'
 
 const KEYWORDS_SHOWN = 6
 
 /** Sección de la marca: interruptor, palabras que bloquean, reglas en orden y caja de prueba. */
 export async function AutoReplies({ brandId }: { brandId: string }) {
   const supabase = await createClient()
-  const [{ data: brand }, { data: rules }, { data: accounts }] = await Promise.all([
+  const [{ data: brand }, { data: rules }, { data: storyRules }, { data: accounts }] = await Promise.all([
     supabase.from('brands').select('auto_replies_enabled, auto_reply_block_words').eq('id', brandId).maybeSingle(),
     supabase.from('comment_rules')
-      .select('id, name, keywords, networks, origin, post_keys, max_length, enabled, sent_count, last_sent_at')
+      .select('id, name, keywords, networks, origin, post_keys, max_length, enabled, sent_count, last_sent_at, dm_enabled')
+      .eq('brand_id', brandId).order('position').order('created_at'),
+    supabase.from('ig_story_rules')
+      .select('id, name, trigger_type, keywords, dm_text, dm_buttons, enabled, sent_count')
       .eq('brand_id', brandId).order('position').order('created_at'),
     supabase.from('social_accounts').select('network').eq('brand_id', brandId),
   ])
   if (!brand) return null
   const networks = [...new Set((accounts ?? []).map((a) => a.network as string))].filter((n) => (RULE_NETWORKS as readonly string[]).includes(n))
   const list = rules ?? []
+  const storyList: StoryRuleRow[] = (storyRules ?? []).map((r) => ({
+    ...r,
+    trigger_type: r.trigger_type as StoryTriggerType,
+    dm_buttons: normalizeDmButtons(r.dm_buttons),
+  }))
   const now = Date.now()
   const originLabel = (id: string) => RULE_ORIGINS.find((o) => o.id === id)?.label ?? id
 
@@ -48,6 +57,7 @@ export async function AutoReplies({ brandId }: { brandId: string }) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium text-fg">{rule.name}</span>
+                    {rule.dm_enabled && <Badge tone="primary" size="xs">+ DM</Badge>}
                     {rule.enabled ? <Badge tone="success" size="xs">Activa</Badge> : <Badge tone="neutral" size="xs">Pausada</Badge>}
                   </p>
                   <RuleRowActions brandId={brandId} ruleId={rule.id} name={rule.name} enabled={rule.enabled} first={i === 0} last={i === list.length - 1} />
@@ -74,6 +84,8 @@ export async function AutoReplies({ brandId }: { brandId: string }) {
       ) : (
         <EmptyState title="Todavía no hay reglas" body="Crea una con las palabras que más se repiten, como “precio” o “info”." />
       )}
+
+      <StoryRules brandId={brandId} rules={storyList} />
 
       <Card className="max-w-3xl p-4">
         <RuleTester brandId={brandId} networks={networks.length ? networks : ['instagram']} />

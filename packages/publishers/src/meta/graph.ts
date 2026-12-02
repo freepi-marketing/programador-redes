@@ -94,6 +94,12 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
     post<T>(path: string, params: GraphParams, call?: CallOptions): Promise<T> {
       return send<T>(endpoint(path), { method: 'POST', body: new URLSearchParams(entries(params)) }, call)
     },
+    /** POST JSON (p. ej. Mensajería / Button Template de Instagram); access_token y appsecret_proof van en query. */
+    postJson<T>(path: string, body: unknown, params: GraphParams = {}, call?: CallOptions): Promise<T> {
+      const url = endpoint(path)
+      for (const [k, v] of entries(params)) url.searchParams.set(k, v)
+      return send<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, call)
+    },
     /** DELETE: Graph responde { success: true }. */
     delete<T>(path: string, params: GraphParams, call?: CallOptions): Promise<T> {
       const url = endpoint(path)

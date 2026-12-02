@@ -1,0 +1,195 @@
+'use client'
+
+import { useActionState, useState, useTransition } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import { Badge, Button, Card, Field, Input, Notice, Select, Textarea } from '@/components/ui'
+import {
+  DM_BUTTON_TEXT_LIMIT,
+  DM_BUTTON_TITLE_LIMIT,
+  DM_TEXT_LIMIT,
+  MAX_DM_BUTTONS,
+  STORY_TRIGGERS,
+  type DmButton,
+  type StoryTriggerType,
+} from '@/lib/comments/rules'
+import { deleteStoryRule, saveStoryRule, setStoryRuleEnabled, type RuleFormState } from './auto-reply-actions'
+
+export interface StoryRuleRow {
+  id: string
+  name: string
+  trigger_type: StoryTriggerType
+  keywords: string[] | null
+  dm_text: string
+  dm_buttons: DmButton[]
+  enabled: boolean
+  sent_count: number
+}
+
+function StoryRuleForm({ brandId, onDone }: { brandId: string; onDone: () => void }) {
+  const [state, formAction, pending] = useActionState<RuleFormState, FormData>(
+    async (prev, fd) => {
+      const res = await saveStoryRule(brandId, null, prev, fd)
+      if (res.saved) onDone()
+      return res
+    },
+    {},
+  )
+  const [trigger, setTrigger] = useState<StoryTriggerType>('story_reply')
+  const [dmText, setDmText] = useState('')
+  const [buttons, setButtons] = useState<DmButton[]>([])
+  const activeButtons = buttons.filter((b) => b.title.trim() || b.url.trim())
+  const dmLimit = activeButtons.length > 0 ? DM_BUTTON_TEXT_LIMIT : DM_TEXT_LIMIT
+
+  return (
+    <Card className="max-w-3xl rounded-[22px] p-4">
+      <form action={formAction} className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Nombre">
+            <Input name="name" maxLength={80} placeholder="Respuesta a historia" required />
+          </Field>
+          <Field label="Disparador">
+            <Select name="trigger_type" value={trigger} onChange={(e) => setTrigger(e.target.value as StoryTriggerType)}>
+              {STORY_TRIGGERS.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            </Select>
+          </Field>
+        </div>
+
+        {trigger === 'story_reply' && (
+          <Field label="Palabras clave (opcional)" hint="Déjalo vacío para responder a cualquier respuesta a tu historia.">
+            <Input name="keywords" placeholder="info, guia, link" />
+          </Field>
+        )}
+
+        <div className="space-y-1">
+          <Field label="Texto del DM">
+            <Textarea name="dm_text" rows={3} value={dmText} onChange={(e) => setDmText(e.target.value)} placeholder="¡Gracias por responder nuestra historia! Aquí tienes el enlace 👇" required />
+          </Field>
+          <span className={dmText.trim().length > dmLimit ? 'text-meta text-danger-text' : 'text-meta text-muted'}>
+            {dmText.trim().length} / {dmLimit}
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          <span className="eyebrow block">Botones con enlace (opcional, máx. {MAX_DM_BUTTONS})</span>
+          {buttons.map((btn, i) => (
+            <div key={i} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1.6fr_auto]">
+              <Input
+                name="dm_button_title"
+                maxLength={DM_BUTTON_TITLE_LIMIT}
+                placeholder="Título (máx. 20)"
+                value={btn.title}
+                onChange={(e) => setButtons((prev) => prev.map((b, j) => (j === i ? { ...b, title: e.target.value } : b)))}
+              />
+              <Input
+                name="dm_button_url"
+                type="url"
+                placeholder="https://tusitio.com/enlace"
+                value={btn.url}
+                onChange={(e) => setButtons((prev) => prev.map((b, j) => (j === i ? { ...b, url: e.target.value } : b)))}
+              />
+              <Button size="sm" variant="ghost" aria-label="Quitar botón" onClick={() => setButtons((prev) => prev.filter((_, j) => j !== i))}>
+                <Trash2 aria-hidden className="size-4" />
+              </Button>
+            </div>
+          ))}
+          {buttons.length < MAX_DM_BUTTONS && (
+            <Button size="sm" variant="ghost" onClick={() => setButtons((prev) => [...prev, { title: '', url: '' }])}>
+              <Plus aria-hidden />Agregar botón
+            </Button>
+          )}
+        </div>
+
+        {state.error && <Notice>{state.error}</Notice>}
+        <div className="flex gap-2">
+          <Button type="submit" variant="primary" disabled={pending}>{pending ? 'Guardando…' : 'Guardar regla'}</Button>
+          <Button variant="ghost" onClick={onDone}>Cancelar</Button>
+        </div>
+      </form>
+    </Card>
+  )
+}
+
+export function StoryRules({ brandId, rules }: { brandId: string; rules: StoryRuleRow[] }) {
+  const [creating, setCreating] = useState(false)
+  const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const triggerLabel = (t: StoryTriggerType) => STORY_TRIGGERS.find((x) => x.id === t)?.label ?? t
+
+  return (
+    <div className="space-y-3 pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-body font-medium text-fg">DMs en Historias de Instagram</h3>
+          <p className="text-meta text-muted">Envían un DM automático cuando alguien responde o te menciona en una historia (requiere webhook de Meta activo).</p>
+        </div>
+        {!creating && (
+          <Button size="sm" onClick={() => setCreating(true)}><Plus aria-hidden />Nueva regla de historia</Button>
+        )}
+      </div>
+
+      {error && <Notice>{error}</Notice>}
+      {creating && <StoryRuleForm brandId={brandId} onDone={() => setCreating(false)} />}
+
+      {rules.length > 0 && (
+        <ul className="max-w-3xl space-y-2">
+          {rules.map((r) => (
+            <li key={r.id}>
+              <Card className="space-y-2 rounded-[22px] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium text-fg">{r.name}</span>
+                    <Badge tone="info" size="xs">{triggerLabel(r.trigger_type)}</Badge>
+                    {r.enabled ? <Badge tone="success" size="xs">Activa</Badge> : <Badge tone="neutral" size="xs">Pausada</Badge>}
+                  </p>
+                  <div className="flex items-center gap-1">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending}
+                      onClick={() => start(async () => {
+                        setError(null)
+                        const res = await setStoryRuleEnabled(brandId, r.id, !r.enabled)
+                        if (res.error) setError(res.error)
+                      })}
+                    >
+                      {r.enabled ? 'Pausar' : 'Activar'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={pending}
+                      aria-label={`Borrar ${r.name}`}
+                      onClick={() => start(async () => {
+                        setError(null)
+                        const res = await deleteStoryRule(brandId, r.id)
+                        if (res.error) setError(res.error)
+                      })}
+                    >
+                      <Trash2 aria-hidden className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+                {r.trigger_type === 'story_reply' && (
+                  <p className="flex flex-wrap gap-1">
+                    {r.keywords?.length
+                      ? r.keywords.map((k) => <Badge key={k} tone="info" size="xs">{k}</Badge>)
+                      : <Badge tone="neutral" size="xs">Cualquier respuesta</Badge>}
+                  </p>
+                )}
+                <p className="whitespace-pre-wrap break-words text-meta text-fg">{r.dm_text}</p>
+                {r.dm_buttons.length > 0 && (
+                  <p className="flex flex-wrap gap-1">
+                    {r.dm_buttons.map((b, i) => <Badge key={i} tone="primary" size="xs">{b.title}</Badge>)}
+                  </p>
+                )}
+                <p className="text-meta text-muted">
+                  {r.sent_count ? `${r.sent_count} ${r.sent_count === 1 ? 'DM enviado' : 'DMs enviados'}` : 'Sin DMs todavía'}
+                </p>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

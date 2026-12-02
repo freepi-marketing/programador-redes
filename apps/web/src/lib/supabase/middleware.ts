@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 // El regreso de Instagram puede llegar por el túnel (sin sesión en ese dominio): la ruta rebota al panel y ahí
 // valida sesión, state firmado y nonce por su cuenta.
 // /api/mcp y /.well-known usan el token de Claude, no la cookie: validan por su cuenta.
-const PUBLIC_PATHS = ['/login', '/auth', '/api/oauth/instagram/callback', '/api/mcp', '/.well-known']
+// /api/webhooks/meta valida la firma X-Hub-Signature-256 de Meta.
+const PUBLIC_PATHS = ['/login', '/auth', '/api/oauth/instagram/callback', '/api/mcp', '/api/webhooks/meta', '/.well-known']
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })

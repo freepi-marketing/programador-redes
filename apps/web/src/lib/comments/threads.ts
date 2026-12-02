@@ -50,6 +50,8 @@ export interface InboxComment {
   autoRuleId: string | null
   autoRuleName: string | null
   autoError: string | null
+  dmState?: AutoState | null
+  dmError?: string | null
 }
 
 export interface CommentThread {

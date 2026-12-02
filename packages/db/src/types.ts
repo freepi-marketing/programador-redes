@@ -431,18 +431,70 @@ isOneToOne: false
                   ]
                 },"comment_rules": {
                   Row: {
-                    "brand_id": string,"created_at": string,"created_by": string | null,"enabled": boolean,"enabled_at": string | null,"id": string,"keywords": (string)[],"last_sent_at": string | null,"max_length": number | null,"name": string,"networks": (string)[] | null,"next_reply": number,"origin": string,"position": number,"post_keys": (string)[] | null,"replies": (string)[],"sent_count": number,"updated_at": string
+                    "brand_id": string,"created_at": string,"created_by": string | null,"dm_buttons": NonNullable<Json>,"dm_enabled": boolean,"dm_text": string | null,"enabled": boolean,"enabled_at": string | null,"id": string,"keywords": (string)[],"last_sent_at": string | null,"max_length": number | null,"name": string,"networks": (string)[] | null,"next_reply": number,"origin": string,"position": number,"post_keys": (string)[] | null,"replies": (string)[],"sent_count": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords": (string)[],"last_sent_at"?: string | null,"max_length"?: number | null,"name": string,"networks"?: (string)[] | null,"next_reply"?: number,"origin"?: string,"position"?: number,"post_keys"?: (string)[] | null,"replies": (string)[],"sent_count"?: number,"updated_at"?: string
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"dm_buttons"?: NonNullable<Json>,"dm_enabled"?: boolean,"dm_text"?: string | null,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords": (string)[],"last_sent_at"?: string | null,"max_length"?: number | null,"name": string,"networks"?: (string)[] | null,"next_reply"?: number,"origin"?: string,"position"?: number,"post_keys"?: (string)[] | null,"replies": (string)[],"sent_count"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords"?: (string)[],"last_sent_at"?: string | null,"max_length"?: number | null,"name"?: string,"networks"?: (string)[] | null,"next_reply"?: number,"origin"?: string,"position"?: number,"post_keys"?: (string)[] | null,"replies"?: (string)[],"sent_count"?: number,"updated_at"?: string
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"dm_buttons"?: NonNullable<Json>,"dm_enabled"?: boolean,"dm_text"?: string | null,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords"?: (string)[],"last_sent_at"?: string | null,"max_length"?: number | null,"name"?: string,"networks"?: (string)[] | null,"next_reply"?: number,"origin"?: string,"position"?: number,"post_keys"?: (string)[] | null,"replies"?: (string)[],"sent_count"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "comment_rules_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ig_dm_events": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"dm_buttons": Json | null,"dm_claimed_at": string | null,"dm_error": string | null,"dm_queued_at": string | null,"dm_sent_at": string | null,"dm_state": string | null,"dm_text": string | null,"event_at": string,"external_message_id": string,"id": string,"rule_id": string | null,"sender_igsid": string,"social_account_id": string,"story_external_id": string | null,"text": string,"trigger_type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"dm_buttons"?: Json | null,"dm_claimed_at"?: string | null,"dm_error"?: string | null,"dm_queued_at"?: string | null,"dm_sent_at"?: string | null,"dm_state"?: string | null,"dm_text"?: string | null,"event_at": string,"external_message_id": string,"id"?: string,"rule_id"?: string | null,"sender_igsid": string,"social_account_id": string,"story_external_id"?: string | null,"text"?: string,"trigger_type": string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"dm_buttons"?: Json | null,"dm_claimed_at"?: string | null,"dm_error"?: string | null,"dm_queued_at"?: string | null,"dm_sent_at"?: string | null,"dm_state"?: string | null,"dm_text"?: string | null,"event_at"?: string,"external_message_id"?: string,"id"?: string,"rule_id"?: string | null,"sender_igsid"?: string,"social_account_id"?: string,"story_external_id"?: string | null,"text"?: string,"trigger_type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ig_dm_events_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ig_dm_events_rule_id_fkey"
+      columns: ["rule_id"]
+isOneToOne: false
+      referencedRelation: "ig_story_rules"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ig_dm_events_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ig_story_rules": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"dm_buttons": NonNullable<Json>,"dm_text": string,"enabled": boolean,"enabled_at": string | null,"id": string,"keywords": (string)[] | null,"last_sent_at": string | null,"name": string,"position": number,"sent_count": number,"trigger_type": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"dm_buttons"?: NonNullable<Json>,"dm_text": string,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords"?: (string)[] | null,"last_sent_at"?: string | null,"name": string,"position"?: number,"sent_count"?: number,"trigger_type": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"dm_buttons"?: NonNullable<Json>,"dm_text"?: string,"enabled"?: boolean,"enabled_at"?: string | null,"id"?: string,"keywords"?: (string)[] | null,"last_sent_at"?: string | null,"name"?: string,"position"?: number,"sent_count"?: number,"trigger_type"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ig_story_rules_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
       referencedRelation: "brands"
@@ -565,14 +617,14 @@ isOneToOne: false
                   ]
                 },"post_comments": {
                   Row: {
-                    "author_name": string | null,"auto_claimed_at": string | null,"auto_error": string | null,"auto_queued_at": string | null,"auto_reply_text": string | null,"auto_rule_id": string | null,"auto_state": string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id": string,"is_own": boolean,"notified_at": string | null,"parent_external_id": string | null,"replied_at": string | null,"replied_by": string | null,"reply_claimed_at": string | null,"social_account_id": string,"status": string,"synced_at": string,"text": string
+                    "author_name": string | null,"auto_claimed_at": string | null,"auto_error": string | null,"auto_queued_at": string | null,"auto_reply_text": string | null,"auto_rule_id": string | null,"auto_state": string | null,"brand_id": string,"commented_at": string,"dm_buttons": Json | null,"dm_claimed_at": string | null,"dm_error": string | null,"dm_queued_at": string | null,"dm_sent_at": string | null,"dm_state": string | null,"dm_text": string | null,"external_comment_id": string,"external_post_id": string,"id": string,"is_own": boolean,"notified_at": string | null,"parent_external_id": string | null,"replied_at": string | null,"replied_by": string | null,"reply_claimed_at": string | null,"social_account_id": string,"status": string,"synced_at": string,"text": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_name"?: string | null,"auto_claimed_at"?: string | null,"auto_error"?: string | null,"auto_queued_at"?: string | null,"auto_reply_text"?: string | null,"auto_rule_id"?: string | null,"auto_state"?: string | null,"brand_id": string,"commented_at": string,"external_comment_id": string,"external_post_id": string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id": string,"status"?: string,"synced_at"?: string,"text"?: string
+                    "author_name"?: string | null,"auto_claimed_at"?: string | null,"auto_error"?: string | null,"auto_queued_at"?: string | null,"auto_reply_text"?: string | null,"auto_rule_id"?: string | null,"auto_state"?: string | null,"brand_id": string,"commented_at": string,"dm_buttons"?: Json | null,"dm_claimed_at"?: string | null,"dm_error"?: string | null,"dm_queued_at"?: string | null,"dm_sent_at"?: string | null,"dm_state"?: string | null,"dm_text"?: string | null,"external_comment_id": string,"external_post_id": string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id": string,"status"?: string,"synced_at"?: string,"text"?: string
                   }
                   Update: {
-                    "author_name"?: string | null,"auto_claimed_at"?: string | null,"auto_error"?: string | null,"auto_queued_at"?: string | null,"auto_reply_text"?: string | null,"auto_rule_id"?: string | null,"auto_state"?: string | null,"brand_id"?: string,"commented_at"?: string,"external_comment_id"?: string,"external_post_id"?: string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id"?: string,"status"?: string,"synced_at"?: string,"text"?: string
+                    "author_name"?: string | null,"auto_claimed_at"?: string | null,"auto_error"?: string | null,"auto_queued_at"?: string | null,"auto_reply_text"?: string | null,"auto_rule_id"?: string | null,"auto_state"?: string | null,"brand_id"?: string,"commented_at"?: string,"dm_buttons"?: Json | null,"dm_claimed_at"?: string | null,"dm_error"?: string | null,"dm_queued_at"?: string | null,"dm_sent_at"?: string | null,"dm_state"?: string | null,"dm_text"?: string | null,"external_comment_id"?: string,"external_post_id"?: string,"id"?: string,"is_own"?: boolean,"notified_at"?: string | null,"parent_external_id"?: string | null,"replied_at"?: string | null,"replied_by"?: string | null,"reply_claimed_at"?: string | null,"social_account_id"?: string,"status"?: string,"synced_at"?: string,"text"?: string
                   }
                   Relationships: [
                     {
@@ -872,6 +924,11 @@ isOneToOne: true
               "auto_reply_text": string,"auto_rule_id": string,"id": string
             }[]
                            },
+"claim_comment_dms":
+{ Args: { "p_limit": number }; Returns: {
+              "auto_rule_id": string,"dm_buttons": Json,"dm_text": string,"external_comment_id": string,"id": string,"social_account_id": string
+            }[]
+                           },
 "claim_due_targets":
 { Args: { "p_grace"?: string,"p_lease"?: string,"p_limit": number,"p_max_claims"?: number,"p_retry_window"?: string }; Returns: {
               "attempts": number,
@@ -912,6 +969,11 @@ isOneToOne: true
 "claim_removals":
 { Args: { "p_limit": number }; Returns: {
               "external_id": string,"id": string,"post_id": string,"removal_attempts": number,"social_account_id": string
+            }[]
+                           },
+"claim_story_dms":
+{ Args: { "p_limit": number }; Returns: {
+              "dm_buttons": Json,"dm_text": string,"id": string,"rule_id": string,"sender_igsid": string,"social_account_id": string
             }[]
                            },
 "confirm_action":
@@ -958,8 +1020,14 @@ isOneToOne: true
 "finish_auto_reply":
 { Args: { "p_comment_id": string,"p_error"?: string,"p_outcome": string }; Returns: undefined
                            },
+"finish_comment_dm":
+{ Args: { "p_comment_id": string,"p_error"?: string,"p_outcome": string }; Returns: undefined
+                           },
 "finish_removal":
 { Args: { "p_error"?: string,"p_outcome": string,"p_retry_sec"?: number,"p_target_id": string }; Returns: undefined
+                           },
+"finish_story_dm":
+{ Args: { "p_error"?: string,"p_event_id": string,"p_outcome": string }; Returns: undefined
                            },
 "import_notion_draft":
 { Args: { "p_base_caption": string,"p_brand_id": string,"p_notion_page_id": string,"p_scheduled_at": string,"p_targets": Json,"p_title": string }; Returns: string
@@ -991,6 +1059,11 @@ isOneToOne: true
                            },
 "match_comment_rule":
 { Args: { "p_at": string,"p_brand_id": string,"p_is_ad": boolean,"p_network": string,"p_post_key": string,"p_preview"?: boolean,"p_text": string }; Returns: {
+              "reason": string,"rule_id": string
+            }[]
+                           },
+"match_ig_story_rule":
+{ Args: { "p_at": string,"p_brand_id": string,"p_preview"?: boolean,"p_text": string,"p_trigger_type": string }; Returns: {
               "reason": string,"rule_id": string
             }[]
                            },
@@ -1135,6 +1208,9 @@ isOneToOne: true
                            },
 "unschedule_post_as":
 { Args: { "p_actor": string,"p_post_id": string }; Returns: undefined
+                           },
+"validate_dm_payload":
+{ Args: { "p_buttons": Json,"p_text": string }; Returns: Json
                            },
 "vault_delete_secret":
 { Args: { "p_id": string }; Returns: undefined

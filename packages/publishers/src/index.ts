@@ -1,5 +1,6 @@
 export * from './types'
 export * from './meta/graph'
+export * from './meta/dm'
 export * from './meta/oauth'
 export * from './meta/accounts'
 export * from './meta/errors'

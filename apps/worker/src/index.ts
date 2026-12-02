@@ -7,6 +7,7 @@ import { createTelegram } from './notify/telegram'
 import { createAdNotices } from './jobs/ad-notices'
 import { notifyTelegram } from './jobs/notify-telegram'
 import { sendAutoReplies, type AutoReply } from './jobs/auto-replies'
+import { createDmSender, sendCommentDms, sendStoryDms } from './jobs/auto-dms'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
 import { probePendingMedia } from './jobs/probe-media'
 import { purgePublishedMedia } from './jobs/purge-media'
@@ -59,6 +60,7 @@ const statsReaders = createStatsReaders(graph, instagramGraph)
 const commentReaders = createCommentReaders(graph, instagramGraph)
 // Mismo envío que la Bandeja y Claude; sin persona (userId null) y con la regla que lo encoló.
 const sendReply = createReplySender({ graph, instagramGraph })
+const sendDm = createDmSender({ graph, instagramGraph })
 const autoReply: AutoReply = ({ commentId, text, ruleId }) =>
   replyToComment({ service: db, send: sendReply }, { commentId, text, userId: null, auto: { ruleId } })
 const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
@@ -92,6 +94,7 @@ await runForever(
     { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
     // Cada vuelta y en segundo plano: lo que una regla encoló sale en el siguiente minuto.
     { name: 'auto-replies', run: watched('Respuestas automáticas', inBackground('auto-replies', async () => { await sendAutoReplies({ db, reply: autoReply }) })) },
+    { name: 'auto-dms', run: watched('DMs automáticos', inBackground('auto-dms', async () => { await sendCommentDms({ db, send: sendDm }); await sendStoryDms({ db, send: sendDm }) })) },
     // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
     // Revisa cada 5 minutos; cada cuenta publicitaria se lee como máximo cada hora (guardado en base: reiniciar no gasta).

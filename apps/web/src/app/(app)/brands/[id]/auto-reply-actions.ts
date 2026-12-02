@@ -2,10 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { parseWordList, ruleErrorMessage, ruleInput, testResultText } from '@/lib/comments/rules'
+import type { Json } from '@programador/db'
+import { normalizeDmButtons, parseWordList, ruleErrorMessage, ruleInput, storyRuleInput, testResultText, type DmButton } from '@/lib/comments/rules'
 import { createClient } from '@/lib/supabase/server'
 
-export type RuleFormState = { error?: string }
+export type RuleFormState = { error?: string; saved?: boolean }
 const page = (brandId: string) => `/brands/${brandId}`
 const refresh = (brandId: string) => revalidatePath(page(brandId))
 
@@ -31,9 +32,10 @@ export async function saveRule(brandId: string, ruleId: string | null, _prev: Ru
   const parsed = ruleInput(form)
   if (!parsed.ok) return { error: parsed.error }
   const supabase = await createClient()
+  const payload = { ...parsed.value, dm_buttons: parsed.value.dm_buttons as unknown as NonNullable<Json> }
   const { error } = ruleId
-    ? await supabase.from('comment_rules').update(parsed.value).eq('id', ruleId).eq('brand_id', brandId)
-    : await supabase.from('comment_rules').insert({ ...parsed.value, brand_id: brandId })
+    ? await supabase.from('comment_rules').update(payload).eq('id', ruleId).eq('brand_id', brandId)
+    : await supabase.from('comment_rules').insert({ ...payload, brand_id: brandId })
   if (error) return { error: ruleErrorMessage(error.message) }
   refresh(brandId)
   redirect(`${page(brandId)}#respuestas`)
@@ -63,7 +65,36 @@ export async function deleteRule(brandId: string, ruleId: string): Promise<{ err
   return {}
 }
 
-export type TestState = { result?: string; reply?: string; error?: string }
+export async function saveStoryRule(brandId: string, ruleId: string | null, _prev: RuleFormState, form: FormData): Promise<RuleFormState> {
+  const parsed = storyRuleInput(form)
+  if (!parsed.ok) return { error: parsed.error }
+  const supabase = await createClient()
+  const payload = { ...parsed.value, dm_buttons: parsed.value.dm_buttons as unknown as NonNullable<Json> }
+  const { error } = ruleId
+    ? await supabase.from('ig_story_rules').update(payload).eq('id', ruleId).eq('brand_id', brandId)
+    : await supabase.from('ig_story_rules').insert({ ...payload, brand_id: brandId })
+  if (error) return { error: ruleErrorMessage(error.message) }
+  refresh(brandId)
+  return { saved: true }
+}
+
+export async function setStoryRuleEnabled(brandId: string, ruleId: string, enabled: boolean): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('ig_story_rules').update({ enabled }).eq('id', ruleId).eq('brand_id', brandId)
+  if (error) return { error: 'No se pudo cambiar la regla de historia.' }
+  refresh(brandId)
+  return {}
+}
+
+export async function deleteStoryRule(brandId: string, ruleId: string): Promise<{ error?: string }> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('ig_story_rules').delete().eq('id', ruleId).eq('brand_id', brandId)
+  if (error) return { error: 'No se pudo borrar la regla de historia.' }
+  refresh(brandId)
+  return {}
+}
+
+export type TestState = { result?: string; reply?: string; dmText?: string; dmButtons?: DmButton[]; error?: string }
 
 /** Caja de prueba: no envía nada. Usa la misma función que el disparador, en modo vista previa. */
 export async function testRule(brandId: string, _prev: TestState, form: FormData): Promise<TestState> {
@@ -78,10 +109,16 @@ export async function testRule(brandId: string, _prev: TestState, form: FormData
   if (error || !data?.[0]) return { error: 'No se pudo probar.' }
   const { rule_id: ruleId, reason } = data[0]
   const [{ data: rule }, { data: brand }] = await Promise.all([
-    ruleId ? supabase.from('comment_rules').select('name, enabled, replies, next_reply').eq('id', ruleId).maybeSingle() : Promise.resolve({ data: null }),
+    ruleId ? supabase.from('comment_rules').select('name, enabled, replies, next_reply, dm_enabled, dm_text, dm_buttons').eq('id', ruleId).maybeSingle() : Promise.resolve({ data: null }),
     supabase.from('brands').select('auto_replies_enabled').eq('id', brandId).maybeSingle(),
   ])
   const result = testResultText({ reason, ruleName: rule?.name ?? null, ruleEnabled: rule?.enabled ?? false, brandEnabled: brand?.auto_replies_enabled ?? false })
-  const reply = rule ? rule.replies[rule.next_reply % rule.replies.length]!.replaceAll('{nombre}', 'Ana').replace(/[ \t]{2,}/g, ' ').trim() : undefined
-  return { result, reply }
+  const reply = rule && rule.replies.length
+    ? rule.replies[rule.next_reply % rule.replies.length]!.replaceAll('{nombre}', 'Ana').replace(/[ \t]{2,}/g, ' ').trim()
+    : undefined
+  const dmText = rule && rule.dm_enabled && network === 'instagram' && rule.dm_text
+    ? rule.dm_text.replaceAll('{nombre}', 'Ana').replace(/[ \t]{2,}/g, ' ').trim()
+    : undefined
+  const dmButtons = dmText ? normalizeDmButtons(rule?.dm_buttons) : undefined
+  return { result, reply, dmText, dmButtons }
 }

@@ -10,6 +10,8 @@ const schema = z.object({
   META_APP_SECRET: z.string().min(1),
   META_GRAPH_VERSION: z.string().default('v26.0'),
   META_LOGIN_CONFIG_ID: z.string().optional(),
+  /** Token secreto para la verificación GET del webhook de Meta (Instagram Historias). */
+  META_WEBHOOK_VERIFY_TOKEN: z.string().min(1).optional(),
   INSTAGRAM_APP_ID: z.string().min(1).optional(),
   INSTAGRAM_APP_SECRET: z.string().min(1).optional(),
   /** Dirección https (por ejemplo un túnel) por la que regresa Instagram cuando el panel corre en http://localhost. */

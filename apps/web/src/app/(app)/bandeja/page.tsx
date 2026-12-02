@@ -4,7 +4,7 @@ import { cn } from '@/lib/ui/cn'
 import { Badge, BrandDot, ButtonLink, Card, EmptyState, Notice, PageHeader, Segmented } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { countNewComments, loadInbox, type InboxAccount } from '@/lib/comments/queries'
-import { autoStateLabel } from '@/lib/comments/rules'
+import { autoStateLabel, dmStateLabel } from '@/lib/comments/rules'
 import { authorLabel, ORIGIN_FILTERS, parseOriginFilter, parseStatusFilter, STATUS_FILTERS, type CommentThread, type InboxComment } from '@/lib/comments/threads'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBrands } from '@/lib/posts/queries'
@@ -17,6 +17,7 @@ type Params = { marca?: string; red?: string; estado?: string; origen?: string }
 function Comment({ comment, network, now }: { comment: InboxComment; network: InboxAccount['network']; now: number }) {
   const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT]
   const auto = comment.isOwn ? null : autoStateLabel({ state: comment.autoState, ruleName: comment.autoRuleName, error: comment.autoError })
+  const dm = comment.isOwn ? null : dmStateLabel({ state: comment.dmState, error: comment.dmError })
   // Una regla lo está respondiendo: responder a mano aquí daría una respuesta doble.
   const autoBusy = comment.autoState === 'queued' || comment.autoState === 'sending'
   return (
@@ -28,6 +29,7 @@ function Comment({ comment, network, now }: { comment: InboxComment; network: In
         {!comment.isOwn && comment.status === 'new' && <Badge tone="primary" size="xs">Nuevo</Badge>}
         {comment.status === 'answered' && comment.autoState !== 'sent' && <Badge tone="success" size="xs">Respondido</Badge>}
         {auto && <Badge tone={auto.tone} size="xs" className="whitespace-normal">{auto.text}</Badge>}
+        {dm && <Badge tone={dm.tone} size="xs" className="whitespace-normal">{dm.text}</Badge>}
       </p>
       {/* Texto de terceros: siempre como texto. */}
       <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
