@@ -16,6 +16,7 @@ import { isInstagramLogin } from '../publish/route-instagram'
 export type DmOutcome = 'sent' | 'retry' | 'failed' | 'verify'
 
 const INTERRUPTED = 'El envío del DM se interrumpió; revisa en Instagram si salió.'
+const RATE_LIMIT_PAUSE_MS = 15 * 60_000
 const isMetaPermission = (err: unknown) => err instanceof GraphError && err.code !== undefined && (err.code === 10 || (err.code >= 200 && err.code < 300))
 
 export type DmSender = (opts: {
@@ -62,7 +63,7 @@ async function deliverDm({
   text: string | null
   buttons: Json | null
   readToken?: (db: Db, secretId: string) => Promise<string | null>
-}): Promise<{ outcome: DmOutcome; error?: string }> {
+}): Promise<{ outcome: DmOutcome; error?: string; rateLimited?: boolean }> {
   const cleanText = text?.trim() ?? ''
   if (!cleanText) return { outcome: 'failed', error: 'La regla no tenía texto para enviar por DM.' }
 
@@ -95,7 +96,11 @@ async function deliverDm({
       await db.from('social_accounts').update({ status: 'needs_reconnect' }).eq('id', account.id).eq('access_token_secret_id', secretId)
       return { outcome: 'failed', error: 'Meta rechazó el token. Reconecta la cuenta desde su marca.' }
     }
-    if (isMetaRateLimit(err)) return { outcome: 'retry', error: 'Meta pidió esperar por exceso de llamadas.' }
+    if (isMetaRateLimit(err)) {
+      const until = new Date(Date.now() + RATE_LIMIT_PAUSE_MS).toISOString()
+      await db.from('social_accounts').update({ quota_high_until: until }).eq('id', account.id)
+      return { outcome: 'retry', rateLimited: true, error: 'Meta pidió esperar por exceso de llamadas.' }
+    }
     if (isMetaPermission(err)) return { outcome: 'failed', error: 'Meta no dio permiso para enviar DMs en esta cuenta. Reconéctala aceptando permisos de mensajería.' }
     const detail = err instanceof GraphError ? err.userMessage ?? err.message : err instanceof Error ? err.message : 'error desconocido'
     return { outcome: 'failed', error: `Instagram rechazó el DM: ${sanitize(detail, token)}` }
@@ -119,21 +124,27 @@ export async function sendCommentDms({
   const { data, error } = await db.rpc('claim_comment_dms', { p_limit: limit })
   if (error) throw error
   let sent = 0
+  const pausedAccounts = new Set<string>()
   for (const row of data ?? []) {
-    let res: { outcome: DmOutcome; error?: string }
-    try {
-      res = await deliverDm({
-        db,
-        send,
-        socialAccountId: row.social_account_id,
-        recipient: { comment_id: row.external_comment_id },
-        text: row.dm_text,
-        buttons: row.dm_buttons,
-        readToken,
-      })
-    } catch (err) {
-      log.error('[auto-dms] error inesperado en comentario', row.id, err instanceof Error ? err.name : 'desconocido')
-      res = { outcome: 'verify', error: INTERRUPTED }
+    let res: { outcome: DmOutcome; error?: string; rateLimited?: boolean }
+    if (pausedAccounts.has(row.social_account_id)) {
+      res = { outcome: 'retry' }
+    } else {
+      try {
+        res = await deliverDm({
+          db,
+          send,
+          socialAccountId: row.social_account_id,
+          recipient: { comment_id: row.external_comment_id },
+          text: row.dm_text,
+          buttons: row.dm_buttons,
+          readToken,
+        })
+        if (res.rateLimited) pausedAccounts.add(row.social_account_id)
+      } catch (err) {
+        log.error('[auto-dms] error inesperado en comentario', row.id, err instanceof Error ? err.name : 'desconocido')
+        res = { outcome: 'verify', error: INTERRUPTED }
+      }
     }
     const { error: finishError } = await db.rpc('finish_comment_dm', {
       p_comment_id: row.id,
@@ -163,21 +174,27 @@ export async function sendStoryDms({
   const { data, error } = await db.rpc('claim_story_dms', { p_limit: limit })
   if (error) throw error
   let sent = 0
+  const pausedAccounts = new Set<string>()
   for (const row of data ?? []) {
-    let res: { outcome: DmOutcome; error?: string }
-    try {
-      res = await deliverDm({
-        db,
-        send,
-        socialAccountId: row.social_account_id,
-        recipient: { id: row.sender_igsid },
-        text: row.dm_text,
-        buttons: row.dm_buttons,
-        readToken,
-      })
-    } catch (err) {
-      log.error('[auto-dms] error inesperado en historia', row.id, err instanceof Error ? err.name : 'desconocido')
-      res = { outcome: 'verify', error: INTERRUPTED }
+    let res: { outcome: DmOutcome; error?: string; rateLimited?: boolean }
+    if (pausedAccounts.has(row.social_account_id)) {
+      res = { outcome: 'retry' }
+    } else {
+      try {
+        res = await deliverDm({
+          db,
+          send,
+          socialAccountId: row.social_account_id,
+          recipient: { id: row.sender_igsid },
+          text: row.dm_text,
+          buttons: row.dm_buttons,
+          readToken,
+        })
+        if (res.rateLimited) pausedAccounts.add(row.social_account_id)
+      } catch (err) {
+        log.error('[auto-dms] error inesperado en historia', row.id, err instanceof Error ? err.name : 'desconocido')
+        res = { outcome: 'verify', error: INTERRUPTED }
+      }
     }
     const { error: finishError } = await db.rpc('finish_story_dm', {
       p_event_id: row.id,

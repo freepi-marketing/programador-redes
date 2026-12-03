@@ -36,7 +36,11 @@ function fakeDb({
       }),
       update: (patch: Record<string, unknown>) => {
         updates.push({ table, patch })
-        return { eq: () => ({ eq: async () => ({ data: null, error: null }) }) }
+        const chain = {
+          eq: () => chain,
+          then: (resolve: (v: { data: null; error: null }) => void) => resolve({ data: null, error: null }),
+        }
+        return chain
       },
     })),
   } as unknown as Db
@@ -71,21 +75,33 @@ describe('sendCommentDms y sendStoryDms', () => {
     expect(finishes).toEqual([{ fn: 'finish_comment_dm', args: { p_comment_id: 'c_1', p_outcome: 'sent', p_error: undefined } }])
   })
 
-  it('reintenta ante límite de Meta y pasa a verify ante error 500 ambiguo', async () => {
-    const { db, finishes } = fakeDb({
+  it('reintenta ante límite de Meta, pausa la cuenta 15 min y omite el resto de esa cuenta en el lote', async () => {
+    const { db, finishes, updates } = fakeDb({
       storyRows: [
         { id: 'e_1', social_account_id: 'acc_1', sender_igsid: 'u_1', rule_id: 'sr_1', dm_text: 'Gracias', dm_buttons: [] },
         { id: 'e_2', social_account_id: 'acc_1', sender_igsid: 'u_2', rule_id: 'sr_1', dm_text: 'Gracias', dm_buttons: [] },
       ],
     })
-    const send = vi
-      .fn<DmSender>()
-      .mockRejectedValueOnce(new GraphError('Rate limit', 400, 4))
-      .mockRejectedValueOnce(new GraphError('Internal', 500, 1))
+    const send = vi.fn<DmSender>().mockRejectedValueOnce(new GraphError('Rate limit', 400, 4))
     const sent = await sendStoryDms({ db, send, readToken: async () => 'tok_1' })
     expect(sent).toBe(0)
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(updates[0]?.table).toBe('social_accounts')
+    expect(typeof updates[0]?.patch.quota_high_until).toBe('string')
     expect(finishes[0]).toMatchObject({ fn: 'finish_story_dm', args: { p_event_id: 'e_1', p_outcome: 'retry' } })
-    expect(finishes[1]).toMatchObject({ fn: 'finish_story_dm', args: { p_event_id: 'e_2', p_outcome: 'verify' } })
+    expect(finishes[1]).toMatchObject({ fn: 'finish_story_dm', args: { p_event_id: 'e_2', p_outcome: 'retry' } })
+  })
+
+  it('pasa a verify ante error 500 ambiguo', async () => {
+    const { db, finishes } = fakeDb({
+      storyRows: [
+        { id: 'e_3', social_account_id: 'acc_1', sender_igsid: 'u_3', rule_id: 'sr_1', dm_text: 'Gracias', dm_buttons: [] },
+      ],
+    })
+    const send = vi.fn<DmSender>().mockRejectedValueOnce(new GraphError('Internal', 500, 1))
+    const sent = await sendStoryDms({ db, send, readToken: async () => 'tok_1' })
+    expect(sent).toBe(0)
+    expect(finishes[0]).toMatchObject({ fn: 'finish_story_dm', args: { p_event_id: 'e_3', p_outcome: 'verify' } })
   })
 
   it('marca needs_reconnect cuando Meta rechaza el token', async () => {
