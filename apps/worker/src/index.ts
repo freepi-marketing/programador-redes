@@ -75,6 +75,17 @@ const adNotices = createAdNotices({ db, siteUrl: env.SITE_URL, refreshSpend: rea
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
 
+// Cola rápida (cada 5 s): cuando el webhook de Meta inserta un comentario o historia, la respuesta y el DM salen casi al instante.
+const fastAuto = singleFlight(async () => {
+  await sendAutoReplies({ db, reply: autoReply })
+  await sendCommentDms({ db, send: sendDm })
+  await sendStoryDms({ db, send: sendDm })
+})
+const fastTimer = setInterval(() => {
+  fastAuto().catch((err) => console.error('[auto-fast] error:', err instanceof Error ? err.message : err))
+}, 5_000)
+controller.signal.addEventListener('abort', () => clearInterval(fastTimer), { once: true })
+
 console.log(`worker iniciado (ciclo de ${env.LOOP_INTERVAL_MS} ms)`)
 await runForever(
   [

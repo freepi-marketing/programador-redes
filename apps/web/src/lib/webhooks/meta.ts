@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { Db } from '@programador/db'
-import { parseInstagramWebhookEvents, verifyMetaWebhookSignature } from '@programador/publishers'
+import { parseInstagramWebhookComments, parseInstagramWebhookEvents, verifyMetaWebhookSignature } from '@programador/publishers'
 
 function safeEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a, 'utf8')
@@ -20,7 +20,7 @@ export function handleMetaWebhookVerify(url: URL, verifyToken: string | undefine
   return new Response('Forbidden', { status: 403 })
 }
 
-/** Recibe eventos POST de Meta, verifica X-Hub-Signature-256 y guarda respuestas/menciones en Historias. */
+/** Recibe eventos POST de Meta, verifica X-Hub-Signature-256 y guarda comentarios y eventos de Historias. */
 export async function handleMetaWebhookPost({
   rawBody,
   signature,
@@ -43,9 +43,10 @@ export async function handleMetaWebhookPost({
   }
 
   const events = parseInstagramWebhookEvents(payload)
-  if (!events.length) return Response.json({ ok: true, saved: 0 })
+  const comments = parseInstagramWebhookComments(payload)
+  if (!events.length && !comments.length) return Response.json({ ok: true, saved: 0 })
 
-  const accountIds = [...new Set(events.map((e) => e.igAccountId))]
+  const accountIds = [...new Set([...events.map((e) => e.igAccountId), ...comments.map((c) => c.igAccountId)])]
   const { data: accounts } = await db
     .from('social_accounts')
     .select('id, brand_id, external_id')
@@ -58,7 +59,7 @@ export async function handleMetaWebhookPost({
     if (!byExternal.has(a.external_id)) byExternal.set(a.external_id, { id: a.id, brand_id: a.brand_id })
   }
 
-  const rows = events.flatMap((e) => {
+  const storyRows = events.flatMap((e) => {
     const acc = byExternal.get(e.igAccountId)
     if (!acc) return []
     return [{
@@ -73,10 +74,34 @@ export async function handleMetaWebhookPost({
     }]
   })
 
-  if (rows.length) {
+  const now = new Date().toISOString()
+  const commentRows = comments.flatMap((c) => {
+    const acc = byExternal.get(c.igAccountId)
+    if (!acc) return []
+    return [{
+      social_account_id: acc.id,
+      brand_id: acc.brand_id,
+      external_comment_id: c.externalCommentId,
+      external_post_id: c.externalPostId,
+      parent_external_id: c.parentExternalId,
+      author_name: c.authorName,
+      text: c.text,
+      commented_at: c.commentedAt.toISOString(),
+      is_own: false,
+      status: 'new',
+      synced_at: now,
+    }]
+  })
+
+  if (storyRows.length) {
     await db
       .from('ig_dm_events')
-      .upsert(rows, { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true })
+      .upsert(storyRows, { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true })
   }
-  return Response.json({ ok: true, saved: rows.length })
+  if (commentRows.length) {
+    await db
+      .from('post_comments')
+      .upsert(commentRows, { onConflict: 'social_account_id,external_comment_id', ignoreDuplicates: true })
+  }
+  return Response.json({ ok: true, saved: storyRows.length + commentRows.length })
 }

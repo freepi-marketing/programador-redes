@@ -24,6 +24,16 @@ export interface IgWebhookStoryEvent {
   eventAt: Date
 }
 
+export interface IgWebhookCommentEvent {
+  igAccountId: string
+  externalCommentId: string
+  externalPostId: string
+  parentExternalId: string | null
+  authorName: string | null
+  text: string
+  commentedAt: Date
+}
+
 /** Arma el objeto `message` de la API de Mensajería de Instagram (Button Template si hay botones; texto simple si no). */
 export function buildIgDmPayload(text: string, buttons: readonly DmButton[]) {
   const cleanText = text.trim()
@@ -137,4 +147,55 @@ export function parseInstagramWebhookEvents(payload: unknown): IgWebhookStoryEve
     }
   }
   return events
+}
+
+interface RawChangeItem {
+  field?: unknown
+  value?: {
+    id?: unknown
+    parent_id?: unknown
+    text?: unknown
+    from?: { id?: unknown; username?: unknown }
+    media?: { id?: unknown }
+  }
+}
+
+/** Extrae comentarios nuevos de Instagram desde el campo `changes` (`field: "comments"`) del webhook de Meta. */
+export function parseInstagramWebhookComments(payload: unknown): IgWebhookCommentEvent[] {
+  if (!payload || typeof payload !== 'object') return []
+  const root = payload as { object?: unknown; entry?: unknown }
+  if (root.object !== 'instagram' || !Array.isArray(root.entry)) return []
+
+  const comments: IgWebhookCommentEvent[] = []
+  for (const entry of root.entry) {
+    if (!entry || typeof entry !== 'object') continue
+    const e = entry as { id?: unknown; time?: unknown; changes?: unknown }
+    const igAccountId = typeof e.id === 'string' && e.id ? e.id : null
+    if (!igAccountId || !Array.isArray(e.changes)) continue
+    const ts = typeof e.time === 'number' && Number.isFinite(e.time)
+      ? (e.time > 1e12 ? e.time : e.time * 1000)
+      : Date.now()
+
+    for (const change of e.changes as RawChangeItem[]) {
+      if (change?.field !== 'comments' || !change.value) continue
+      const v = change.value
+      const commentId = typeof v.id === 'string' && v.id ? v.id : null
+      const postId = typeof v.media?.id === 'string' && v.media.id ? v.media.id : null
+      const text = typeof v.text === 'string' ? v.text : ''
+      if (!commentId || !postId || !text.trim()) continue
+      const fromId = typeof v.from?.id === 'string' ? v.from.id : null
+      if (fromId && fromId === igAccountId) continue
+
+      comments.push({
+        igAccountId,
+        externalCommentId: commentId,
+        externalPostId: postId,
+        parentExternalId: typeof v.parent_id === 'string' && v.parent_id ? v.parent_id : null,
+        authorName: typeof v.from?.username === 'string' && v.from.username ? v.from.username : null,
+        text,
+        commentedAt: new Date(ts),
+      })
+    }
+  }
+  return comments
 }

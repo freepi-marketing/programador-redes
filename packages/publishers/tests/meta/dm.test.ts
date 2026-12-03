@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { createGraphClient } from '../../src/meta/graph'
-import { buildIgDmPayload, parseInstagramWebhookEvents, sendInstagramDm, verifyMetaWebhookSignature } from '../../src/meta/dm'
+import { buildIgDmPayload, parseInstagramWebhookComments, parseInstagramWebhookEvents, sendInstagramDm, verifyMetaWebhookSignature } from '../../src/meta/dm'
 
 describe('Instagram DM payload y envío', () => {
   it('arma texto simple cuando no hay botones', () => {
@@ -146,5 +146,50 @@ describe('parseInstagramWebhookEvents', () => {
       text: '',
       eventAt: new Date(1733184005 * 1000),
     })
+  })
+})
+
+describe('parseInstagramWebhookComments', () => {
+  it('extrae comentarios de terceros e ignora comentarios propios', () => {
+    const payload = {
+      object: 'instagram',
+      entry: [
+        {
+          id: 'ig_acc_1',
+          time: 1733184000,
+          changes: [
+            {
+              field: 'comments',
+              value: {
+                id: 'c_100',
+                text: 'verano',
+                from: { id: 'u_5', username: 'ana_mx' },
+                media: { id: 'post_9' },
+              },
+            },
+            {
+              field: 'comments',
+              value: {
+                id: 'c_101',
+                text: 'respuesta nuestra',
+                from: { id: 'ig_acc_1', username: 'seal' },
+                media: { id: 'post_9' },
+              },
+            },
+          ],
+        },
+      ],
+    }
+    expect(parseInstagramWebhookComments(payload)).toEqual([
+      {
+        igAccountId: 'ig_acc_1',
+        externalCommentId: 'c_100',
+        externalPostId: 'post_9',
+        parentExternalId: null,
+        authorName: 'ana_mx',
+        text: 'verano',
+        commentedAt: new Date(1733184000 * 1000),
+      },
+    ])
   })
 })

@@ -84,4 +84,60 @@ describe('Meta webhook POST', () => {
       text: 'precio',
     })
   })
+
+  it('guarda comentarios nuevos en post_comments con firma válida', async () => {
+    const upserts: Array<{ table: string; rows: unknown[] }> = []
+    const db = {
+      from: vi.fn((table: string) => {
+        if (table === 'social_accounts') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  in: async () => ({ data: [{ id: 'acc_1', brand_id: 'b_1', external_id: 'ig_1' }], error: null }),
+                }),
+              }),
+            }),
+          }
+        }
+        return {
+          upsert: async (rows: unknown[]) => {
+            upserts.push({ table, rows })
+            return { data: null, error: null }
+          },
+        }
+      }),
+    } as unknown as Db
+
+    const body = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: 'ig_1',
+          time: 1733184000,
+          changes: [
+            {
+              field: 'comments',
+              value: { id: 'c_88', text: 'verano', from: { id: 'u_9', username: 'luis' }, media: { id: 'p_5' } },
+            },
+          ],
+        },
+      ],
+    })
+    const sig = `sha256=${createHmac('sha256', 'app_sec').update(body).digest('hex')}`
+    const res = await handleMetaWebhookPost({ rawBody: body, signature: sig, appSecret: 'app_sec', db })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, saved: 1 })
+    expect(upserts[0]?.table).toBe('post_comments')
+    expect(upserts[0]?.rows[0]).toMatchObject({
+      social_account_id: 'acc_1',
+      brand_id: 'b_1',
+      external_comment_id: 'c_88',
+      external_post_id: 'p_5',
+      author_name: 'luis',
+      text: 'verano',
+      is_own: false,
+      status: 'new',
+    })
+  })
 })
