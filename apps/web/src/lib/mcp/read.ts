@@ -134,7 +134,7 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
   if (published.length) {
     const { data: rows, error: statsError } = await db
       .from('post_stats')
-      .select('social_account_id, external_post_id, views, reach, likes, comments, shares, saves')
+      .select('social_account_id, external_post_id, views, reach, likes, comments, shares, saves, thumbnail_url')
       // Los dos .in() traen el producto cruzado (cuenta × id externo); abajo solo se usa el par exacto cuenta:id.
       .in('social_account_id', published.map((t) => t.social_account_id))
       .in('external_post_id', published.map((t) => t.external_id as string))
@@ -150,7 +150,7 @@ export async function readPost(db: Db, postId: string): Promise<PostDetail | nul
     const times = unmatched.map((t) => Date.parse(t.published_at as string))
     const { data: rows, error: linkError } = await db
       .from('post_stats')
-      .select('social_account_id, permalink, views, reach, likes, comments, shares, saves')
+      .select('social_account_id, permalink, views, reach, likes, comments, shares, saves, thumbnail_url')
       .in('social_account_id', unmatched.map((t) => t.social_account_id))
       .gte('published_at', new Date(Math.min(...times) - 2 * DAY_MS).toISOString())
       .lte('published_at', new Date(Math.max(...times) + 2 * DAY_MS).toISOString())

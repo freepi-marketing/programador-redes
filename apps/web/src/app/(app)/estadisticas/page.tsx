@@ -7,7 +7,7 @@ import { buckets, byFormat, byNetwork, change, dailySeries, heatmap, hourLabel, 
 import { loadStats, type StatsAccount, type StatsPostRow } from '@/lib/stats/queries'
 import {
   accountKey, dedupeAccounts, dedupeFollowerRows, dedupePosts, followerSeries, followersDelta, formatCount, formatDay, formatDelta, formatPercent,
-  interactionsOf, parseNetwork, parsePeriod, parseSort, periodStart, safeHttpUrl, PERIODS, POST_SORTS, STATS_NETWORKS, sumPosts, timeAgo, topPosts,
+  interactionsOf, monthWindow, parseMonth, parseNetwork, parsePeriod, parseSort, periodStart, recentMonths, safeHttpUrl, PERIODS, POST_SORTS, STATS_NETWORKS, sumPosts, timeAgo, topPosts,
 } from '@/lib/stats/summary'
 import { dayKeyInTz, TEAM_TZ } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
@@ -19,25 +19,36 @@ import { Delta, Kpi, NETWORK_COLOR, Panel, PanelTitle, Sparkline } from './parts
 import { TopPostCard } from './top-post-card'
 import { TrendChart } from './trend-chart'
 
-type Params = { marca?: string; red?: string; periodo?: string; tab?: string; orden?: string }
+type Params = { marca?: string; red?: string; periodo?: string; mes?: string; tab?: string; orden?: string }
 
 const TOP_CARDS = 6
 const SORT_UNIT = { views: 'vistas', saves: 'guardados', shares: 'compartidos', completionRate: 'vista completa' } as const
-const snippet = (caption: string) => caption.replace(/\s+/g, ' ').trim().slice(0, 90)
+const snippet = (caption: string) => [...caption.replace(/\s+/g, ' ').trim()].slice(0, 90).join('')
 
 export default async function StatsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams
   const brands = await loadBrands()
   const brand = brands.find((b) => b.id === params.marca) ?? null
   const network = parseNetwork(params.red)
+  const month = parseMonth(params.mes)
   const days = parsePeriod(params.periodo)
   const tab = params.tab === 'anuncios' ? 'anuncios' : 'redes'
   const sort = parseSort(params.orden)
   const sortParam = POST_SORTS.find((s) => s.id === sort)!.param
   const now = Date.now()
+  const months = recentMonths(now, 3, TEAM_TZ)
+  const mWin = month ? monthWindow(month, TEAM_TZ) : null
 
   const href = (over: Partial<Params>) => {
-    const values: Params = { marca: brand?.id, red: network ?? undefined, periodo: days === 30 ? undefined : String(days), tab: tab === 'redes' ? undefined : tab, orden: sort === 'views' ? undefined : sortParam, ...over }
+    const values: Params = {
+      marca: brand?.id,
+      red: network ?? undefined,
+      periodo: !month && days !== 30 ? String(days) : undefined,
+      mes: month ?? undefined,
+      tab: tab === 'redes' ? undefined : tab,
+      orden: sort === 'views' ? undefined : sortParam,
+      ...over,
+    }
     const query = new URLSearchParams(Object.entries(values).filter(([, v]) => v) as [string, string][]).toString()
     return query ? `/estadisticas?${query}` : '/estadisticas'
   }
@@ -64,9 +75,18 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     )
   }
 
-  // Se trae el doble del periodo: la mitad vieja es solo para comparar.
-  const { accounts: rawAccounts, posts: rawPosts, followers: rawFollowers } = await loadStats({ brandId: brand?.id ?? null, network, days: days * 2, now })
-  const start = periodStart(now, days, TEAM_TZ)
+  // Se trae el doble del periodo (o el mes elegido + el mes anterior) para comparar.
+  const { accounts: rawAccounts, posts: rawPosts, followers: rawFollowers } = await loadStats({
+    brandId: brand?.id ?? null,
+    network,
+    days: days * 2,
+    now,
+    range: mWin ? { fromIso: mWin.prevStartIso, toIso: mWin.endIso, fromDay: mWin.prevStartDay, toDay: mWin.endDay } : undefined,
+  })
+  const start = mWin ? { day: mWin.startDay, iso: mWin.startIso } : periodStart(now, days, TEAM_TZ)
+  const spanDays = mWin ? mWin.days : days
+  const periodLabel = mWin ? mWin.label : `últimos ${days} días`
+  const prevLabel = mWin ? mWin.prevLabel : `los ${days} días anteriores`
   const accounts = dedupeAccounts(rawAccounts)
   const allPosts = dedupePosts(rawPosts)
   const posts = allPosts.filter((p) => p.publishedAt >= start.iso)
@@ -79,8 +99,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const accountOf = new Map(rawAccounts.map((a) => [a.id, a]))
   const tzOf = new Map(brands.map((b) => [b.id, b.timezone]))
   const rich: BreakdownPost[] = posts.map((p) => ({ ...p, network: accountOf.get(p.accountId)?.network ?? 'otra', timezone: tzOf.get(p.brandId) ?? TEAM_TZ }))
-  const daily = dailySeries(rich, start.day, days)
-  const trendOf = (metric: Metric) => buckets(dailySeries(rich, start.day, days, metric))
+  const daily = dailySeries(rich, start.day, spanDays)
+  const trendOf = (metric: Metric) => buckets(dailySeries(rich, start.day, spanDays, metric))
   const networks = byNetwork(rich)
   const formats = byFormat(rich)
   const heat = heatmap(rich)
@@ -97,13 +117,13 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   // Lectura: un resumen fijo que siempre está, y los datos para que Claude escriba uno mejor.
   const scope = brand?.name ?? 'Todas las marcas'
   const fallback = totals.views === null
-    ? `${posts.length} ${posts.length === 1 ? 'publicación' : 'publicaciones'} en los últimos ${days} días.`
+    ? `${posts.length} ${posts.length === 1 ? 'publicación' : 'publicaciones'} en ${periodLabel}.`
     : viewsChange === null
-      ? `${formatCount(totals.views)} vistas en ${posts.length} publicaciones en los últimos ${days} días.`
-      : `Las vistas ${viewsChange >= 0 ? 'subieron' : 'bajaron'} ${Math.abs(viewsChange)} % contra los ${days} días anteriores: ${formatCount(totals.views)} en ${posts.length} publicaciones.`
+      ? `${formatCount(totals.views)} vistas en ${posts.length} publicaciones en ${periodLabel}.`
+      : `Las vistas ${viewsChange >= 0 ? 'subieron' : 'bajaron'} ${Math.abs(viewsChange)} % contra ${prevLabel}: ${formatCount(totals.views)} en ${posts.length} publicaciones.`
   const tip = heat.best && heat.cells.length >= 3 ? `Tu mejor horario: ${WEEKDAYS[heat.best.weekday]} a las ${hourLabel(heat.best.hour)}, con ${formatCount(heat.best.perPost)} vistas por pieza.` : null
   const facts = [
-    `Marca: ${scope}${network ? ` (solo ${NETWORK_LABEL[network]})` : ''}. Periodo: últimos ${days} días contra los ${days} anteriores.`,
+    `Marca: ${scope}${network ? ` (solo ${NETWORK_LABEL[network]})` : ''}. Periodo: ${periodLabel} contra ${prevLabel}.`,
     `Publicaciones: ${posts.length} (antes ${previous.length}). Vistas: ${formatCount(totals.views)} (antes ${formatCount(before.views)}). Alcance: ${formatCount(totals.reach)} (antes ${formatCount(before.reach)}). Interacciones: ${formatCount(totals.interactions)} (antes ${formatCount(before.interactions)}). Guardados: ${formatCount(totals.saves)} (antes ${formatCount(before.saves)}). Compartidos: ${formatCount(totals.shares)} (antes ${formatCount(before.shares)}).`,
     `Por red: ${networks.map((n) => `${NETWORK_LABEL[n.key as keyof typeof NETWORK_LABEL] ?? n.key} ${n.posts} publicaciones, ${formatCount(n.views)} vistas, ${formatCount(n.perPost)} por pieza`).join('; ')}.`,
     `Por formato: ${formats.map((f) => `${f.key} ${f.posts} piezas, ${formatCount(f.perPost)} vistas por pieza`).join('; ')}.`,
@@ -111,7 +131,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     `Seguidores: ${formatCount(currentFollowers)} en total${followersChange === null ? '' : `, cambio ${formatDelta(followersChange)}`}. ${accounts.map((a) => { const s = series.get(accountKey(a)) ?? []; const d = followersDelta(s); return s.length ? `${NETWORK_LABEL[a.network]} ${a.display_name}: ${formatCount(s[s.length - 1].followers)}${d === null ? '' : ` (${formatDelta(d)})`}` : null }).filter(Boolean).join('; ')}.`,
     `Mejores publicaciones por vistas: ${topPosts(posts, 3).map((p) => `"${snippet(p.caption)}" (${NETWORK_LABEL[accountOf.get(p.accountId)!.network]}, ${formatCount(p.views)} vistas, ${formatCount(p.saves)} guardados)`).join('; ')}.`,
   ].join('\n')
-  const insightKey = [brand?.id ?? 'todas', network ?? 'todas', days, dayKeyInTz(new Date(now).toISOString(), TEAM_TZ)].join('|')
+  const insightKey = [brand?.id ?? 'todas', network ?? 'todas', month ?? days, dayKeyInTz(new Date(now).toISOString(), TEAM_TZ)].join('|')
 
   const xLabels: [number, string][] = [0, 1 / 3, 2 / 3, 1].map((at) => [at, formatDay(daily[Math.round(at * (daily.length - 1))].day)])
 
@@ -126,7 +146,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
 
       <header className="relative flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow">Estadísticas · últimos {days} días · {lastSync ? `actualizado ${timeAgo(lastSync, now)}` : 'sin sincronizar todavía'}</p>
+          <p className="eyebrow">Estadísticas · {periodLabel} · {lastSync ? `actualizado ${timeAgo(lastSync, now)}` : 'sin sincronizar todavía'}</p>
           <h1 className="mt-1 truncate text-[30px] font-semibold leading-tight tracking-[-0.02em] text-fg sm:text-[36px]">
             {scope}<span style={{ color: 'var(--brand)' }}>.</span>
           </h1>
@@ -148,7 +168,8 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             { label: 'Todas', href: href({ red: undefined }), active: !network },
             ...STATS_NETWORKS.map((n) => ({ label: NETWORK_LABEL[n], href: href({ red: n }), active: network === n })),
           ]} />
-          <Segmented items={PERIODS.map((p) => ({ label: `${p} días`, href: href({ periodo: p === 30 ? undefined : String(p) }), active: days === p }))} />
+          <Segmented items={PERIODS.map((p) => ({ label: `${p} días`, href: href({ periodo: p === 30 ? undefined : String(p), mes: undefined }), active: !month && days === p }))} />
+          <Segmented items={months.map((m) => ({ label: m.shortLabel, href: href({ mes: m.ym, periodo: undefined }), active: month === m.ym }))} />
         </div>
       </div>
 
@@ -170,13 +191,13 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
             <p className="mt-2 text-[52px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-fg sm:text-[68px]">{formatCount(totals.views)}</p>
             <p className="mt-2.5 flex flex-wrap items-center gap-2 text-body text-muted">
               <Delta percent={viewsChange} />
-              {before.views !== null && <span>contra los {days} días anteriores ({formatCount(before.views)})</span>}
+              {before.views !== null && <span>contra {prevLabel} ({formatCount(before.views)})</span>}
             </p>
             <div className="mt-3">
               <TrendChart
                 points={daily.map((d) => ({ value: d.value, label: `${formatDay(d.day)} · ${formatCount(d.value)} vistas${d.posts ? ` · ${d.posts} ${d.posts === 1 ? 'pieza' : 'piezas'}` : ''}` }))}
                 xLabels={xLabels}
-                summary={`Vistas por día de publicación: ${formatCount(totals.views)} en ${days} días.`}
+                summary={`Vistas por día de publicación: ${formatCount(totals.views)} en ${periodLabel}.`}
               />
             </div>
           </Panel>

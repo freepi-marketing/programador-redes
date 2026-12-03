@@ -174,3 +174,29 @@ describe('formatIssues', () => {
     expect(formatIssues({ a1: [] }, new Map())).toBe('Sin avisos: listo para programar cuando quieras.')
   })
 })
+
+describe('emojis y portadas en conector', () => {
+  it('no parte emojis UTF-16 al recortar a 80 caracteres (JSON siempre válido)', () => {
+    const caption = 'a'.repeat(79) + '✈️🌍 texto extra largo'
+    const out = formatAgenda([{
+      id: 'p1', brand: 'SEAL', timezone: 'America/Mexico_City', title: null, caption,
+      scheduled_at: '2026-11-29T18:00:00.000Z', source: 'panel', targets: [],
+    }], '2026-11-29')
+    // No debe contener surrogates huérfanos (\uD800-\uDFFF).
+    expect(out).not.toMatch(/[\uD800-\uDFFF]/)
+    expect(() => JSON.parse(JSON.stringify({ text: out }))).not.toThrow()
+  })
+
+  it('incluye la URL de portada en formatPost cuando post_stats tiene thumbnail_url', () => {
+    const out = formatPost({
+      id: 'p2', brand: 'SEAL', timezone: 'America/Mexico_City', title: 'Dublín', caption: 'Hola',
+      scheduled_at: '2026-11-25T18:00:00.000Z', source: 'panel',
+      targets: [{
+        network: 'instagram', account: '@seal.internacional', status: 'published', format: 'reel',
+        permalink: 'https://instagram.com/reel/abc', last_error: null, published_at: '2026-11-25T18:00:00.000Z',
+        stats: { views: 100, reach: 80, likes: 10, comments: 2, shares: 1, saves: 3, thumbnail_url: 'https://cdn.example/thumb.jpg' },
+      }],
+    })
+    expect(out).toContain('portada: https://cdn.example/thumb.jpg')
+  })
+})

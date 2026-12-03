@@ -33,6 +33,73 @@ export const parsePeriod = (value?: string): number => PERIODS.find((p) => Strin
 export const parseNetwork = (value?: string): StatsNetwork | null => STATS_NETWORKS.find((n) => n === value) ?? null
 export const parseSort = (value?: string): PostSort => POST_SORTS.find((s) => s.param === value)?.id ?? 'views'
 
+const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'] as const
+const MONTHS_SHORT_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'] as const
+
+/** Mes calendario válido en formato AAAA-MM. */
+export function parseMonth(value?: string): string | null {
+  if (!value) return null
+  const m = /^(\d{4})-(\d{2})$/.exec(value.trim())
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2])
+  if (year < 2020 || year > 2099 || month < 1 || month > 12) return null
+  return `${m[1]}-${m[2]}`
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0')
+}
+
+function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const total = year * 12 + (month - 1) + delta
+  return { year: Math.floor(total / 12), month: (total % 12) + 1 }
+}
+
+/** Ventana exacta de un mes calendario (y el mes anterior para comparar) en la zona horaria del equipo. */
+export function monthWindow(ym: string, timeZone: string) {
+  const [yStr, mStr] = ym.split('-')
+  const year = Number(yStr)
+  const month = Number(mStr)
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const startDay = `${year}-${pad2(month)}-01`
+  const endDay = `${year}-${pad2(month)}-${pad2(days)}`
+  const next = shiftMonth(year, month, 1)
+  const nextStartDay = `${next.year}-${pad2(next.month)}-01`
+  const prev = shiftMonth(year, month, -1)
+  const prevStartDay = `${prev.year}-${pad2(prev.month)}-01`
+  return {
+    ym,
+    days,
+    startDay,
+    endDay,
+    startIso: brandLocalToUtc(`${startDay}T00:00`, timeZone),
+    endIso: brandLocalToUtc(`${nextStartDay}T00:00`, timeZone),
+    prevStartDay,
+    prevStartIso: brandLocalToUtc(`${prevStartDay}T00:00`, timeZone),
+    label: `${MONTHS_ES[month - 1]} ${year}`,
+    prevLabel: `${MONTHS_ES[prev.month - 1]} ${prev.year}`,
+  }
+}
+
+/** Últimos `count` meses calendario (del más antiguo al actual) para botones rápidos en Estadísticas. */
+export function recentMonths(now: number, count: number, timeZone: string): { ym: string; shortLabel: string; label: string }[] {
+  const today = dayKeyInTz(new Date(now).toISOString(), timeZone)
+  const [yStr, mStr] = today.split('-')
+  const year = Number(yStr)
+  const month = Number(mStr)
+  const out: { ym: string; shortLabel: string; label: string }[] = []
+  for (let i = count - 1; i >= 0; i--) {
+    const cur = shiftMonth(year, month, -i)
+    out.push({
+      ym: `${cur.year}-${pad2(cur.month)}`,
+      shortLabel: MONTHS_SHORT_ES[cur.month - 1]!,
+      label: `${MONTHS_ES[cur.month - 1]} ${cur.year}`,
+    })
+  }
+  return out
+}
+
 export const accountKey = (a: { network: string; external_id: string }) => `${a.network}:${a.external_id}`
 
 /** Suma ignorando null; si no hay ningún dato, null (nunca 0). */

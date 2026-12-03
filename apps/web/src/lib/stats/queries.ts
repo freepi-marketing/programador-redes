@@ -39,7 +39,14 @@ async function allPages<T>(fetchPage: (from: number, to: number) => PromiseLike<
   }
 }
 
-export async function loadStats({ brandId, network, days, now }: { brandId: string | null; network: StatsNetwork | null; days: number; now: number }) {
+export interface StatsRange {
+  fromIso: string
+  toIso?: string
+  fromDay: string
+  toDay?: string
+}
+
+export async function loadStats({ brandId, network, days, now, range }: { brandId: string | null; network: StatsNetwork | null; days: number; now: number; range?: StatsRange }) {
   const supabase = await createClient()
   // LinkedIn (perfiles personales) no da estadísticas: no entra aquí.
   let accountsQuery = supabase.from('social_accounts').select('id, brand_id, network, external_id, display_name, stats_synced_at, stats_error').in('network', [...STATS_NETWORKS]).order('display_name')
@@ -52,29 +59,31 @@ export async function loadStats({ brandId, network, days, now }: { brandId: stri
 
   const ids = accounts.map((a) => a.id)
   const keyById = new Map(accounts.map((a) => [a.id, accountKey(a)]))
-  const { day: sinceDay, iso: since } = periodStart(now, days, TEAM_TZ)
+  const fallback = periodStart(now, days, TEAM_TZ)
+  const sinceDay = range?.fromDay ?? fallback.day
+  const since = range?.fromIso ?? fallback.iso
+  const until = range?.toIso
+  const untilDay = range?.toDay
   // Por grupos de cuentas (la URL tiene límite); el orden final se rehace al juntar.
   const [postGroups, followerGroups] = await Promise.all([
-    Promise.all(chunks(ids).map((group) => allPages((from, to) =>
-      supabase
+    Promise.all(chunks(ids).map((group) => allPages((from, to) => {
+      let q = supabase
         .from('post_stats')
         .select('id, social_account_id, brand_id, external_post_id, published_at, caption, permalink, thumbnail_url, media_type, views, reach, likes, comments, shares, saves, completion_rate, synced_at, removed_at')
         .in('social_account_id', group)
         .gte('published_at', since)
-        .order('published_at', { ascending: false })
-        .order('id')
-        .range(from, to),
-    ))),
-    Promise.all(chunks(ids).map((group) => allPages((from, to) =>
-      supabase
+      if (until) q = q.lt('published_at', until)
+      return q.order('published_at', { ascending: false }).order('id').range(from, to)
+    }))),
+    Promise.all(chunks(ids).map((group) => allPages((from, to) => {
+      let q = supabase
         .from('account_stats_daily')
         .select('social_account_id, day, followers')
         .in('social_account_id', group)
         .gte('day', sinceDay)
-        .order('day')
-        .order('social_account_id')
-        .range(from, to),
-    ))),
+      if (untilDay) q = q.lte('day', untilDay)
+      return q.order('day').order('social_account_id').range(from, to)
+    }))),
   ])
   const postRows = postGroups.flat().sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '') || a.id.localeCompare(b.id))
   const followerRows = followerGroups.flat().sort((a, b) => a.day.localeCompare(b.day) || a.social_account_id.localeCompare(b.social_account_id))

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dedupeAccounts, periodStart, safeHttpUrl, dedupeFollowerRows, dedupePosts, followerSeries, followersDelta, followersSummary, formatCount, formatPercent, formatWatchTime,
-  interactionsOf, parseNetwork, parsePeriod, parseRetention, parseSort, retentionSummary, sumPosts, timeAgo, topPosts, type StatsPost,
+  interactionsOf, monthWindow, parseMonth, parseNetwork, parsePeriod, parseRetention, parseSort, recentMonths, retentionSummary, sumPosts, timeAgo, topPosts, type StatsPost,
 } from './summary'
 
 const post = (over: Partial<StatsPost> = {}): StatsPost => ({
@@ -189,5 +189,30 @@ describe('formato', () => {
     expect(timeAgo('2026-10-30T09:00:00Z', now)).toBe('hace 3 h')
     expect(timeAgo('2026-10-28T12:00:00Z', now)).toBe('hace 2 días')
     expect(timeAgo('2026-10-29T12:00:00Z', now)).toBe('hace 1 día')
+  })
+})
+
+describe('mes calendario', () => {
+  it('parseMonth acepta AAAA-MM válido y rechaza inválidos', () => {
+    expect(parseMonth('2026-11')).toBe('2026-11')
+    expect(parseMonth('2026-13')).toBeNull()
+    expect(parseMonth('noviembre')).toBeNull()
+    expect(parseMonth()).toBeNull()
+  })
+
+  it('monthWindow devuelve mes exacto y mes anterior en zona del equipo', () => {
+    const w = monthWindow('2026-11', 'America/Mexico_City')
+    expect(w.days).toBe(30)
+    expect(w.startDay).toBe('2026-11-01')
+    expect(w.endDay).toBe('2026-11-30')
+    expect(w.prevStartDay).toBe('2026-10-01')
+    expect(w.label).toBe('noviembre 2026')
+    expect(w.prevLabel).toBe('octubre 2026')
+  })
+
+  it('recentMonths devuelve los últimos 3 meses ordenados', () => {
+    const list = recentMonths(Date.parse('2026-12-02T18:00:00Z'), 3, 'America/Mexico_City')
+    expect(list.map((m) => m.ym)).toEqual(['2026-10', '2026-11', '2026-12'])
+    expect(list.map((m) => m.shortLabel)).toEqual(['Oct', 'Nov', 'Dic'])
   })
 })

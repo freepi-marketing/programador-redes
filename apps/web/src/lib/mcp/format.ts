@@ -36,6 +36,7 @@ export interface PostStatsLite {
   comments: number | null
   shares: number | null
   saves: number | null
+  thumbnail_url?: string | null
 }
 
 export interface PostDetail extends Omit<AgendaPost, 'scheduled_at' | 'targets'> {
@@ -73,7 +74,9 @@ function snippet(post: { title: string | null; caption: string }): string {
   if (post.title?.trim()) return post.title.trim()
   const text = post.caption.replace(/\s+/g, ' ').trim()
   if (!text) return '(sin texto)'
-  return text.length > 80 ? `${text.slice(0, 80).trimEnd()}…` : text
+  // Cortar por caracteres (code points) para no partir emojis UTF-16 y romper el JSON del conector.
+  const chars = [...text]
+  return chars.length > 80 ? `${chars.slice(0, 80).join('').trimEnd()}…` : text
 }
 
 function targetState(t: Pick<AgendaTarget, 'status' | 'last_error'>): string {
@@ -128,6 +131,7 @@ export function formatPost(post: PostDetail): string {
       lines.push(t.stats
         ? `    vistas ${n(t.stats.views)} · alcance ${n(t.stats.reach)} · me gusta ${n(t.stats.likes)} · comentarios ${n(t.stats.comments)} · compartidos ${n(t.stats.shares)} · guardados ${n(t.stats.saves)}`
         : '    sin números todavía')
+      if (t.stats?.thumbnail_url) lines.push(`    portada: ${t.stats.thumbnail_url}`)
     }
   }
   return lines.join('\n')
