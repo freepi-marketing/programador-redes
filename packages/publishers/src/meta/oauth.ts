@@ -15,6 +15,8 @@ export const META_SCOPES = [
   'pages_read_user_content',
   'instagram_manage_messages',
   'pages_messaging',
+  // Suscribir páginas a webhooks en tiempo real (comentarios e historias de Instagram).
+  'pages_manage_metadata',
   // Borrar publicaciones de Instagram (DELETE /<ig-media-id>, etapa 0d).
   'instagram_manage_contents',
 ] as const

@@ -2,7 +2,8 @@
 
 import { redirect } from 'next/navigation'
 import { upsertAdAccount, upsertSocialAccount } from '@programador/db'
-import { META_SCOPES } from '@programador/publishers'
+import { createGraphClient, META_SCOPES, subscribePageToWebhook } from '@programador/publishers'
+import { serverEnv } from '@/lib/env'
 import { closeMetaSession, loadMetaSession } from '@/lib/meta-session'
 import { createClient } from '@/lib/supabase/server'
 import { createService } from '@/lib/supabase/service'
@@ -27,6 +28,8 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
   if (selected.size === 0) redirect(`/brands/${session.brandId}/connect/meta?session=${sessionId}&error=vacio`)
 
   const service = createService()
+  const env = serverEnv()
+  const graph = createGraphClient({ version: env.META_GRAPH_VERSION, appSecret: env.META_APP_SECRET })
   const scopes = [...META_SCOPES]
   let count = 0
   let skipped = 0
@@ -38,6 +41,11 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
           avatarUrl: page.pictureUrl, accessToken: page.pageToken, scopes,
         })
         await resumeTargets(service, accountId)
+        try {
+          await subscribePageToWebhook(graph, page.id, page.pageToken)
+        } catch (err) {
+          console.error(`[connect/meta] no se pudo suscribir webhook de página ${page.id}:`, err instanceof Error ? err.message : 'error')
+        }
         count++
       }
       if (page.instagram && selected.has(`instagram:${page.instagram.id}`)) {
@@ -48,6 +56,11 @@ export async function connectMetaAccounts(sessionId: string, formData: FormData)
           accessToken: page.pageToken, scopes, meta: { page_id: page.id },
         })
         await resumeTargets(service, accountId)
+        try {
+          await subscribePageToWebhook(graph, page.id, page.pageToken)
+        } catch (err) {
+          console.error(`[connect/meta] no se pudo suscribir webhook de página ${page.id}:`, err instanceof Error ? err.message : 'error')
+        }
         count++
       }
     }

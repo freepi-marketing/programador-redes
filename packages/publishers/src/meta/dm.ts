@@ -56,6 +56,15 @@ export function buildIgDmPayload(text: string, buttons: readonly DmButton[]) {
   return { text: cleanText }
 }
 
+/** Suscribe una página de Facebook a los webhooks de la app para recibir comentarios y mensajes de Instagram en tiempo real. */
+export async function subscribePageToWebhook(client: GraphClient, pageId: string, pageToken: string): Promise<boolean> {
+  const res = await client.post<{ success?: boolean }>(`${pageId}/subscribed_apps`, {
+    subscribed_fields: 'messages,feed',
+    access_token: pageToken,
+  })
+  return res.success === true
+}
+
 /** Envía un DM de Instagram (Private Reply vía `comment_id` o respuesta directa vía `id` IGSID). */
 export async function sendInstagramDm(
   client: GraphClient,
