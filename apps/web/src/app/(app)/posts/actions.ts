@@ -9,6 +9,7 @@ import { checkScheduleReady } from '@/lib/posts/operations'
 import { loadBrand, loadPost, postNeedsApproval, type BrandLite } from '@/lib/posts/queries'
 import { isEditable, NEEDS_APPROVAL_NOW, schedulesOnMove } from '@/lib/posts/status'
 import { brandLocalToUtc, dayKeyInTz, publishNowLocal, timeInTz } from '@/lib/time'
+import type { Json } from '@programador/db'
 import { createClient } from '@/lib/supabase/server'
 
 export interface SaveInput {
@@ -276,4 +277,31 @@ export async function reschedulePost(postId: string, newDayKey: string): Promise
   }
   refresh(postId)
   return { ok: true, postId }
+}
+
+/** Crea un borrador nuevo con el mismo texto, redes y archivos (si siguen disponibles en R2). */
+export async function duplicatePost(postId: string): Promise<ActionResult> {
+  const bundle = await loadPost(postId)
+  if (!bundle) return { ok: false, error: 'Publicación no encontrada.' }
+  const supabase = await createClient()
+  let usableMediaIds = bundle.mediaIds
+  if (usableMediaIds.length) {
+    const { data: assets } = await supabase.from('media_assets').select('id').in('id', usableMediaIds).is('purged_at', null)
+    const alive = new Set((assets ?? []).map((a) => a.id))
+    usableMediaIds = usableMediaIds.filter((id) => alive.has(id))
+  }
+  const { data: newId, error } = await supabase.rpc('save_post_draft', {
+    p_brand_id: bundle.post.brand_id,
+    p_base_caption: bundle.post.base_caption,
+    p_targets: bundle.targets.map((t) => ({
+      social_account_id: t.social_account_id,
+      format: t.format,
+      caption_override: t.caption_override,
+      options: (t.options ?? {}) as Json,
+      media_ids: usableMediaIds,
+    })),
+  })
+  if (error || !newId) return { ok: false, error: dbErrorMessage(error) }
+  refresh(newId)
+  return { ok: true, postId: newId }
 }

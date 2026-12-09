@@ -35,7 +35,7 @@ export async function loadConnections(now: number): Promise<{ brands: BrandConne
   const supabase = await createClient()
   const [{ data: brands }, { data: accounts }, { data: ads }, { data: beat }, { data: telegram }] = await Promise.all([
     supabase.from('brands').select('id, name, color, notion_calendar_id').order('name'),
-    supabase.from('social_accounts').select('id, brand_id, network, display_name, avatar_url, status, meta, token_expires_at, stats_synced_at, stats_error, comments_error').order('network'),
+    supabase.from('social_accounts').select('id, brand_id, network, display_name, avatar_url, status, meta, scopes, token_expires_at, stats_synced_at, stats_error, comments_error').order('network'),
     supabase.from('ad_accounts').select('id, brand_id, name, status, token_expires_at, last_synced_at, last_error').order('name'),
     supabase.from('worker_heartbeat').select('last_tick_at').maybeSingle(),
     supabase.rpc('telegram_configured'),

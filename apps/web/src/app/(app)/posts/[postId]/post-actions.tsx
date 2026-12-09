@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArchiveRestore, CalendarX, Check, ExternalLink, Pencil, RotateCw, Trash2 } from 'lucide-react'
+import { ArchiveRestore, CalendarX, Check, Copy, ExternalLink, Pencil, RotateCw, Trash2 } from 'lucide-react'
 import { Button, Input, Notice } from '@/components/ui'
-import { approvePost, markRemoved, removeFromNetwork, resolveReview, restoreFromTrash, retryTarget, trashPost, unschedulePost, type ActionResult } from '../actions'
+import { approvePost, duplicatePost, markRemoved, removeFromNetwork, resolveReview, restoreFromTrash, retryTarget, trashPost, unschedulePost, type ActionResult } from '../actions'
 
 function useAction() {
   const router = useRouter()
@@ -37,6 +37,7 @@ export function PostActions({ postId, canUnschedule, canApprove, canTrash, canEd
       <div className="flex flex-wrap gap-2">
         {canApprove && <Button variant="primary" disabled={pending} onClick={() => run(() => approvePost(postId))}><Check aria-hidden />Aprobar</Button>}
         {canEdit && <Button onClick={() => router.push(`/posts/${postId}/edit`)}><Pencil aria-hidden />Editar</Button>}
+        <Button disabled={pending} onClick={() => run(() => duplicatePost(postId), (r) => r.ok && router.push(`/posts/${r.postId}/edit`))}><Copy aria-hidden />Duplicar como borrador</Button>
         {canUnschedule && <Button disabled={pending} onClick={() => run(() => unschedulePost(postId))}><CalendarX aria-hidden />Desprogramar</Button>}
         {canTrash && (
           <Button

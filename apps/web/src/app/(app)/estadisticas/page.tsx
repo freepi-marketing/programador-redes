@@ -14,6 +14,7 @@ import { cn } from '@/lib/ui/cn'
 import { CopyLink } from '../posts/copy-link'
 import { AdsTab } from './ads-tab'
 import { InsightCard } from './insight-card'
+import { MonthPicker } from './month-picker'
 import { PostThumb } from './post-thumb'
 import { Delta, Kpi, NETWORK_COLOR, Panel, PanelTitle, Sparkline } from './parts'
 import { TopPostCard } from './top-post-card'
@@ -37,6 +38,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
   const sortParam = POST_SORTS.find((s) => s.id === sort)!.param
   const now = Date.now()
   const months = recentMonths(now, 3, TEAM_TZ)
+  const allMonths = recentMonths(now, 12, TEAM_TZ).reverse()
   const mWin = month ? monthWindow(month, TEAM_TZ) : null
 
   const href = (over: Partial<Params>) => {
@@ -170,6 +172,11 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           ]} />
           <Segmented items={PERIODS.map((p) => ({ label: `${p} días`, href: href({ periodo: p === 30 ? undefined : String(p), mes: undefined }), active: !month && days === p }))} />
           <Segmented items={months.map((m) => ({ label: m.shortLabel, href: href({ mes: m.ym, periodo: undefined }), active: month === m.ym }))} />
+          <MonthPicker
+            months={allMonths}
+            selected={month}
+            hrefs={Object.fromEntries(allMonths.map((m) => [m.ym, href({ mes: m.ym, periodo: undefined })]))}
+          />
         </div>
       </div>
 

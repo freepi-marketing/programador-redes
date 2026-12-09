@@ -11,6 +11,8 @@ import { loadBrands } from '@/lib/posts/queries'
 import { parseNetwork, safeHttpUrl, STATS_NETWORKS, timeAgo } from '@/lib/stats/summary'
 import { PostThumb } from '../estadisticas/post-thumb'
 import { CommentActions } from './comment-actions'
+import { MarkAllReadButton } from './mark-all-read-button'
+import { createClient } from '@/lib/supabase/server'
 
 type Params = { marca?: string; red?: string; estado?: string; origen?: string }
 
@@ -92,17 +94,39 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     return query ? `/bandeja?${query}` : '/bandeja'
   }
 
-  const [inbox, unread] = await Promise.all([loadInbox({ brandId: brand?.id ?? null, network, status, origin }), countNewComments()])
+  const supabase = await createClient()
+  let issueQuery = supabase
+    .from('post_comments')
+    .select('id', { count: 'exact', head: true })
+    .eq('is_own', false)
+    .or('auto_state.in.(failed,verify),dm_state.in.(failed,verify)')
+  if (brand) issueQuery = issueQuery.eq('brand_id', brand.id)
+
+  const [inbox, unread, issueRes] = await Promise.all([
+    loadInbox({ brandId: brand?.id ?? null, network, status, origin }),
+    countNewComments(),
+    issueQuery,
+  ])
+  const autoIssues = issueRes.count ?? 0
   const lastSync = inbox.accounts.reduce<string | null>((latest, a) => (a.comments_synced_at && (!latest || a.comments_synced_at > latest) ? a.comments_synced_at : latest), null)
   const errors = [...inbox.firstByKey.values()].filter((a) => a.comments_error)
   const brandById = new Map(brands.map((b) => [b.id, b]))
+  const scopeLabel = [brand?.name ?? 'todas las marcas', network ? NETWORK_LABEL[network] : null].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-4">
       <PageHeader
         title="Bandeja"
         subtitle={`${unread} ${unread === 1 ? 'comentario nuevo' : 'comentarios nuevos'}${lastSync ? ` · revisada ${timeAgo(lastSync, now)}` : ''}`}
+        actions={unread > 0 ? <MarkAllReadButton brandId={brand?.id ?? null} network={network} scopeLabel={scopeLabel} /> : undefined}
       />
+
+      {autoIssues > 0 && (
+        <Notice tone="active">
+          Hay {autoIssues} {autoIssues === 1 ? 'respuesta o DM automático que falló o pide revisión' : 'respuestas o DMs automáticos que fallaron o piden revisión'}.{' '}
+          <a href={href({ estado: 'todos', origen: 'automaticas' })} className="font-medium underline">Ver automáticas</a>
+        </Notice>
+      )}
 
       {/* Primero lo que más se usa (nuevos o respondidos); todo en una franja que se desliza en el celular. */}
       <div className="-mx-1 flex items-center gap-2 overflow-x-auto px-1 pb-1 md:flex-wrap md:overflow-visible">

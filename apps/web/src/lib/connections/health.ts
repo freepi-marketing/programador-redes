@@ -48,11 +48,14 @@ export interface AccountInput {
   network: string
   status: 'active' | 'needs_reconnect' | 'disabled'
   meta: unknown
+  scopes?: string[] | null
   token_expires_at: string | null
   stats_synced_at: string | null
   stats_error: string | null
   comments_error: string | null
 }
+
+const META_NEW_SCOPES = ['instagram_manage_contents', 'pages_manage_metadata', 'instagram_manage_messages'] as const
 
 export function accountHealth(a: AccountInput, now: number): Verdict {
   const m = a.meta && typeof a.meta === 'object' ? (a.meta as Record<string, unknown>) : {}
@@ -74,6 +77,10 @@ export function accountHealth(a: AccountInput, now: number): Verdict {
   if (STATS_NETWORKS.includes(a.network)) {
     if (!a.stats_synced_at) return { health: 'warn', note: 'Todavía no se leen sus estadísticas.', expiry }
     if (now - Date.parse(a.stats_synced_at) > STALE_MS) return { health: 'warn', note: `Las estadísticas no se leen desde ${ago(a.stats_synced_at, now)}.`, expiry }
+  }
+  const isMetaViaFb = (a.network === 'facebook' || (a.network === 'instagram' && !renews)) && Array.isArray(a.scopes)
+  if (isMetaViaFb && META_NEW_SCOPES.some((s) => !a.scopes!.includes(s))) {
+    return { health: 'ok', note: 'Reconecta para activar funciones nuevas (webhooks en tiempo real y borrado por API).', expiry, reconnect: true }
   }
   return { health: 'ok', note: null, expiry }
 }

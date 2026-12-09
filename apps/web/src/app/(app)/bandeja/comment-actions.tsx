@@ -70,7 +70,21 @@ export function CommentActions({ commentId, isNew, answered, limit }: { commentI
       </div>
       {open && (
         <div className="space-y-1.5">
-          <Textarea rows={3} value={text} maxLength={limit + 200} disabled={pending} aria-label="Respuesta" placeholder="Escribe la respuesta" onChange={(e) => setText(e.target.value)} />
+          <Textarea
+            rows={3}
+            value={text}
+            maxLength={limit + 200}
+            disabled={pending}
+            aria-label="Respuesta"
+            placeholder="Escribe la respuesta (⌘/Ctrl + Enter para enviar)"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault()
+                send()
+              }
+            }}
+          />
           <div className="flex items-center justify-between gap-2">
             <span className={tooLong ? 'text-meta text-danger-text' : 'text-meta text-muted'}>{length}/{limit}</span>
             <Button size="sm" variant="primary" disabled={pending || !length || tooLong} onClick={send}>
