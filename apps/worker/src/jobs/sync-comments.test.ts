@@ -592,4 +592,27 @@ describe('syncComments: anuncios', () => {
     expect(two.data.post_comments).toHaveLength(1)
     expect(two.data.social_accounts![0]!.comments_error).toContain('Anuncios: caído')
   })
+
+  it('marca como respondido un comentario cuando detecta una respuesta propia hecha directo en la red', async () => {
+    const dbState = fakeDb({
+      social_accounts: [acc('a')],
+      post_comments: [
+        { social_account_id: 'a', brand_id: 'b-a', external_comment_id: 'c_old', external_post_id: 'p1', text: 'precio', is_own: false, status: 'new', notified_at: null },
+      ],
+    })
+    const r = reader([post('p1', 4)], {
+      p1: [
+        comment('c_old', 2, { text: 'precio' }),
+        comment('r_old', 1, { parentExternalId: 'c_old', isOwn: true, text: 'Te mandé DM' }),
+        comment('c_new', 1, { text: 'info' }),
+        comment('r_new', 0.5, { parentExternalId: 'c_new', isOwn: true, text: 'Listo!' }),
+      ],
+    })
+    await run(dbState.db, r)
+    const oldRow = dbState.data.post_comments!.find((c) => c.external_comment_id === 'c_old')
+    const newRow = dbState.data.post_comments!.find((c) => c.external_comment_id === 'c_new')
+    expect(oldRow?.status).toBe('answered')
+    expect(newRow?.status).toBe('answered')
+    expect(newRow?.notified_at).not.toBeNull()
+  })
 })

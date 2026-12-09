@@ -109,9 +109,12 @@ async function saveComments(db: Db, account: CommentsAccount, postId: string, co
 
   const stamp = now.toISOString()
   const firstFill = account.comments_synced_at === null
+  // Si la marca ya respondió directo en la red, el comentario padre entra como respondido (ni sin leer ni dispara regla).
+  const ownRepliedParents = new Set(unique.filter((c) => c.isOwn && c.parentExternalId).map((c) => c.parentExternalId!))
   const rows = unique.filter((c) => !known.has(c.externalId)).map((c) => {
     // Un orgánico viejo que se promociona trae comentarios antiguos no vistos: tampoco son nuevos.
     const old = (firstRead || isAd) && now.getTime() - Date.parse(c.commentedAt) > ALREADY_READ_MS
+    const answeredByBrand = !c.isOwn && ownRepliedParents.has(c.externalId)
     return {
       social_account_id: account.id,
       brand_id: account.brand_id,
@@ -123,14 +126,27 @@ async function saveComments(db: Db, account: CommentsAccount, postId: string, co
       commented_at: c.commentedAt,
       is_own: c.isOwn,
       // Sin esto la bandeja empezaría con cientos sin leer y el notificador con cientos de avisos.
-      status: c.isOwn || old ? 'read' : 'new',
-      notified_at: c.isOwn || old || (firstRead && firstFill) ? stamp : null,
+      status: c.isOwn || old ? 'read' : answeredByBrand ? 'answered' : 'new',
+      replied_at: answeredByBrand ? stamp : null,
+      notified_at: c.isOwn || old || answeredByBrand || (firstRead && firstFill) ? stamp : null,
       synced_at: stamp,
     }
   })
   if (rows.length) {
     // ignoreDuplicates: si la respuesta se guardó mientras se leía, no se pisa su estado.
     const { error } = await db.from('post_comments').upsert(rows, { onConflict: 'social_account_id,external_comment_id', ignoreDuplicates: true })
+    if (error) throw error
+  }
+  // Comentarios ya guardados como 'new' que recibieron una respuesta propia directo en la red pasan a 'answered'.
+  const existingReplied = [...ownRepliedParents].filter((id) => known.has(id))
+  for (let i = 0; i < existingReplied.length; i += ID_CHUNK) {
+    const { error } = await db
+      .from('post_comments')
+      .update({ status: 'answered', replied_at: stamp, notified_at: stamp })
+      .eq('social_account_id', account.id)
+      .eq('is_own', false)
+      .eq('status', 'new')
+      .in('external_comment_id', existingReplied.slice(i, i + ID_CHUNK))
     if (error) throw error
   }
   for (const comment of unique) {
