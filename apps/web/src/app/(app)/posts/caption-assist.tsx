@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { Check, RefreshCw, Sparkles, X } from 'lucide-react'
-import { Button, Notice, Textarea } from '@/components/ui'
+import { Button, Notice, Textarea, useConfirm } from '@/components/ui'
 import type { CaptionMode } from '@/lib/posts/caption-ai'
 import { cn } from '@/lib/ui/cn'
 import { suggestCaption } from './caption-ai-actions'
@@ -20,6 +20,7 @@ export function CaptionAssist({ brandId, postId, text, mediaIds, contentType, ne
   onPick: (caption: string) => void
   onClose: () => void
 }) {
+  const { confirm } = useConfirm()
   const hasText = text.trim().length > 0
   const [mode, setMode] = useState<CaptionMode>('new')
   const [topic, setTopic] = useState(notionTitle ?? '')
@@ -37,8 +38,15 @@ export function CaptionAssist({ brandId, postId, text, mediaIds, contentType, ne
     })
   }
 
-  function pick(option: string) {
-    if (hasText && option !== text && !confirm('¿Reemplazar tu texto con esta opción?')) return
+  async function pick(option: string) {
+    if (hasText && option !== text) {
+      const ok = await confirm({
+        title: '¿Reemplazar tu texto?',
+        message: 'Se sustituirá el copy actual con esta propuesta generada por IA.',
+        confirmLabel: 'Reemplazar texto',
+      })
+      if (!ok) return
+    }
     onPick(option)
     onClose()
   }

@@ -3,16 +3,23 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCheck } from 'lucide-react'
-import { Button } from '@/components/ui'
+import { Button, useConfirm } from '@/components/ui'
 import { markAllCommentsRead } from './actions'
 
 export function MarkAllReadButton({ brandId, network, scopeLabel }: { brandId: string | null; network: string | null; scopeLabel: string }) {
   const router = useRouter()
+  const { confirm } = useConfirm()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
 
-  function onClick() {
-    if (!confirm(`¿Marcar como leídos todos los comentarios nuevos de ${scopeLabel}? No se borran; siguen visibles en "Todos".`)) return
+  async function onClick() {
+    const ok = await confirm({
+      title: '¿Marcar todos como leídos?',
+      message: 'El contador de nuevos se reiniciará para este filtro. Los comentarios no se borran y siguen visibles en "Todos".',
+      details: [{ label: 'Filtro', value: scopeLabel }],
+      confirmLabel: 'Marcar como leídos',
+    })
+    if (!ok) return
     setError(null)
     start(async () => {
       const res = await markAllCommentsRead({ brandId, network })

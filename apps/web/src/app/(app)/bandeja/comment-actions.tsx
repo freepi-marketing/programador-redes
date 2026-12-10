@@ -3,12 +3,13 @@
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Reply, Send } from 'lucide-react'
-import { Button, Notice, Textarea } from '@/components/ui'
+import { Button, Notice, Textarea, useConfirm } from '@/components/ui'
 import { markCommentRead, sendCommentReply } from './actions'
 
 /** Responder y marcar como leído. Nada sale sin el clic de una persona. */
 export function CommentActions({ commentId, isNew, answered, limit }: { commentId: string; isNew: boolean; answered: boolean; limit: number }) {
   const router = useRouter()
+  const { confirm } = useConfirm()
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -23,9 +24,17 @@ export function CommentActions({ commentId, isNew, answered, limit }: { commentI
   const length = text.trim().length
   const tooLong = length > limit
 
-  function send() {
+  async function send() {
     if (sending.current || !length || tooLong) return
-    if (again && !confirm('Este comentario ya tiene respuesta. ¿Publicar otra respuesta?')) return
+    if (again) {
+      const ok = await confirm({
+        title: '¿Publicar otra respuesta?',
+        message: 'Este comentario ya tiene una respuesta previa.',
+        details: [{ label: 'Texto', value: text.trim().slice(0, 100) }],
+        confirmLabel: 'Enviar otra respuesta',
+      })
+      if (!ok) return
+    }
     sending.current = true
     setError(null)
     setNotice(null)

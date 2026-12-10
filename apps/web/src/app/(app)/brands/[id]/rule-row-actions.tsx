@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { ArrowDown, ArrowUp, Copy, History } from 'lucide-react'
-import { Button, ButtonLink } from '@/components/ui'
+import { Button, ButtonLink, useConfirm } from '@/components/ui'
 import { deleteRule, duplicateRule, enqueueBackfillRule, moveRule, previewBackfillRule, setRuleEnabled } from './auto-reply-actions'
 
 export function RuleRowActions({ brandId, ruleId, name, enabled, first, last }: {
@@ -13,6 +13,7 @@ export function RuleRowActions({ brandId, ruleId, name, enabled, first, last }: 
   first: boolean
   last: boolean
 }) {
+  const { confirm } = useConfirm()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
@@ -34,7 +35,17 @@ export function RuleRowActions({ brandId, ruleId, name, enabled, first, last }: 
       const total = prev.count ?? 0
       if (!total) { setNotice('No hay comentarios recientes sin responder que coincidan.'); return }
       const batch = Math.min(total, 25)
-      if (!confirm(`Hay ${total} ${total === 1 ? 'comentario reciente sin responder' : 'comentarios recientes sin responder'} para “${name}”. ¿Encolar un lote seguro de ${batch} ahora?`)) return
+      const ok = await confirm({
+        title: '¿Encolar comentarios recientes?',
+        message: 'Se enviarán solo a comentarios sin respuesta previa de la marca (últimos 7 días), en un lote seguro para respetar los límites de Meta.',
+        details: [
+          { label: 'Regla', value: name },
+          { label: 'Coinciden', value: `${total} ${total === 1 ? 'comentario' : 'comentarios'}` },
+          { label: 'Lote ahora', value: `${batch} ${batch === 1 ? 'comentario' : 'comentarios'}` },
+        ],
+        confirmLabel: `Encolar ${batch}`,
+      })
+      if (!ok) return
       const res = await enqueueBackfillRule(brandId, ruleId)
       if (res.error) setError(res.error)
       else setNotice(`Se encolaron ${res.queued ?? 0}.${res.remaining ? ` Quedan ${res.remaining} para otro lote.` : ''}`)
@@ -57,7 +68,16 @@ export function RuleRowActions({ brandId, ruleId, name, enabled, first, last }: 
         size="sm"
         variant="danger"
         disabled={pending}
-        onClick={() => { if (confirm(`¿Borrar la regla “${name}”?`)) run(() => deleteRule(brandId, ruleId)) }}
+        onClick={async () => {
+          const ok = await confirm({
+            title: '¿Borrar regla?',
+            message: 'Esta regla se eliminará y dejará de responder comentarios nuevos.',
+            details: [{ label: 'Regla', value: name }],
+            confirmLabel: 'Borrar regla',
+            tone: 'danger',
+          })
+          if (ok) run(() => deleteRule(brandId, ruleId))
+        }}
       >
         Borrar
       </Button>

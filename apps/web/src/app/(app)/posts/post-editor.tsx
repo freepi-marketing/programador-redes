@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CircleAlert, Images, Rocket, Save, Send, Sparkles, TriangleAlert, Upload } from 'lucide-react'
 import { DEFAULT_TIKTOK_OPTIONS, type Format, type ReelCover, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
-import { Button, Field, Input, Notice, Select, Textarea } from '@/components/ui'
+import { Button, Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
 import type { NotionContext } from '@/lib/notion/mapping'
@@ -103,6 +103,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [gapHours, setGapHours] = useState(2)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmNow, setConfirmNow] = useState(false)
+  const { confirm } = useConfirm()
   const [serverIssues, setServerIssues] = useState<Record<string, Issue[]>>({})
 
   const { uploads, busy, upload, dismiss } = useDirectUpload(brand.id, (item, localUrl) => {
@@ -225,8 +226,15 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       return without
     })
 
-  function submit(intent: 'draft' | 'schedule' | 'now', confirmedNow = false) {
-    if (lostResponse && !confirm('Puede que lo anterior ya se haya guardado. ¿Ya revisaste el calendario?')) return
+  async function submit(intent: 'draft' | 'schedule' | 'now', confirmedNow = false) {
+    if (lostResponse) {
+      const ok = await confirm({
+        title: '¿Volver a enviar?',
+        message: 'Puede que el intento anterior ya se haya guardado. Revisa el calendario antes de continuar para no duplicar.',
+        confirmLabel: 'Ya revisé, continuar',
+      })
+      if (!ok) return
+    }
     setLostResponse(false)
     // Los archivos se guardan con cada cuenta: sin cuentas se perderían.
     if (enabledTargets.length === 0 && mediaIds.length > 0) {
@@ -235,7 +243,18 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
     }
     // Una cuenta que no publica el tipo elegido se queda fuera: se avisa en vez de quitarla en silencio.
     const left = active.filter((a) => batches.some((b) => !formatFor(a.network, b.contentType)))
-    if (intent === 'draft' && left.length && !confirm(`${left.map((a) => a.display_name).join(', ')} no ${left.length === 1 ? 'publica' : 'publican'} "${CONTENT_TYPE_LABEL[effectiveType]}". ¿Guardar el borrador sin ${left.length === 1 ? 'esa cuenta' : 'esas cuentas'}?`)) return
+    if (intent === 'draft' && left.length) {
+      const ok = await confirm({
+        title: 'Cuentas excluidas del borrador',
+        message: `El formato "${CONTENT_TYPE_LABEL[effectiveType]}" no aplica en ${left.length === 1 ? 'esta cuenta' : 'estas cuentas'}. ¿Guardar el borrador sin ${left.length === 1 ? 'ella' : 'ellas'}?`,
+        details: [
+          { label: 'Formato', value: CONTENT_TYPE_LABEL[effectiveType] },
+          { label: 'Quedan fuera', value: left.map((a) => a.display_name).join(', ') },
+        ],
+        confirmLabel: 'Guardar borrador',
+      })
+      if (!ok) return
+    }
     if (intent === 'now' && !confirmedNow) {
       setConfirmNow(true)
       return
@@ -570,7 +589,26 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         <Input inline type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} aria-label="Fecha y hora" />
         <span className="text-meta text-muted">Hora de {brand.name} ({brand.timezone})</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {onCancel && <Button variant="ghost" onClick={() => (!dirty || confirm(DISCARD_PROMPT)) && onCancel()}>Cancelar</Button>}
+          {onCancel && (
+            <Button
+              variant="ghost"
+              onClick={async () => {
+                if (dirty) {
+                  const ok = await confirm({
+                    title: '¿Cerrar sin guardar?',
+                    message: 'Se perderán los cambios que no hayas guardado en esta publicación.',
+                    details: [{ label: 'Marca', value: brand.name }],
+                    confirmLabel: 'Cerrar sin guardar',
+                    tone: 'danger',
+                  })
+                  if (!ok) return
+                }
+                onCancel()
+              }}
+            >
+              Cancelar
+            </Button>
+          )}
           <Button disabled={pending || busy} onClick={() => submit('draft')}>
             <Save aria-hidden />{isSeparate ? `Guardar ${selectedMedia.length} borradores` : 'Guardar borrador'}
           </Button>

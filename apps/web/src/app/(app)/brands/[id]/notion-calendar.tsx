@@ -2,18 +2,25 @@
 
 import { useActionState, useState, useTransition } from 'react'
 import { ExternalLink, Trash2 } from 'lucide-react'
-import { Button, Card, Field, Input, Notice } from '@/components/ui'
+import { Button, Card, Field, Input, Notice, useConfirm } from '@/components/ui'
 import { notionPageUrl } from '@/lib/notion/mapping'
 import { linkNotionCalendar, unlinkNotionCalendar, type NotionLinkState } from './notion-actions'
 
 export function NotionCalendar({ brandId, calendarId, configured }: { brandId: string; calendarId: string | null; configured: boolean }) {
+  const { confirm } = useConfirm()
   const [state, action, saving] = useActionState<NotionLinkState, FormData>(linkNotionCalendar.bind(null, brandId), {})
   const [removed, setRemoved] = useState<NotionLinkState | null>(null)
   const [removing, startRemove] = useTransition()
   const shown = removed ?? state
 
-  function remove() {
-    if (!confirm('¿Quitar el calendario de esta marca? Los borradores ya traídos se quedan.')) return
+  async function remove() {
+    const ok = await confirm({
+      title: '¿Desligar calendario de Notion?',
+      message: 'Los borradores que ya trajiste se quedan intactos en el Planner.',
+      confirmLabel: 'Quitar calendario',
+      tone: 'danger',
+    })
+    if (!ok) return
     startRemove(async () => setRemoved(await unlinkNotionCalendar(brandId)))
   }
 

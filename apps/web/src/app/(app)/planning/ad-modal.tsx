@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ExternalLink, Megaphone } from 'lucide-react'
-import { Field, Input, Notice, Select, Textarea } from '@/components/ui'
+import { Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
 import { Modal } from '@/components/ui/modal'
 import { AD_BUDGET_LABEL, AD_OBJECTIVE_LABEL, AD_OBJECTIVES, AD_STATUS_LABEL, AD_STATUSES, type AdBudgetType } from '@/lib/planning/constants'
 import type { AdForm } from '@/lib/planning/form-values'
@@ -71,10 +71,19 @@ export function AdModal({ closeHref, initial, brands, campaigns, team, adAccount
       if (r.id && !v.id) set('id', r.id)
     })
   }
-  function remove() {
-    if (!v.id || !confirm('¿Borrar este anuncio planeado? No se toca nada en Meta.')) return
+  const { confirm } = useConfirm()
+  async function remove() {
+    if (!v.id) return
+    const ok = await confirm({
+      title: '¿Borrar anuncio planeado?',
+      message: 'Se eliminará solo de la planeación; no se toca nada en Meta Ads.',
+      details: v.name ? [{ label: 'Anuncio', value: v.name }] : undefined,
+      confirmLabel: 'Borrar anuncio',
+      tone: 'danger',
+    })
+    if (!ok) return
     start(async () => {
-      const r = await deleteAd(v.id)
+      const r = await deleteAd(v.id!)
       if (r.ok) finish()
       else setError(r.error)
     })

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/ui/cn'
+import { useConfirm } from './confirm-dialog'
 
 const SIZE = { lg: 'md:max-w-6xl', md: 'md:max-w-3xl', sm: 'md:max-w-md' } as const
 
@@ -21,8 +22,18 @@ export function Modal({ title, header, size = 'lg', onClose, children }: {
   children: React.ReactNode
 }) {
   const panel = useRef<HTMLDivElement>(null)
-  const tryClose = () => {
-    if (panel.current?.querySelector('[data-dirty="true"]') && !confirm(DISCARD_PROMPT)) return
+  const { confirm } = useConfirm()
+  const tryClose = async () => {
+    if (panel.current?.querySelector('[data-dirty="true"]')) {
+      const ok = await confirm({
+        title: '¿Cerrar sin guardar?',
+        message: 'Se perderán los cambios que no hayas guardado.',
+        details: [{ label: 'Ventana', value: title }],
+        confirmLabel: 'Cerrar sin guardar',
+        tone: 'danger',
+      })
+      if (!ok) return
+    }
     onClose()
   }
   const closeRef = useRef(tryClose)

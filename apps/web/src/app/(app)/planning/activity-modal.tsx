@@ -3,7 +3,7 @@
 import { useCallback, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckSquare, Users, Video } from 'lucide-react'
-import { Button, Field, Input, Select, Textarea } from '@/components/ui'
+import { Button, Field, Input, Select, Textarea, useConfirm } from '@/components/ui'
 import { Modal } from '@/components/ui/modal'
 import { ACTIVITY_KIND_LABEL, ACTIVITY_KINDS, RECURRENCE_LABEL, RECURRENCES, type ActivityKind } from '@/lib/planning/constants'
 import type { ActivityForm } from '@/lib/planning/form-values'
@@ -46,10 +46,19 @@ export function ActivityModal({ closeHref, initial, brands, campaigns, team }: {
       if (r.id && !v.id) set('id', r.id)
     })
   }
-  function remove() {
-    if (!v.id || !confirm(v.recurrence === 'none' ? '¿Borrar esta actividad?' : '¿Borrar esta actividad? Se borra toda la serie.')) return
+  const { confirm } = useConfirm()
+  async function remove() {
+    if (!v.id) return
+    const ok = await confirm({
+      title: v.recurrence === 'none' ? '¿Borrar actividad?' : '¿Borrar toda la serie?',
+      message: v.recurrence === 'none' ? 'Se eliminará esta actividad de la planeación.' : 'Esta actividad se repite: se borrará la serie completa.',
+      details: v.title ? [{ label: 'Actividad', value: v.title }] : undefined,
+      confirmLabel: 'Borrar actividad',
+      tone: 'danger',
+    })
+    if (!ok) return
     start(async () => {
-      const r = await deleteActivity(v.id)
+      const r = await deleteActivity(v.id!)
       if (r.ok) finish()
       else setError(r.error)
     })

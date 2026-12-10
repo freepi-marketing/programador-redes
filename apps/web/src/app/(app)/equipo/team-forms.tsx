@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from 'react'
 import { UserMinus } from 'lucide-react'
-import { Badge, Button, Field, Input, Notice } from '@/components/ui'
+import { Badge, Button, Field, Input, Notice, useConfirm } from '@/components/ui'
 import { addTeamMember, removeTeamMember, type TeamFormState } from './actions'
 
 export function AddMemberForm() {
@@ -23,6 +23,7 @@ export function AddMemberForm() {
 }
 
 export function RemoveMemberButton({ email, name }: { email: string; name: string }) {
+  const { confirm } = useConfirm()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   return (
@@ -33,7 +34,19 @@ export function RemoveMemberButton({ email, name }: { email: string; name: strin
         variant="ghost"
         className="text-muted hover:bg-danger-soft hover:text-danger-text"
         disabled={pending}
-        onClick={() => confirm(`¿Quitar el acceso de ${name}?`) && start(async () => setError((await removeTeamMember(email)).error ?? null))}
+        onClick={async () => {
+          const ok = await confirm({
+            title: '¿Quitar acceso al equipo?',
+            message: 'Esta persona ya no podrá iniciar sesión en el Planner.',
+            details: [
+              { label: 'Miembro', value: name },
+              { label: 'Correo', value: email },
+            ],
+            confirmLabel: 'Quitar acceso',
+            tone: 'danger',
+          })
+          if (ok) start(async () => setError((await removeTeamMember(email)).error ?? null))
+        }}
       >
         <UserMinus aria-hidden />Quitar
       </Button>

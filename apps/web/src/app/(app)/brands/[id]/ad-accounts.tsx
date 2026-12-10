@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { Trash2 } from 'lucide-react'
-import { Badge, Button, ListRow } from '@/components/ui'
+import { Badge, Button, ListRow, useConfirm } from '@/components/ui'
 import { accountState, timeAgo } from '@/lib/planning/results'
 import { removeAdAccount } from './ad-account-actions'
 
@@ -18,6 +18,7 @@ export interface AdAccountView {
 }
 
 export function AdAccountsList({ brandId, accounts, nowIso }: { brandId: string; accounts: AdAccountView[]; nowIso: string }) {
+  const { confirm } = useConfirm()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const now = new Date(nowIso)
@@ -40,7 +41,19 @@ export function AdAccountsList({ brandId, accounts, nowIso }: { brandId: string;
                       size="sm"
                       variant="danger"
                       disabled={pending}
-                      onClick={() => confirm(`¿Quitar la cuenta ${a.name}? Los anuncios ligados se quedan sin cuenta.`) && start(async () => setError((await removeAdAccount(brandId, a.id)).error ?? null))}
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: '¿Quitar cuenta publicitaria?',
+                          message: 'Los anuncios ligados se quedarán sin cuenta publicitaria asociada.',
+                          details: [
+                            { label: 'Cuenta', value: a.name },
+                            { label: 'ID', value: a.externalId },
+                          ],
+                          confirmLabel: 'Quitar cuenta',
+                          tone: 'danger',
+                        })
+                        if (ok) start(async () => setError((await removeAdAccount(brandId, a.id)).error ?? null))
+                      }}
                     >
                       <Trash2 aria-hidden /><span className="sr-only sm:not-sr-only">Quitar</span>
                     </Button>

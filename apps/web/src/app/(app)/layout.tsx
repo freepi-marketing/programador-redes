@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { parseSidebarCollapsed, parseTheme, SIDEBAR_COOKIE, THEME_COOKIE } from '@/lib/theme'
 import { dayKeyInTz, TEAM_TZ } from '@/lib/time'
 import { gridRangeIso } from '@/lib/ui/day'
+import { ConfirmProvider } from '@/components/ui'
 import { MobileTabBar } from './mobile-tabbar'
 import { Sidebar } from './sidebar'
 
@@ -32,22 +33,24 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const collapsed = parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)
 
   return (
-    <div className="flex min-h-screen gap-3 p-3">
-      {/* useSearchParams en el sidebar necesita Suspense. */}
-      <Suspense fallback={<div className={collapsed ? 'hidden w-16 shrink-0 md:block' : 'hidden w-64 shrink-0 md:block'} />}>
-        <Sidebar
-          email={user.email ?? ''}
-          pending={pending}
-          newComments={newComments}
-          brands={brands.map((b) => ({ id: b.id, name: b.name, color: b.color }))}
-          theme={theme}
-          initialCollapsed={collapsed}
-          calendar={{ year: year!, month: month!, days: postDays }}
-          storageBytes={storageBytes}
-        />
-      </Suspense>
-      <main className="min-w-0 flex-1 px-1 pb-24 pt-2 md:px-4 md:pb-8">{children}</main>
-      <MobileTabBar pending={pending} newComments={newComments} theme={theme} />
-    </div>
+    <ConfirmProvider>
+      <div className="flex min-h-screen gap-3 p-3">
+        {/* useSearchParams en el sidebar necesita Suspense. */}
+        <Suspense fallback={<div className={collapsed ? 'hidden w-16 shrink-0 md:block' : 'hidden w-64 shrink-0 md:block'} />}>
+          <Sidebar
+            email={user.email ?? ''}
+            pending={pending}
+            newComments={newComments}
+            brands={brands.map((b) => ({ id: b.id, name: b.name, color: b.color }))}
+            theme={theme}
+            initialCollapsed={collapsed}
+            calendar={{ year: year!, month: month!, days: postDays }}
+            storageBytes={storageBytes}
+          />
+        </Suspense>
+        <main className="min-w-0 flex-1 px-1 pb-24 pt-2 md:px-4 md:pb-8">{children}</main>
+        <MobileTabBar pending={pending} newComments={newComments} theme={theme} />
+      </div>
+    </ConfirmProvider>
   )
 }

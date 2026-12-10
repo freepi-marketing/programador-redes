@@ -4,7 +4,7 @@ import { useCallback, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Flag, Megaphone } from 'lucide-react'
-import { Card, Field, Input, Notice, Select, Textarea } from '@/components/ui'
+import { Card, Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
 import { Modal } from '@/components/ui/modal'
 import { CAMPAIGN_STATUS_LABEL, CAMPAIGN_STATUSES, mxn } from '@/lib/planning/constants'
 import type { CampaignForm } from '@/lib/planning/form-values'
@@ -47,10 +47,19 @@ export function CampaignModal({ closeHref, initial, brands, team, contents }: {
       if (r.id && !v.id) set('id', r.id)
     })
   }
-  function remove() {
-    if (!v.id || !confirm('¿Borrar esta campaña? Sus publicaciones, actividades y anuncios se quedan, pero sin campaña.')) return
+  const { confirm } = useConfirm()
+  async function remove() {
+    if (!v.id) return
+    const ok = await confirm({
+      title: '¿Borrar campaña?',
+      message: 'Sus publicaciones, actividades y anuncios se quedan intactos, pero sin campaña ligada.',
+      details: v.name ? [{ label: 'Campaña', value: v.name }] : undefined,
+      confirmLabel: 'Borrar campaña',
+      tone: 'danger',
+    })
+    if (!ok) return
     start(async () => {
-      const r = await deleteCampaign(v.id)
+      const r = await deleteCampaign(v.id!)
       if (r.ok) finish()
       else setError(r.error)
     })

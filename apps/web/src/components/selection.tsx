@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Check, ListChecks, Trash2, X } from 'lucide-react'
-import { Button, Notice } from '@/components/ui'
+import { Button, Notice, useConfirm } from '@/components/ui'
 import { cn } from '@/lib/ui/cn'
 import { trashMany } from '@/app/(app)/posts/actions'
 
@@ -75,17 +75,27 @@ export function Selectable({ postId, disabled, children }: { postId: string; dis
 function SelectionBar() {
   const s = useContext(Ctx)!
   const router = useRouter()
+  const { confirm } = useConfirm()
   const [pending, start] = useTransition()
   const [failed, setFailed] = useState<{ postId: string; error: string }[]>([])
   const ids = [...s.selected]
   if (!s.active && !failed.length) return null
-  const run = () => start(async () => {
-    if (!confirm(`¿Mandar ${ids.length === 1 ? '1 publicación' : `${ids.length} publicaciones`} a la papelera? Lo programado deja de estar programado. Se pueden restaurar durante 30 días.`)) return
-    const r = await trashMany(ids)
-    setFailed(r.failed)
-    s.setActive(false)
-    router.refresh()
-  })
+  const run = async () => {
+    const ok = await confirm({
+      title: `¿Mandar ${ids.length === 1 ? '1 publicación' : `${ids.length} publicaciones`} a la papelera?`,
+      message: 'Lo programado deja de estar programado. Se pueden restaurar durante 30 días.',
+      details: [{ label: 'Seleccionadas', value: `${ids.length} ${ids.length === 1 ? 'publicación' : 'publicaciones'}` }],
+      confirmLabel: 'Mandar a la papelera',
+      tone: 'danger',
+    })
+    if (!ok) return
+    start(async () => {
+      const r = await trashMany(ids)
+      setFailed(r.failed)
+      s.setActive(false)
+      router.refresh()
+    })
+  }
   return (
     <div className="fixed inset-x-4 bottom-20 z-30 mx-auto max-w-xl space-y-2 rounded-[14px] border border-line bg-surface p-3 shadow-lg md:bottom-6">
       {s.active && (

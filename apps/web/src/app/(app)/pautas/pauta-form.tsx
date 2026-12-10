@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Download, Save, Trash2 } from 'lucide-react'
-import { Button, Card, Field, Input, Notice, Select } from '@/components/ui'
+import { Button, Card, Field, Input, Notice, Select, useConfirm } from '@/components/ui'
 import { suggestedBudget } from '@/lib/pautas/calc'
 import { guessBrand } from '@/lib/pautas/from-meta'
 import type { CampaignChoice } from '@/lib/pautas/queries'
@@ -118,8 +118,17 @@ export function PautaForm({ initial, brands, balances, choices }: {
     })
   }
 
-  function remove() {
-    if (!f.id || !confirm('¿Eliminar esta pauta? No se puede deshacer.')) return
+  const { confirm } = useConfirm()
+  async function remove() {
+    if (!f.id) return
+    const ok = await confirm({
+      title: '¿Eliminar pauta?',
+      message: 'Se borrará del registro de Pautas y no se puede deshacer (no toca campañas en Meta).',
+      details: f.name ? [{ label: 'Pauta', value: f.name }] : undefined,
+      confirmLabel: 'Eliminar pauta',
+      tone: 'danger',
+    })
+    if (!ok) return
     startTransition(async () => {
       const result = await deletePauta(f.id!)
       if (!result.ok) return setError(result.error ?? 'No se pudo eliminar.')

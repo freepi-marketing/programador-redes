@@ -3,20 +3,29 @@
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Trash2 } from 'lucide-react'
+import { useConfirm } from '@/components/ui'
 import { deleteMediaAsset } from './actions'
 
 export function DeleteMediaButton({ assetId, name }: { assetId: string; name: string }) {
   const router = useRouter()
+  const { confirm, alert } = useConfirm()
   const [pending, start] = useTransition()
   return (
     <button
       type="button"
       disabled={pending}
-      onClick={() => {
-        if (!confirm(`¿Borrar "${name}"? No se puede deshacer.`)) return
+      onClick={async () => {
+        const ok = await confirm({
+          title: '¿Borrar archivo?',
+          message: 'Se eliminará de la biblioteca y no se puede deshacer.',
+          details: [{ label: 'Archivo', value: name }],
+          confirmLabel: 'Borrar archivo',
+          tone: 'danger',
+        })
+        if (!ok) return
         start(async () => {
           const r = await deleteMediaAsset(assetId)
-          if ('error' in r) alert(r.error)
+          if ('error' in r) await alert({ title: 'No se pudo borrar', message: r.error, details: [{ label: 'Archivo', value: name }] })
           else router.refresh()
         })
       }}

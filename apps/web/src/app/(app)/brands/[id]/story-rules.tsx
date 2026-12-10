@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { Badge, Button, Card, Field, Input, Notice, Select, Textarea } from '@/components/ui'
+import { Badge, Button, Card, Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
 import {
   DM_BUTTON_TEXT_LIMIT,
   DM_BUTTON_TITLE_LIMIT,
@@ -110,6 +110,7 @@ function StoryRuleForm({ brandId, initial, onDone }: { brandId: string; initial?
 }
 
 export function StoryRules({ brandId, rules }: { brandId: string; rules: StoryRuleRow[] }) {
+  const { confirm } = useConfirm()
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [pending, start] = useTransition()
@@ -172,8 +173,18 @@ export function StoryRules({ brandId, rules }: { brandId: string; rules: StoryRu
                         variant="ghost"
                         disabled={pending}
                         aria-label={`Borrar ${r.name}`}
-                        onClick={() => {
-                          if (!confirm(`¿Borrar la regla de historia “${r.name}”?`)) return
+                        onClick={async () => {
+                          const ok = await confirm({
+                            title: '¿Borrar regla de historia?',
+                            message: 'Dejará de responder automáticamente a nuevas historias.',
+                            details: [
+                              { label: 'Regla', value: r.name },
+                              { label: 'Disparador', value: triggerLabel(r.trigger_type) },
+                            ],
+                            confirmLabel: 'Borrar regla',
+                            tone: 'danger',
+                          })
+                          if (!ok) return
                           start(async () => {
                             setError(null)
                             const res = await deleteStoryRule(brandId, r.id)

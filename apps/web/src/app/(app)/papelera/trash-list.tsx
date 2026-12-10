@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArchiveRestore, Trash2 } from 'lucide-react'
-import { BrandDot, Button, Card, Notice, StatusBadge } from '@/components/ui'
+import { BrandDot, Button, Card, Notice, StatusBadge, useConfirm } from '@/components/ui'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import type { TargetStatus } from '@/lib/posts/status'
 import type { TrashItem } from '@/lib/posts/trash'
@@ -17,6 +17,7 @@ const day = (ms: number) => new Intl.DateTimeFormat('es-MX', { day: 'numeric', m
 
 export function TrashList({ items }: { items: (TrashItem & { brand: BrandLite | null })[] }) {
   const router = useRouter()
+  const { confirm } = useConfirm()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const run = (fn: () => Promise<ActionResult>) => start(async () => {
@@ -63,7 +64,19 @@ export function TrashList({ items }: { items: (TrashItem & { brand: BrandLite | 
                       size="sm"
                       variant="danger"
                       disabled={pending}
-                      onClick={() => confirm('Se borra para siempre del Planner. Lo que se publicó no cambia en las redes. ¿Seguir?') && run(() => purgeFromTrash(item.postId))}
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: '¿Eliminar para siempre?',
+                          message: 'Se borra definitivamente del Planner. Lo que ya se publicó no cambia en las redes.',
+                          details: [
+                            ...(item.brand ? [{ label: 'Marca', value: item.brand.name }] : []),
+                            { label: 'Publicación', value: (item.title || item.caption || 'Sin texto').slice(0, 80) },
+                          ],
+                          confirmLabel: 'Eliminar ya',
+                          tone: 'danger',
+                        })
+                        if (ok) run(() => purgeFromTrash(item.postId))
+                      }}
                     >
                       <Trash2 aria-hidden />Eliminar ya
                     </Button>
