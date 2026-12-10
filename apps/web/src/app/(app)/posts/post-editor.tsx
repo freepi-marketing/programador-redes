@@ -27,6 +27,7 @@ import { CollaboratorsField } from './collaborators-field'
 import { CoverField } from './cover-field'
 import { collaboratorSuggestions, refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
+import { PublishNowModal } from './publish-now-modal'
 import { UPLOAD_ACCEPT, useDirectUpload } from './use-direct-upload'
 
 export interface EditorInitial {
@@ -101,6 +102,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
   const [separate, setSeparate] = useState(false)
   const [gapHours, setGapHours] = useState(2)
   const [message, setMessage] = useState<string | null>(null)
+  const [confirmNow, setConfirmNow] = useState(false)
   const [serverIssues, setServerIssues] = useState<Record<string, Issue[]>>({})
 
   const { uploads, busy, upload, dismiss } = useDirectUpload(brand.id, (item, localUrl) => {
@@ -223,7 +225,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
       return without
     })
 
-  function submit(intent: 'draft' | 'schedule' | 'now') {
+  function submit(intent: 'draft' | 'schedule' | 'now', confirmedNow = false) {
     if (lostResponse && !confirm('Puede que lo anterior ya se haya guardado. ¿Ya revisaste el calendario?')) return
     setLostResponse(false)
     // Los archivos se guardan con cada cuenta: sin cuentas se perderían.
@@ -234,7 +236,11 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
     // Una cuenta que no publica el tipo elegido se queda fuera: se avisa en vez de quitarla en silencio.
     const left = active.filter((a) => batches.some((b) => !formatFor(a.network, b.contentType)))
     if (intent === 'draft' && left.length && !confirm(`${left.map((a) => a.display_name).join(', ')} no ${left.length === 1 ? 'publica' : 'publican'} "${CONTENT_TYPE_LABEL[effectiveType]}". ¿Guardar el borrador sin ${left.length === 1 ? 'esa cuenta' : 'esas cuentas'}?`)) return
-    if (intent === 'now' && !confirm(`¿Publicar ahora en ${enabledTargets.length === 1 ? 'esta cuenta' : `estas ${enabledTargets.length} cuentas`}? Sale en un par de minutos.`)) return
+    if (intent === 'now' && !confirmedNow) {
+      setConfirmNow(true)
+      return
+    }
+    setConfirmNow(false)
     setMessage(null)
     setServerIssues({})
     const input: SaveInput = {
@@ -581,6 +587,22 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
         {initial.needsApproval && !isSeparate && <p className="w-full text-right text-meta text-muted">{NEEDS_APPROVAL_NOW}</p>}
         {!message && hasErrors && enabledTargets.length > 0 && <p className="w-full text-right text-meta text-muted">Corrige los avisos en rojo para poder programar.</p>}
       </footer>
+      {confirmNow && (
+        <PublishNowModal
+          brand={{ name: brand.name, color: brand.color }}
+          targets={enabledTargets.map((t) => ({
+            accountId: t.accountId,
+            network: t.network,
+            displayName: accounts.find((a) => a.id === t.accountId)?.display_name ?? t.accountId,
+            format: t.format,
+          }))}
+          caption={caption}
+          mediaCount={selectedMedia.length}
+          pending={pending}
+          onClose={() => setConfirmNow(false)}
+          onConfirm={() => submit('now', true)}
+        />
+      )}
     </div>
   )
 }
