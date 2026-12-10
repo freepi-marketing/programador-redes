@@ -291,6 +291,24 @@ export async function sendGraphReply(graph: GraphClient, network: 'instagram' | 
   return { externalId: id ?? null }
 }
 
+const isCommentGone = (err: unknown) => err instanceof GraphError && (err.status === 404 || (err.code === 100 && err.subcode === 33))
+
+/** Elimina un comentario en Instagram o Facebook. Si ya no existe en Meta, cuenta como eliminado. */
+export async function deleteGraphComment(graph: GraphClient, commentId: string, token: string): Promise<void> {
+  try {
+    await graph.delete<{ success?: boolean }>(commentId, { access_token: token })
+  } catch (err) {
+    if (isCommentGone(err)) return
+    throw err
+  }
+}
+
+/** Oculta o vuelve visible un comentario de terceros en Instagram (`hide`) o Facebook (`is_hidden`). */
+export async function hideGraphComment(graph: GraphClient, network: 'instagram' | 'facebook', commentId: string, hide: boolean, token: string): Promise<void> {
+  const param = network === 'instagram' ? { hide } : { is_hidden: hide }
+  await graph.post<{ success?: boolean }>(commentId, { ...param, access_token: token })
+}
+
 export async function sendTikTokReply(zernio: ZernioClient, reply: { accountId: string; postId: string; commentId: string; text: string; idempotencyKey: string }): Promise<SentReply> {
   return { externalId: await zernio.replyToComment(reply.postId, { accountId: reply.accountId, commentId: reply.commentId, message: reply.text }, reply.idempotencyKey) }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { http, HttpResponse } from 'msw'
-import { facebookComments, instagramComments, sendGraphReply, sendTikTokReply, tiktokComments } from '../../src/comments/readers'
+import { deleteGraphComment, facebookComments, hideGraphComment, instagramComments, sendGraphReply, sendTikTokReply, tiktokComments } from '../../src/comments/readers'
 import { COMMENT_TEXT_LIMIT } from '../../src/rules'
 import { createGraphClient, DEFAULT_GRAPH_VERSION, GraphError } from '../../src/meta/graph'
 import { createZernioClient, ZERNIO_API, ZernioError } from '../../src/zernio/client'
@@ -296,5 +296,47 @@ describe('publicaciones por id (anuncios)', () => {
   it('dueño de un medio de Instagram', async () => {
     server.use(http.get(`${G}/m1`, () => HttpResponse.json({ id: 'm1', owner: { id: 'ig9' } })))
     expect(await ig().ownerOf('m1')).toBe('ig9')
+  })
+})
+
+describe('Moderación de comentarios en Meta', () => {
+  it('elimina un comentario por DELETE con access_token', async () => {
+    let token: string | null = null
+    server.use(http.delete(`${G}/c1`, ({ request }) => {
+      token = new URL(request.url).searchParams.get('access_token')
+      return HttpResponse.json({ success: true })
+    }))
+    await deleteGraphComment(graph, 'c1', 'T')
+    expect(token).toBe('T')
+  })
+
+  it('si el comentario ya no existe en Meta (100/33 o 404), cuenta como eliminado', async () => {
+    server.use(
+      http.delete(`${G}/c-gone`, () => HttpResponse.json({ error: { code: 100, error_subcode: 33, message: 'missing' } }, { status: 400 })),
+      http.delete(`${G}/c-404`, () => HttpResponse.json({ error: { message: 'not found' } }, { status: 404 })),
+    )
+    await expect(deleteGraphComment(graph, 'c-gone', 'T')).resolves.toBeUndefined()
+    await expect(deleteGraphComment(graph, 'c-404', 'T')).resolves.toBeUndefined()
+  })
+
+  it('oculta en Instagram con hide=true y en Facebook con is_hidden=true', async () => {
+    const bodies: Record<string, string> = {}
+    server.use(
+      http.post(`${I}/ig-c1`, async ({ request }) => {
+        bodies.ig = await request.text()
+        return HttpResponse.json({ success: true })
+      }),
+      http.post(`${G}/fb-c1`, async ({ request }) => {
+        bodies.fb = await request.text()
+        return HttpResponse.json({ success: true })
+      }),
+    )
+    const direct = createGraphClient({ host: 'graph.instagram.com' })
+    await hideGraphComment(direct, 'instagram', 'ig-c1', true, 'T1')
+    await hideGraphComment(graph, 'facebook', 'fb-c1', true, 'T2')
+    expect(new URLSearchParams(bodies.ig).get('hide')).toBe('true')
+    expect(new URLSearchParams(bodies.ig).get('access_token')).toBe('T1')
+    expect(new URLSearchParams(bodies.fb).get('is_hidden')).toBe('true')
+    expect(new URLSearchParams(bodies.fb).get('access_token')).toBe('T2')
   })
 })

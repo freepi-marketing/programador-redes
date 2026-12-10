@@ -2,12 +2,36 @@
 
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Reply, Send } from 'lucide-react'
+import { Check, EyeOff, Reply, Send, Trash2 } from 'lucide-react'
 import { Button, Notice, Textarea, useConfirm } from '@/components/ui'
-import { markCommentRead, sendCommentReply } from './actions'
+import { deleteComment, hideComment, markCommentRead, sendCommentReply } from './actions'
 
-/** Responder y marcar como leído. Nada sale sin el clic de una persona. */
-export function CommentActions({ commentId, isNew, answered, limit }: { commentId: string; isNew: boolean; answered: boolean; limit: number }) {
+interface Props {
+  commentId: string
+  isOwn: boolean
+  isNew: boolean
+  answered: boolean
+  canReply: boolean
+  canModerate: boolean
+  limit: number | null
+  author: string
+  networkLabel: string
+  commentText: string
+}
+
+/** Responder, marcar como leído y moderar (ocultar / eliminar en Meta). Nada sale sin el clic de una persona. */
+export function CommentActions({
+  commentId,
+  isOwn,
+  isNew,
+  answered,
+  canReply,
+  canModerate,
+  limit,
+  author,
+  networkLabel,
+  commentText,
+}: Props) {
   const router = useRouter()
   const { confirm } = useConfirm()
   const [open, setOpen] = useState(false)
@@ -22,10 +46,12 @@ export function CommentActions({ commentId, isNew, answered, limit }: { commentI
   const sending = useRef(false)
 
   const length = text.trim().length
-  const tooLong = length > limit
+  const tooLong = limit !== null && length > limit
+  const trimmedComment = commentText.trim()
+  const snippet = trimmedComment.length > 100 ? `${trimmedComment.slice(0, 100)}…` : trimmedComment || 'Sin texto'
 
   async function send() {
-    if (sending.current || !length || tooLong) return
+    if (sending.current || !length || tooLong || !limit) return
     if (again) {
       const ok = await confirm({
         title: '¿Publicar otra respuesta?',
@@ -71,13 +97,98 @@ export function CommentActions({ commentId, isNew, answered, limit }: { commentI
     })
   }
 
+  async function onHide() {
+    if (sending.current) return
+    const ok = await confirm({
+      title: '¿Ocultar este comentario?',
+      message: 'Dejará de verse para el público en la publicación, aunque su autor seguirá viéndolo.',
+      details: [
+        { label: 'Autor', value: author },
+        { label: 'Red', value: networkLabel },
+        { label: 'Comentario', value: snippet },
+      ],
+      confirmLabel: 'Ocultar comentario',
+      tone: 'primary',
+    })
+    if (!ok) return
+    sending.current = true
+    setError(null)
+    setNotice(null)
+    start(async () => {
+      try {
+        const result = await hideComment(commentId)
+        if (result.ok) {
+          setNotice('Comentario oculto en la publicación.')
+          router.refresh()
+        } else {
+          setError(result.error)
+        }
+      } catch {
+        setError('No se pudo ocultar el comentario. Intenta de nuevo.')
+      } finally {
+        sending.current = false
+      }
+    })
+  }
+
+  async function onDelete() {
+    if (sending.current) return
+    const ok = await confirm({
+      title: isOwn ? '¿Eliminar esta respuesta de la marca?' : '¿Eliminar este comentario?',
+      message: 'Se borrará permanentemente de la publicación en la red y de la bandeja. Esta acción no se puede deshacer.',
+      details: [
+        { label: 'Autor', value: author },
+        { label: 'Red', value: networkLabel },
+        { label: 'Comentario', value: snippet },
+      ],
+      confirmLabel: 'Eliminar comentario',
+      tone: 'danger',
+    })
+    if (!ok) return
+    sending.current = true
+    setError(null)
+    setNotice(null)
+    start(async () => {
+      try {
+        const result = await deleteComment(commentId)
+        if (result.ok) {
+          router.refresh()
+        } else {
+          setError(result.error)
+        }
+      } catch {
+        setError('No se pudo eliminar el comentario. Intenta de nuevo.')
+      } finally {
+        sending.current = false
+      }
+    })
+  }
+
   return (
     <div className="mt-1.5 space-y-2">
       <div className="flex flex-wrap gap-1.5">
-        <Button size="sm" variant="ghost" onClick={() => setOpen(!open)} aria-expanded={open}><Reply aria-hidden />{again ? 'Responder otra vez' : 'Responder'}</Button>
-        {isNew && <Button size="sm" variant="ghost" disabled={pending} onClick={markRead}><Check aria-hidden />Marcar como leído</Button>}
+        {canReply && limit !== null && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setOpen(!open)} aria-expanded={open}>
+            <Reply aria-hidden />{again ? 'Responder otra vez' : 'Responder'}
+          </Button>
+        )}
+        {!isOwn && isNew && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={markRead}>
+            <Check aria-hidden />Marcar como leído
+          </Button>
+        )}
+        {canModerate && !isOwn && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={onHide}>
+            <EyeOff aria-hidden />Ocultar
+          </Button>
+        )}
+        {canModerate && (
+          <Button size="sm" variant="ghost" disabled={pending} onClick={onDelete} className="hover:text-danger-text">
+            <Trash2 aria-hidden />Eliminar
+          </Button>
+        )}
       </div>
-      {open && (
+      {open && limit !== null && (
         <div className="space-y-1.5">
           <Textarea
             rows={3}

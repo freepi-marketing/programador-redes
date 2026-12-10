@@ -17,15 +17,18 @@ import { createClient } from '@/lib/supabase/server'
 type Params = { marca?: string; red?: string; estado?: string; origen?: string }
 
 function Comment({ comment, network, now }: { comment: InboxComment; network: InboxAccount['network']; now: number }) {
-  const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT]
+  const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT] ?? null
   const auto = comment.isOwn ? null : autoStateLabel({ state: comment.autoState, ruleName: comment.autoRuleName, error: comment.autoError })
   const dm = comment.isOwn ? null : dmStateLabel({ state: comment.dmState, error: comment.dmError })
   // Una regla lo está respondiendo: responder a mano aquí daría una respuesta doble.
   const autoBusy = comment.autoState === 'queued' || comment.autoState === 'sending'
+  const canReply = !comment.isOwn && limit !== null && !autoBusy
+  const canModerate = network === 'instagram' || network === 'facebook'
+  const author = authorLabel(comment.authorName, network)
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
-        <span className="font-medium text-fg">{authorLabel(comment.authorName, network)}</span>
+        <span className="font-medium text-fg">{author}</span>
         <time dateTime={comment.commentedAt} title={new Date(comment.commentedAt).toLocaleString('es-MX')}>{timeAgo(comment.commentedAt, now)}</time>
         {comment.isOwn && <Badge tone="info" size="xs">{comment.autoRuleId ? 'De la marca · automática' : 'De la marca'}</Badge>}
         {!comment.isOwn && comment.status === 'new' && <Badge tone="primary" size="xs">Nuevo</Badge>}
@@ -35,7 +38,20 @@ function Comment({ comment, network, now }: { comment: InboxComment; network: In
       </p>
       {/* Texto de terceros: siempre como texto. */}
       <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
-      {!comment.isOwn && limit && !autoBusy && <CommentActions commentId={comment.id} isNew={comment.status === 'new'} answered={comment.status === 'answered'} limit={limit} />}
+      {(canReply || canModerate) && (
+        <CommentActions
+          commentId={comment.id}
+          isOwn={comment.isOwn}
+          isNew={comment.status === 'new'}
+          answered={comment.status === 'answered'}
+          canReply={canReply}
+          canModerate={canModerate}
+          limit={limit}
+          author={author}
+          networkLabel={NETWORK_LABEL[network]}
+          commentText={comment.text}
+        />
+      )}
     </div>
   )
 }

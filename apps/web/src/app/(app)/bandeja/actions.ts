@@ -1,8 +1,8 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { replyToComment, type ReplyResult } from '@programador/comments'
-import { sendReply } from '@/lib/comments/send'
+import { moderateComment, replyToComment, type ModerateAction, type ModerateResult, type ReplyResult } from '@programador/comments'
+import { runModeration, sendReply } from '@/lib/comments/send'
 import { createClient } from '@/lib/supabase/server'
 import { createService } from '@/lib/supabase/service'
 
@@ -51,4 +51,22 @@ export async function markAllCommentsRead({ brandId, network }: { brandId: strin
   if (error) return { ok: false, error: 'No se pudieron marcar como leídos.' }
   refresh()
   return { ok: true, count: data?.length ?? 0 }
+}
+
+async function runCommentModeration(commentId: string, action: ModerateAction): Promise<ModerateResult> {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  const { data: isMember } = await supabase.rpc('is_team_member')
+  if (!user || !isMember) return { ok: false, error: 'No tienes acceso a la bandeja.' }
+  const result = await moderateComment({ service: createService(), run: runModeration }, { commentId, action })
+  if (result.ok) refresh()
+  return result
+}
+
+export async function deleteComment(commentId: string): Promise<ModerateResult> {
+  return runCommentModeration(commentId, 'delete')
+}
+
+export async function hideComment(commentId: string): Promise<ModerateResult> {
+  return runCommentModeration(commentId, 'hide')
 }
