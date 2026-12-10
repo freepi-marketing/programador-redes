@@ -195,7 +195,7 @@
   paint-order: stroke;
   stroke-dasharray: 600;
   stroke-dashoffset: 0;
-  animation: wordmark-draw 1.8s ease-out both, wordmark-fill .5s ease-out 1.3s both;
+  animation: wordmark-draw 2.8s ease-out both, wordmark-fill .7s ease-out 2.1s both;
 }
 @keyframes wordmark-draw { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
 @keyframes wordmark-fill { from { fill-opacity: 0; } to { fill-opacity: 1; } }
