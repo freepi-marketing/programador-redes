@@ -48,6 +48,7 @@ interface Deps {
 
 const lines = (...parts: (string | null | undefined | false)[]) => parts.filter((p) => p || p === '').join('\n')
 const postDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', year: 'numeric', timeZone: TEAM_TZ })
+const postDateTime = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: TEAM_TZ })
 const dayMonth = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'long', timeZone: TEAM_TZ })
 const number = new Intl.NumberFormat('es-MX')
 /** Solo lo que la red entrega: Facebook no da guardados y no vale la pena decirlo en cada festejo. */
@@ -148,6 +149,47 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
         who(t),
         problem && t.last_error && `Motivo: ${truncate(sanitize(t.last_error), MAX_FREE_TEXT)}`,
         problem ? panel(`/posts/${t.post_id}`) : t.permalink,
+      ))
+    }
+  }
+
+  // Publicaciones enviadas a aprobación (últimas 24 h; un solo mensaje por publicación con todas sus redes).
+  if (open()) {
+    const since = new Date(Date.now() - 86_400_000).toISOString()
+    const { data, error } = await db
+      .from('post_targets')
+      .select('post_id, social_accounts(network, display_name), posts!inner(id, base_caption, scheduled_at, updated_at, deleted_at, brands(name))')
+      .eq('status', 'pending_approval')
+      .is('posts.deleted_at', null)
+      .gte('posts.updated_at', since)
+      .limit(100)
+    if (error) throw error
+    const byPost = new Map<string, { brand: string; scheduledAt: string | null; caption: string; nets: string[] }>()
+    for (const row of data ?? []) {
+      const post = Array.isArray(row.posts) ? row.posts[0] : row.posts
+      if (!post) continue
+      const brandObj = Array.isArray(post.brands) ? post.brands[0] : post.brands
+      const acc = Array.isArray(row.social_accounts) ? row.social_accounts[0] : row.social_accounts
+      const netLabel = acc ? `${NETWORKS[acc.network] ?? acc.network}${acc.display_name ? ` (${acc.display_name})` : ''}` : null
+      const entry = byPost.get(row.post_id) ?? {
+        brand: brandObj?.name ?? 'Marca',
+        scheduledAt: post.scheduled_at,
+        caption: post.base_caption ?? '',
+        nets: [] as string[],
+      }
+      if (netLabel && !entry.nets.includes(netLabel)) entry.nets.push(netLabel)
+      byPost.set(row.post_id, entry)
+    }
+    for (const [postId, item] of byPost) {
+      if (!open()) break
+      const when = item.scheduledAt ? `Programada: ${postDateTime.format(new Date(item.scheduledAt))}` : null
+      const snippet = item.caption.trim() ? truncate(item.caption.trim(), 200) : null
+      await deliver('pending_approval', [postId], 0, lines(
+        '📝 Nueva publicación por aprobar',
+        `${item.brand}${item.nets.length ? ` · ${item.nets.join(', ')}` : ''}`,
+        when,
+        snippet,
+        panel(`/posts/${postId}`),
       ))
     }
   }

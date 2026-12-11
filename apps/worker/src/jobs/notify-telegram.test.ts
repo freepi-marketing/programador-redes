@@ -4,7 +4,7 @@ import { TelegramError } from '../notify/telegram'
 import { notifyTelegram } from './notify-telegram'
 
 type Row = Record<string, unknown>
-type Pending = Partial<Record<'targets' | 'teamShares' | 'milestones' | 'comments' | 'reconnects' | 'expiring' | 'resurgences', Row[]>>
+type Pending = Partial<Record<'targets' | 'approvals' | 'teamShares' | 'milestones' | 'comments' | 'reconnects' | 'expiring' | 'resurgences', Row[]>>
 
 const VIEW = { telegram_pending_targets: 'targets', telegram_pending_milestones: 'milestones', telegram_pending_comments: 'comments', telegram_pending_reconnects: 'reconnects', telegram_pending_team_shares: 'teamShares', telegram_pending_resurgences: 'resurgences' } as const
 const keyOf = (r: Row) => `${r.kind}|${r.entity}|${r.threshold}`
@@ -64,6 +64,10 @@ function fakeDb(pending: Pending, opts: { first?: boolean; claimed?: string[]; o
       if (table === 'social_accounts') {
         // Perfiles de LinkedIn por vencer: ninguno, salvo que la prueba los dé.
         const q = { select: () => q, eq: () => q, lt: async () => ({ data: pending.expiring ?? [], error: null }) }
+        return q
+      }
+      if (table === 'post_targets') {
+        const q = { select: () => q, eq: () => q, is: () => q, gte: () => q, limit: async () => ({ data: pending.approvals ?? [], error: null }) }
         return q
       }
       if (table === 'post_comments') {
@@ -468,5 +472,27 @@ describe('mensaje para el equipo con IA', () => {
     await notifyTelegram({ db: fakeDb({ teamShares: [share] }).db, telegram, writeAsk: async () => null, log: quiet })
     expect(telegram.sent[0]).toContain('🚀 ¡Ya salió lo nuevo de Freeleads!')
     expect(telegram.sent[0]).toMatch(/like|reaccionar|reaccionando/)
+  })
+})
+
+describe('aviso de publicaciones por aprobar', () => {
+  it('agrupa las redes de una publicación en un solo mensaje con enlace directo y no repite', async () => {
+    const post = { id: 'p-1', base_caption: 'Promo de verano en Dublín', scheduled_at: '2026-12-15T16:00:00Z', updated_at: new Date().toISOString(), deleted_at: null, brands: { name: 'SEAL Internacional' } }
+    const { db } = fakeDb({
+      approvals: [
+        { post_id: 'p-1', social_accounts: { network: 'instagram', display_name: '@seal.internacional' }, posts: post },
+        { post_id: 'p-1', social_accounts: { network: 'facebook', display_name: 'SEAL' }, posts: post },
+      ],
+    })
+    const telegram = telegramOk()
+    await notifyTelegram({ db, telegram, siteUrl: 'https://panel.test', log: quiet })
+    await notifyTelegram({ db, telegram, siteUrl: 'https://panel.test', log: quiet })
+    expect(telegram.sent).toHaveLength(1)
+    expect(telegram.sent[0]).toContain('📝 Nueva publicación por aprobar')
+    expect(telegram.sent[0]).toContain('SEAL Internacional')
+    expect(telegram.sent[0]).toContain('Instagram (@seal.internacional)')
+    expect(telegram.sent[0]).toContain('Facebook (SEAL)')
+    expect(telegram.sent[0]).toContain('Promo de verano en Dublín')
+    expect(telegram.sent[0]).toContain('https://panel.test/posts/p-1')
   })
 })
