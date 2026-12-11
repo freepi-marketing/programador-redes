@@ -1,5 +1,5 @@
-import { Download } from 'lucide-react'
-import { Button, ButtonLink, Card, Input, PageHeader } from '@/components/ui'
+import { Download, FileText } from 'lucide-react'
+import { Button, ButtonLink, Card, Input, PageHeader, Segmented } from '@/components/ui'
 import { commission, defaultPeriod, inPeriod, type Pauta } from '@/lib/pautas/calc'
 import { loadPautas } from '@/lib/pautas/queries'
 import { exactMoney } from '@/lib/planning/spend'
@@ -7,6 +7,31 @@ import { dayKeyInTz } from '@/lib/time'
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const shortDay = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '—')
+
+function recentQuarters(today: string): { label: string; from: string; to: string }[] {
+  const year = Number(today.slice(0, 4))
+  const month = Number(today.slice(5, 7))
+  let q = Math.floor((month - 1) / 3) // 0..3
+  let y = year
+  const list: { label: string; from: string; to: string }[] = []
+  for (let i = 0; i < 4; i++) {
+    const startMonth = q * 3 + 1
+    const endMonth = startMonth + 2
+    const lastDay = new Date(Date.UTC(y, endMonth, 0)).getUTCDate()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    list.unshift({
+      label: `T${q + 1} ${y}`,
+      from: `${y}-${pad(startMonth)}-01`,
+      to: `${y}-${pad(endMonth)}-${pad(lastDay)}`,
+    })
+    q--
+    if (q < 0) {
+      q = 3
+      y--
+    }
+  }
+  return list
+}
 
 function Table({ rows, internal }: { rows: Pauta[]; internal: boolean }) {
   const total = rows.reduce((t, p) => t + ((internal ? p.cost : commission(p)) ?? 0), 0)
@@ -58,19 +83,39 @@ export default async function ReportePage({ searchParams }: { searchParams: Prom
   const clients = rows.filter((p) => !p.internal)
   const internal = rows.filter((p) => p.internal)
 
+  const quarters = recentQuarters(today)
+
   return (
     <div className="space-y-4">
       <PageHeader
         back={{ href: '/pautas', label: 'Pautas' }}
         title="Reporte de pautas"
         subtitle="Pautas que empezaron en el periodo, sin canceladas"
-        actions={<ButtonLink href={`/pautas/reporte/csv?de=${from}&a=${to}`}><Download aria-hidden />Descargar CSV</ButtonLink>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href={`/pautas/reporte/pdf?de=${from}&a=${to}`} variant="primary">
+              <FileText aria-hidden />Descargar PDF
+            </ButtonLink>
+            <ButtonLink href={`/pautas/reporte/csv?de=${from}&a=${to}`} variant="secondary">
+              <Download aria-hidden />CSV
+            </ButtonLink>
+          </div>
+        }
       />
-      <form className="flex flex-wrap items-end gap-2" method="get">
-        <label className="space-y-1 text-meta text-muted">De<Input type="date" name="de" defaultValue={from} /></label>
-        <label className="space-y-1 text-meta text-muted">Hasta<Input type="date" name="a" defaultValue={to} /></label>
-        <Button type="submit" size="sm">Ver</Button>
-      </form>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <form className="flex flex-wrap items-end gap-2" method="get">
+          <label className="space-y-1 text-meta text-muted">De<Input type="date" name="de" defaultValue={from} /></label>
+          <label className="space-y-1 text-meta text-muted">Hasta<Input type="date" name="a" defaultValue={to} /></label>
+          <Button type="submit" size="sm">Ver</Button>
+        </form>
+        <Segmented
+          items={quarters.map((q) => ({
+            label: q.label,
+            href: `/pautas/reporte?de=${q.from}&a=${q.to}`,
+            active: from === q.from && to === q.to,
+          }))}
+        />
+      </div>
       <section className="space-y-2">
         <h2 className="eyebrow px-1">Campañas para clientes</h2>
         <Card className="overflow-hidden">{clients.length ? <Table rows={clients} internal={false} /> : <p className="px-3 py-3 text-meta text-muted">Sin pautas de clientes en el periodo.</p>}</Card>
