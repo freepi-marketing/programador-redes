@@ -10,19 +10,20 @@ import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBrands } from '@/lib/posts/queries'
 import { parseNetwork, safeHttpUrl, STATS_NETWORKS, timeAgo } from '@/lib/stats/summary'
 import { PostThumb } from '../estadisticas/post-thumb'
-import { CommentActions } from './comment-actions'
+import { CommentActions, type AutomationRuleOption } from './comment-actions'
 import { MarkAllReadButton } from './mark-all-read-button'
 import { createClient } from '@/lib/supabase/server'
 
 type Params = { marca?: string; red?: string; estado?: string; origen?: string }
 
-function Comment({ comment, network, now }: { comment: InboxComment; network: InboxAccount['network']; now: number }) {
+function Comment({ comment, network, rules, now }: { comment: InboxComment; network: InboxAccount['network']; rules: AutomationRuleOption[]; now: number }) {
   const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT] ?? null
   const auto = comment.isOwn ? null : autoStateLabel({ state: comment.autoState, ruleName: comment.autoRuleName, error: comment.autoError })
   const dm = comment.isOwn ? null : dmStateLabel({ state: comment.dmState, error: comment.dmError })
   // Una regla lo está respondiendo: responder a mano aquí daría una respuesta doble.
-  const autoBusy = comment.autoState === 'queued' || comment.autoState === 'sending'
+  const autoBusy = comment.autoState === 'queued' || comment.autoState === 'sending' || comment.dmState === 'queued' || comment.dmState === 'sending'
   const canReply = !comment.isOwn && limit !== null && !autoBusy
+  const canAutomate = !comment.isOwn && !autoBusy && rules.length > 0
   const canModerate = network === 'instagram' || network === 'facebook'
   const author = authorLabel(comment.authorName, network)
   return (
@@ -38,7 +39,7 @@ function Comment({ comment, network, now }: { comment: InboxComment; network: In
       </p>
       {/* Texto de terceros: siempre como texto. */}
       <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
-      {(canReply || canModerate) && (
+      {(canReply || canModerate || canAutomate) && (
         <CommentActions
           commentId={comment.id}
           isOwn={comment.isOwn}
@@ -46,21 +47,24 @@ function Comment({ comment, network, now }: { comment: InboxComment; network: In
           answered={comment.status === 'answered'}
           canReply={canReply}
           canModerate={canModerate}
+          canAutomate={canAutomate}
           limit={limit}
           author={author}
           networkLabel={NETWORK_LABEL[network]}
           commentText={comment.text}
+          rules={rules}
         />
       )}
     </div>
   )
 }
 
-function Thread({ thread, account, post, brands, now }: {
+function Thread({ thread, account, post, brands, rules, now }: {
   thread: CommentThread
   account: InboxAccount
   post: { caption: string; permalink: string | null; thumbnailUrl: string | null; adName: string | null } | undefined
   brands: { id: string; name: string; color: string }[]
+  rules: AutomationRuleOption[]
   now: number
 }) {
   const permalink = safeHttpUrl(post?.permalink ?? null)
@@ -84,10 +88,10 @@ function Thread({ thread, account, post, brands, now }: {
         </div>
       </div>
       <div className="mt-2.5 space-y-3">
-        <Comment comment={thread.root} network={account.network} now={now} />
+        <Comment comment={thread.root} network={account.network} rules={rules} now={now} />
         {thread.replies.length > 0 && (
           <div className="ml-3 space-y-3 border-l-2 border-line pl-3">
-            {thread.replies.map((r) => <Comment key={r.id} comment={r} network={account.network} now={now} />)}
+            {thread.replies.map((r) => <Comment key={r.id} comment={r} network={account.network} rules={rules} now={now} />)}
           </div>
         )}
       </div>
@@ -118,11 +122,32 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     .or('auto_state.in.(failed,verify),dm_state.in.(failed,verify)')
   if (brand) issueQuery = issueQuery.eq('brand_id', brand.id)
 
-  const [inbox, unread, issueRes] = await Promise.all([
+  let rulesQuery = supabase
+    .from('comment_rules')
+    .select('id, brand_id, name, replies, dm_enabled, dm_text, networks, enabled')
+    .order('enabled', { ascending: false })
+    .order('position')
+    .order('created_at')
+  if (brand) rulesQuery = rulesQuery.eq('brand_id', brand.id)
+
+  const [inbox, unread, issueRes, rulesRes] = await Promise.all([
     loadInbox({ brandId: brand?.id ?? null, network, status, origin }),
     countNewComments(),
     issueQuery,
+    rulesQuery,
   ])
+  const allRules = rulesRes.data ?? []
+  const rulesFor = (brandIds: string[], net: InboxAccount['network']): AutomationRuleOption[] => {
+    const idSet = new Set(brandIds)
+    return allRules.flatMap((r) => {
+      if (!idSet.has(r.brand_id)) return []
+      if (r.networks && !r.networks.includes(net)) return []
+      const hasReply = (r.replies?.length ?? 0) > 0
+      const hasDm = Boolean(r.dm_enabled && r.dm_text && net === 'instagram')
+      if (!hasReply && !hasDm) return []
+      return [{ id: r.id, name: r.name, hasReply, hasDm, enabled: r.enabled }]
+    })
+  }
   const autoIssues = issueRes.count ?? 0
   const lastSync = inbox.accounts.reduce<string | null>((latest, a) => (a.comments_synced_at && (!latest || a.comments_synced_at > latest) ? a.comments_synced_at : latest), null)
   const errors = [...inbox.firstByKey.values()].filter((a) => a.comments_error)
@@ -185,9 +210,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
             const key = thread.root.accountKey
             const account = inbox.firstByKey.get(key)!
             const threadBrands = (inbox.brandsByKey.get(key) ?? []).flatMap((id) => brandById.get(id) ?? [])
+            const threadRules = rulesFor(inbox.brandsByKey.get(key) ?? [], account.network)
             return (
               <li key={thread.root.id}>
-                <Thread thread={thread} account={account} post={inbox.posts.get(`${key}|${thread.root.externalPostId}`)} brands={threadBrands} now={now} />
+                <Thread thread={thread} account={account} post={inbox.posts.get(`${key}|${thread.root.externalPostId}`)} brands={threadBrands} rules={threadRules} now={now} />
               </li>
             )
           })}

@@ -2,9 +2,23 @@
 
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, EyeOff, Reply, Send, Trash2 } from 'lucide-react'
-import { Button, Notice, Textarea, useConfirm } from '@/components/ui'
-import { deleteComment, hideComment, markCommentRead, sendCommentReply } from './actions'
+import { Check, EyeOff, Reply, Send, Sparkles, Trash2 } from 'lucide-react'
+import { Button, Notice, Select, Textarea, useConfirm } from '@/components/ui'
+import { deleteComment, hideComment, markCommentRead, sendCommentReply, triggerCommentRule } from './actions'
+
+export interface AutomationRuleOption {
+  id: string
+  name: string
+  hasReply: boolean
+  hasDm: boolean
+  enabled: boolean
+}
+
+function ruleDeliveryLabel(r: AutomationRuleOption): string {
+  if (r.hasReply && r.hasDm) return 'Respuesta + DM'
+  if (r.hasDm) return 'Solo DM'
+  return 'Respuesta pública'
+}
 
 interface Props {
   commentId: string
@@ -13,13 +27,15 @@ interface Props {
   answered: boolean
   canReply: boolean
   canModerate: boolean
+  canAutomate: boolean
   limit: number | null
   author: string
   networkLabel: string
   commentText: string
+  rules: AutomationRuleOption[]
 }
 
-/** Responder, marcar como leído y moderar (ocultar / eliminar en Meta). Nada sale sin el clic de una persona. */
+/** Responder, enviar automatización, marcar como leído y moderar (ocultar / eliminar en Meta). */
 export function CommentActions({
   commentId,
   isOwn,
@@ -27,14 +43,18 @@ export function CommentActions({
   answered,
   canReply,
   canModerate,
+  canAutomate,
   limit,
   author,
   networkLabel,
   commentText,
+  rules,
 }: Props) {
   const router = useRouter()
   const { confirm } = useConfirm()
   const [open, setOpen] = useState(false)
+  const [autoOpen, setAutoOpen] = useState(false)
+  const [selectedRuleId, setSelectedRuleId] = useState(rules[0]?.id ?? '')
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [verify, setVerify] = useState(false)
@@ -49,6 +69,7 @@ export function CommentActions({
   const tooLong = limit !== null && length > limit
   const trimmedComment = commentText.trim()
   const snippet = trimmedComment.length > 100 ? `${trimmedComment.slice(0, 100)}…` : trimmedComment || 'Sin texto'
+  const selectedRule = rules.find((r) => r.id === selectedRuleId) ?? rules[0] ?? null
 
   async function send() {
     if (sending.current || !length || tooLong || !limit) return
@@ -82,6 +103,42 @@ export function CommentActions({
         // Si la acción misma no responde, tampoco se sabe si salió.
         setError('No sabemos si la respuesta salió. Revisa la publicación en la red antes de volver a intentar.')
         setVerify(true)
+      } finally {
+        sending.current = false
+      }
+    })
+  }
+
+  async function onSendAutomation() {
+    if (sending.current || !selectedRule) return
+    const ok = await confirm({
+      title: '¿Enviar esta automatización?',
+      message: 'Se encolará para salir en unos segundos en la red.',
+      details: [
+        { label: 'Regla', value: selectedRule.name },
+        { label: 'Qué enviará', value: ruleDeliveryLabel(selectedRule) },
+        { label: 'Para', value: `${author} (${networkLabel})` },
+        { label: 'Comentario', value: snippet },
+      ],
+      confirmLabel: 'Enviar automatización',
+      tone: 'primary',
+    })
+    if (!ok) return
+    sending.current = true
+    setError(null)
+    setNotice(null)
+    start(async () => {
+      try {
+        const result = await triggerCommentRule(commentId, selectedRule.id)
+        if (result.ok) {
+          setAutoOpen(false)
+          setNotice(result.warning ?? `Automatización "${selectedRule.name}" encolada. Saldrá en unos segundos.`)
+          router.refresh()
+        } else {
+          setError(result.error)
+        }
+      } catch {
+        setError('No se pudo encolar la automatización. Intenta de nuevo.')
       } finally {
         sending.current = false
       }
@@ -168,8 +225,31 @@ export function CommentActions({
     <div className="mt-1.5 space-y-2">
       <div className="flex flex-wrap gap-1.5">
         {canReply && limit !== null && (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setOpen(!open)} aria-expanded={open}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              setOpen(!open)
+              if (!open) setAutoOpen(false)
+            }}
+            aria-expanded={open}
+          >
             <Reply aria-hidden />{again ? 'Responder otra vez' : 'Responder'}
+          </Button>
+        )}
+        {canAutomate && rules.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => {
+              setAutoOpen(!autoOpen)
+              if (!autoOpen) setOpen(false)
+            }}
+            aria-expanded={autoOpen}
+          >
+            <Sparkles aria-hidden />Automatización
           </Button>
         )}
         {!isOwn && isNew && (
@@ -211,6 +291,26 @@ export function CommentActions({
               <Send aria-hidden />{pending ? 'Enviando…' : verify ? 'Ya revisé, enviar de nuevo' : again ? 'Responder otra vez' : 'Enviar respuesta'}
             </Button>
           </div>
+        </div>
+      )}
+      {autoOpen && rules.length > 0 && (
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Select
+            aria-label="Seleccionar automatización"
+            value={selectedRule?.id ?? ''}
+            disabled={pending}
+            onChange={(e) => setSelectedRuleId(e.target.value)}
+            className="sm:max-w-xs"
+          >
+            {rules.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} ({ruleDeliveryLabel(r)}){r.enabled ? '' : ' · pausada'}
+              </option>
+            ))}
+          </Select>
+          <Button size="sm" variant="primary" disabled={pending || !selectedRule} onClick={onSendAutomation}>
+            <Send aria-hidden />{pending ? 'Encolando…' : 'Enviar automatización'}
+          </Button>
         </div>
       )}
       {error && <Notice>{error}</Notice>}
