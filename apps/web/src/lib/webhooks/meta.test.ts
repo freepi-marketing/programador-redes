@@ -44,6 +44,16 @@ describe('Meta webhook POST', () => {
             }),
           }
         }
+        if (table === 'dm_conversations') {
+          return {
+            select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }) }),
+            insert: () => ({ select: () => ({ maybeSingle: async () => ({ data: { id: 'conv_1' }, error: null }) }) }),
+            update: () => ({ eq: async () => ({ data: null, error: null }) }),
+          }
+        }
+        if (table === 'dm_messages') {
+          return { upsert: async () => ({ data: null, error: null }) }
+        }
         return {
           upsert: async (rows: unknown[]) => {
             upserts.push(...rows)
@@ -72,7 +82,7 @@ describe('Meta webhook POST', () => {
     const sig = `sha256=${createHmac('sha256', 'app_sec').update(body).digest('hex')}`
     const res = await handleMetaWebhookPost({ rawBody: body, signature: sig, appSecret: 'app_sec', db })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, saved: 1 })
+    expect(await res.json()).toEqual({ ok: true, saved: 2 })
     expect(upserts).toHaveLength(1)
     expect(upserts[0]).toMatchObject({
       social_account_id: 'acc_1',

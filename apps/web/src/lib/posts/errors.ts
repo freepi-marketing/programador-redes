@@ -25,6 +25,8 @@ const MESSAGES: Record<string, string> = {
   oauth_client_required: 'Esto solo se puede hacer desde la conexión de Claude.',
   confirmation_not_found: 'Esa confirmación no existe o no es tuya. Vuelve a prepararla.',
   confirmation_used: 'Esa confirmación ya se usó. Revisa la publicación con get_post.',
+  conversation_not_found: 'Conversación no encontrada.',
+  invalid_reply_text: 'El mensaje debe tener entre 1 y 1000 caracteres.',
   confirmation_expired: 'Pasaron más de 10 minutos desde que se preparó; vuelve a prepararla.',
   confirmation_stale: 'La publicación cambió desde que se preparó; vuelve a prepararla.',
   comment_not_found: 'El comentario ya no existe.',

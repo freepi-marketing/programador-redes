@@ -2,6 +2,7 @@ import { replyToComment } from '@programador/comments'
 import { sendReply } from '@/lib/comments/send'
 import { serverEnv } from '@/lib/env'
 import { importMediaFromUrl } from '@/lib/media/import-url'
+import { sendDirectMessage } from '@/lib/messages/service'
 import { handleMcp, type McpDeps } from '@/lib/mcp/handler'
 import { methodNotAllowed } from '@/lib/mcp/http'
 import { mediaStorage } from '@/lib/storage'
@@ -19,6 +20,7 @@ function env() {
 const deps: McpDeps = {
   importMedia: (input) => importMediaFromUrl({ storage: mediaStorage(), service: createService() }, input),
   replyToComment: (input) => replyToComment({ service: createService(), send: sendReply }, input),
+  sendDm: (input) => sendDirectMessage({ service: createService(), ...input }),
 }
 
 export async function POST(req: Request) {

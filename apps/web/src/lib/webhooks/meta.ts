@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { Db } from '@programador/db'
-import { parseInstagramWebhookComments, parseInstagramWebhookEvents, verifyMetaWebhookSignature } from '@programador/publishers'
+import { parseInstagramWebhookComments, parseInstagramWebhookEvents, parseMetaDirectMessages, verifyMetaWebhookSignature } from '@programador/publishers'
 
 function safeEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a, 'utf8')
@@ -20,7 +20,7 @@ export function handleMetaWebhookVerify(url: URL, verifyToken: string | undefine
   return new Response('Forbidden', { status: 403 })
 }
 
-/** Recibe eventos POST de Meta, verifica X-Hub-Signature-256 y guarda comentarios y eventos de Historias. */
+/** Recibe eventos POST de Meta, verifica X-Hub-Signature-256 y guarda comentarios, Historias y mensajes directos. */
 export async function handleMetaWebhookPost({
   rawBody,
   signature,
@@ -44,23 +44,44 @@ export async function handleMetaWebhookPost({
 
   const events = parseInstagramWebhookEvents(payload)
   const comments = parseInstagramWebhookComments(payload)
-  if (!events.length && !comments.length) return Response.json({ ok: true, saved: 0 })
+  const directMessages = parseMetaDirectMessages(payload)
+  if (!events.length && !comments.length && !directMessages.length) return Response.json({ ok: true, saved: 0 })
 
-  const accountIds = [...new Set([...events.map((e) => e.igAccountId), ...comments.map((c) => c.igAccountId)])]
-  const { data: accounts } = await db
-    .from('social_accounts')
-    .select('id, brand_id, external_id')
-    .eq('network', 'instagram')
-    .eq('status', 'active')
-    .in('external_id', accountIds)
+  const igAccountIds = [...new Set([
+    ...events.map((e) => e.igAccountId),
+    ...comments.map((c) => c.igAccountId),
+    ...directMessages.filter((m) => m.network === 'instagram').map((m) => m.accountExternalId),
+  ])]
+  const fbAccountIds = [...new Set(directMessages.filter((m) => m.network === 'facebook').map((m) => m.accountExternalId))]
 
-  const byExternal = new Map<string, { id: string; brand_id: string }>()
-  for (const a of accounts ?? []) {
-    if (!byExternal.has(a.external_id)) byExternal.set(a.external_id, { id: a.id, brand_id: a.brand_id })
+  const accountLookup = new Map<string, { id: string; brand_id: string }>()
+  if (igAccountIds.length) {
+    const { data: igAccs } = await db
+      .from('social_accounts')
+      .select('id, brand_id, external_id')
+      .eq('network', 'instagram')
+      .eq('status', 'active')
+      .in('external_id', igAccountIds)
+    for (const a of igAccs ?? []) {
+      const key = `instagram:${a.external_id}`
+      if (!accountLookup.has(key)) accountLookup.set(key, { id: a.id, brand_id: a.brand_id })
+    }
+  }
+  if (fbAccountIds.length) {
+    const { data: fbAccs } = await db
+      .from('social_accounts')
+      .select('id, brand_id, external_id')
+      .eq('network', 'facebook')
+      .eq('status', 'active')
+      .in('external_id', fbAccountIds)
+    for (const a of fbAccs ?? []) {
+      const key = `facebook:${a.external_id}`
+      if (!accountLookup.has(key)) accountLookup.set(key, { id: a.id, brand_id: a.brand_id })
+    }
   }
 
   const storyRows = events.flatMap((e) => {
-    const acc = byExternal.get(e.igAccountId)
+    const acc = accountLookup.get(`instagram:${e.igAccountId}`)
     if (!acc) return []
     return [{
       social_account_id: acc.id,
@@ -76,7 +97,7 @@ export async function handleMetaWebhookPost({
 
   const now = new Date().toISOString()
   const commentRows = comments.flatMap((c) => {
-    const acc = byExternal.get(c.igAccountId)
+    const acc = accountLookup.get(`instagram:${c.igAccountId}`)
     if (!acc) return []
     return [{
       social_account_id: acc.id,
@@ -103,5 +124,70 @@ export async function handleMetaWebhookPost({
       .from('post_comments')
       .upsert(commentRows, { onConflict: 'social_account_id,external_comment_id', ignoreDuplicates: true })
   }
-  return Response.json({ ok: true, saved: storyRows.length + commentRows.length })
+
+  let savedDms = 0
+  for (const m of directMessages) {
+    const acc = accountLookup.get(`${m.network}:${m.accountExternalId}`)
+    if (!acc) continue
+    const sentIso = m.sentAt.toISOString()
+    const preview = (m.text.trim() || (m.attachmentType ? `[${m.attachmentType}]` : '')).slice(0, 140)
+    const { data: existing } = await db
+      .from('dm_conversations')
+      .select('id, unread_count, last_inbound_at')
+      .eq('social_account_id', acc.id)
+      .eq('participant_id', m.participantId)
+      .maybeSingle()
+
+    let convId = existing?.id ?? null
+    if (!convId) {
+      const { data: created } = await db
+        .from('dm_conversations')
+        .insert({
+          social_account_id: acc.id,
+          brand_id: acc.brand_id,
+          network: m.network,
+          participant_id: m.participantId,
+          status: m.direction === 'inbound' ? 'new' : 'answered',
+          last_message_at: sentIso,
+          last_inbound_at: m.direction === 'inbound' ? sentIso : null,
+          last_message_preview: preview,
+          unread_count: m.direction === 'inbound' ? 1 : 0,
+          updated_at: now,
+        })
+        .select('id')
+        .maybeSingle()
+      convId = created?.id ?? null
+    } else {
+      await db
+        .from('dm_conversations')
+        .update({
+          status: m.direction === 'inbound' ? 'new' : 'answered',
+          last_message_at: sentIso,
+          ...(m.direction === 'inbound' ? { last_inbound_at: sentIso } : {}),
+          last_message_preview: preview,
+          unread_count: m.direction === 'inbound' ? (existing?.unread_count ?? 0) + 1 : 0,
+          updated_at: now,
+        })
+        .eq('id', convId)
+    }
+
+    if (convId) {
+      await db
+        .from('dm_messages')
+        .upsert({
+          conversation_id: convId,
+          social_account_id: acc.id,
+          brand_id: acc.brand_id,
+          external_message_id: m.externalMessageId,
+          direction: m.direction,
+          sender_id: m.senderId,
+          text: m.text,
+          attachment_type: m.attachmentType,
+          sent_at: sentIso,
+        }, { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true })
+      savedDms++
+    }
+  }
+
+  return Response.json({ ok: true, saved: storyRows.length + commentRows.length + savedDms })
 }

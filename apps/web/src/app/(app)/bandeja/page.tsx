@@ -11,7 +11,9 @@ import { loadBrands } from '@/lib/posts/queries'
 import { parseNetwork, safeHttpUrl, STATS_NETWORKS, timeAgo } from '@/lib/stats/summary'
 import { PostThumb } from '../estadisticas/post-thumb'
 import { CommentActions, type AutomationRuleOption } from './comment-actions'
+import { InboxTabs } from './inbox-tabs'
 import { MarkAllReadButton } from './mark-all-read-button'
+import { countNewDmConversations } from '@/lib/messages/service'
 import { createClient } from '@/lib/supabase/server'
 
 type Params = { marca?: string; red?: string; estado?: string; origen?: string }
@@ -132,9 +134,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
     .order('created_at')
   if (brand) rulesQuery = rulesQuery.eq('brand_id', brand.id)
 
-  const [inbox, unread, issueRes, rulesRes] = await Promise.all([
+  const [inbox, unread, unreadDms, issueRes, rulesRes] = await Promise.all([
     loadInbox({ brandId: brand?.id ?? null, network, status, origin }),
     countNewComments(),
+    countNewDmConversations(),
     issueQuery,
     rulesQuery,
   ])
@@ -163,6 +166,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         subtitle={`${unread} ${unread === 1 ? 'comentario nuevo' : 'comentarios nuevos'}${lastSync ? ` · revisada ${timeAgo(lastSync, now)}` : ''}`}
         actions={unread > 0 ? <MarkAllReadButton brandId={brand?.id ?? null} network={network} scopeLabel={scopeLabel} /> : undefined}
       />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <InboxTabs active="comentarios" unreadComments={unread} unreadDms={unreadDms} />
+      </div>
 
       {autoIssues > 0 && (
         <Notice tone="active">

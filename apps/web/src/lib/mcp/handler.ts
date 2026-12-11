@@ -1,6 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import type { ReplyResult } from '@programador/comments'
 import type { ImportResult } from '@/lib/media/import-url'
+import type { SendDmResult } from '@/lib/messages/service'
 import { authenticate } from './auth'
 import { unauthorized, type McpEnv } from './http'
 import { buildServer } from './server'
@@ -10,6 +11,8 @@ export interface McpDeps {
   importMedia?: (input: { brandId: string; url: string }) => Promise<ImportResult>
   /** Envía una respuesta ya confirmada (service role + Meta/Zernio). Sin ella, confirm no envía respuestas. */
   replyToComment?: (input: { commentId: string; text: string; userId: string }) => Promise<ReplyResult>
+  /** Envía un DM ya confirmado (service role + Meta). Sin ella, confirm no envía DMs. */
+  sendDm?: (input: { conversationId: string; text: string; userId: string }) => Promise<SendDmResult>
 }
 
 /**

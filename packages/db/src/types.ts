@@ -373,14 +373,14 @@ isOneToOne: false
                   ]
                 },"claude_confirmations": {
                   Row: {
-                    "action": string,"client_id": string,"comment_id": string | null,"created_at": string,"expires_at": string,"fingerprint": string | null,"id": string,"items": Json | null,"post_id": string | null,"reply_text": string | null,"scheduled_at": string | null,"target_ids": (string)[] | null,"used_at": string | null,"user_id": string
+                    "action": string,"client_id": string,"comment_id": string | null,"created_at": string,"dm_conversation_id": string | null,"expires_at": string,"fingerprint": string | null,"id": string,"items": Json | null,"post_id": string | null,"reply_text": string | null,"scheduled_at": string | null,"target_ids": (string)[] | null,"used_at": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "action": string,"client_id": string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"items"?: Json | null,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"target_ids"?: (string)[] | null,"used_at"?: string | null,"user_id": string
+                    "action": string,"client_id": string,"comment_id"?: string | null,"created_at"?: string,"dm_conversation_id"?: string | null,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"items"?: Json | null,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"target_ids"?: (string)[] | null,"used_at"?: string | null,"user_id": string
                   }
                   Update: {
-                    "action"?: string,"client_id"?: string,"comment_id"?: string | null,"created_at"?: string,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"items"?: Json | null,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"target_ids"?: (string)[] | null,"used_at"?: string | null,"user_id"?: string
+                    "action"?: string,"client_id"?: string,"comment_id"?: string | null,"created_at"?: string,"dm_conversation_id"?: string | null,"expires_at"?: string,"fingerprint"?: string | null,"id"?: string,"items"?: Json | null,"post_id"?: string | null,"reply_text"?: string | null,"scheduled_at"?: string | null,"target_ids"?: (string)[] | null,"used_at"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -403,6 +403,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"dm_conversations": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"external_thread_id": string | null,"id": string,"last_inbound_at": string | null,"last_message_at": string,"last_message_preview": string,"network": string,"participant_id": string,"participant_name": string | null,"social_account_id": string,"status": string,"unread_count": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"external_thread_id"?: string | null,"id"?: string,"last_inbound_at"?: string | null,"last_message_at": string,"last_message_preview"?: string,"network": string,"participant_id": string,"participant_name"?: string | null,"social_account_id": string,"status"?: string,"unread_count"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"external_thread_id"?: string | null,"id"?: string,"last_inbound_at"?: string | null,"last_message_at"?: string,"last_message_preview"?: string,"network"?: string,"participant_id"?: string,"participant_name"?: string | null,"social_account_id"?: string,"status"?: string,"unread_count"?: number,"updated_at"?: string
+                  }
+                  Relationships: []
+                },"dm_messages": {
+                  Row: {
+                    "attachment_type": string | null,"brand_id": string,"conversation_id": string,"created_at": string,"direction": string,"external_message_id": string,"id": string,"sender_id": string | null,"sent_at": string,"sent_by": string | null,"social_account_id": string,"text": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attachment_type"?: string | null,"brand_id": string,"conversation_id": string,"created_at"?: string,"direction": string,"external_message_id": string,"id"?: string,"sender_id"?: string | null,"sent_at": string,"sent_by"?: string | null,"social_account_id": string,"text"?: string
+                  }
+                  Update: {
+                    "attachment_type"?: string | null,"brand_id": string,"conversation_id": string,"created_at"?: string,"direction"?: string,"external_message_id"?: string,"id"?: string,"sender_id"?: string | null,"sent_at"?: string,"sent_by"?: string | null,"social_account_id"?: string,"text"?: string
+                  }
+                  Relationships: []
                 },"comment_posts": {
                   Row: {
                     "ad_checked_at": string | null,"ad_name": string | null,"ad_seen_at": string | null,"ad_unreadable_until": string | null,"brand_id": string,"caption": string,"comments_read_at": string | null,"external_post_id": string,"is_ad": boolean,"permalink": string | null,"published_at": string,"seen_count": number | null,"social_account_id": string,"thumbnail_url": string | null
@@ -1056,6 +1080,20 @@ isOneToOne: true
                            },
 "team_role":
 { Args: Record<PropertyKey, never>; Returns: string | null
+                           },
+"consume_dm_reply_confirmation":
+{ Args: { "p_confirmation_id": string }; Returns: {
+              "dm_conversation_id": string,"reply_text": string
+            }[]
+                           },
+"count_new_dm_conversations":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"mark_dm_conversation_read":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"prepare_dm_reply_confirmation":
+{ Args: { "p_conversation_id": string,"p_text": string }; Returns: string
                            },
 "mark_comment_read":
 { Args: { "p_id": string }; Returns: undefined

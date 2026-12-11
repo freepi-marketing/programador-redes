@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { parseTeamRole } from '@/lib/auth/roles'
 import { countNewComments } from '@/lib/comments/queries'
+import { countNewDmConversations } from '@/lib/messages/service'
 import { loadPostDays, loadStorageBytes } from '@/lib/posts/days'
 import { countPending, loadBrands } from '@/lib/posts/queries'
 import { createClient } from '@/lib/supabase/server'
@@ -25,15 +26,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [year, month] = dayKeyInTz(new Date().toISOString(), TEAM_TZ).split('-').map(Number)
   const range = gridRangeIso(year!, month!)
   const isPautasOnly = role === 'pautas'
-  const [pending, newComments, brands, postDays, storageBytes] = isPautasOnly
-    ? [0, 0, [], [], 0]
+  const [pending, newComments, newDms, brands, postDays, storageBytes] = isPautasOnly
+    ? [0, 0, 0, [], [], 0]
     : await Promise.all([
         countPending(),
         countNewComments(),
+        countNewDmConversations(),
         loadBrands(),
         loadPostDays(range.from, range.to),
         loadStorageBytes(),
       ])
+  const totalInboxUnread = newComments + newDms
   const jar = await cookies()
   const theme = parseTheme(jar.get(THEME_COOKIE)?.value)
   const collapsed = parseSidebarCollapsed(jar.get(SIDEBAR_COOKIE)?.value)
@@ -47,7 +50,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             email={user.email ?? ''}
             role={role}
             pending={pending}
-            newComments={newComments}
+            newComments={totalInboxUnread}
             brands={brands.map((b) => ({ id: b.id, name: b.name, color: b.color }))}
             theme={theme}
             initialCollapsed={collapsed}
@@ -56,7 +59,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           />
         </Suspense>
         <main className="min-w-0 flex-1 px-1 pb-24 pt-2 md:px-4 md:pb-8">{children}</main>
-        <MobileTabBar role={role} pending={pending} newComments={newComments} theme={theme} />
+        <MobileTabBar role={role} pending={pending} newComments={totalInboxUnread} theme={theme} />
       </div>
     </ConfirmProvider>
   )

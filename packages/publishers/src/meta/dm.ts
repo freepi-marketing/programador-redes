@@ -34,6 +34,35 @@ export interface IgWebhookCommentEvent {
   commentedAt: Date
 }
 
+export interface MetaWebhookDirectMessage {
+  network: 'instagram' | 'facebook'
+  accountExternalId: string
+  participantId: string
+  externalMessageId: string
+  direction: 'inbound' | 'outbound'
+  senderId: string
+  text: string
+  attachmentType: string | null
+  sentAt: Date
+}
+
+export interface RemoteDmMessage {
+  externalMessageId: string
+  senderId: string | null
+  senderName: string | null
+  direction: 'inbound' | 'outbound'
+  text: string
+  sentAt: string
+}
+
+export interface RemoteConversation {
+  externalThreadId: string
+  participantId: string
+  participantName: string | null
+  updatedAt: string
+  messages: RemoteDmMessage[]
+}
+
 /** Arma el objeto `message` de la API de Mensajería de Instagram (Button Template si hay botones; texto simple si no). */
 export function buildIgDmPayload(text: string, buttons: readonly DmButton[]) {
   const cleanText = text.trim()
@@ -85,6 +114,96 @@ export async function sendInstagramDm(
     { access_token: opts.token },
   )
   return { messageId: typeof res.message_id === 'string' && res.message_id ? res.message_id : null }
+}
+
+/** Envía un mensaje directo de Facebook Messenger dentro de la ventana de 24 h (PSID). */
+export async function sendFacebookMessage(
+  client: GraphClient,
+  opts: {
+    pageId: string
+    recipientPsid: string
+    text: string
+    token: string
+  },
+): Promise<SentDm> {
+  const res = await client.postJson<{ message_id?: string }>(
+    `${opts.pageId}/messages`,
+    {
+      messaging_type: 'RESPONSE',
+      recipient: { id: opts.recipientPsid },
+      message: { text: opts.text.trim() },
+    },
+    { access_token: opts.token },
+  )
+  return { messageId: typeof res.message_id === 'string' && res.message_id ? res.message_id : null }
+}
+
+interface RawGraphConversation {
+  id?: string
+  updated_time?: string
+  participants?: { data?: Array<{ id?: string; name?: string; username?: string }> }
+  messages?: {
+    data?: Array<{
+      id?: string
+      message?: string
+      created_time?: string
+      from?: { id?: string; name?: string; username?: string }
+    }>
+  }
+}
+
+/** Lee las conversaciones recientes de Instagram DM o Facebook Messenger desde Graph API. */
+export async function listMetaConversations(
+  client: GraphClient,
+  opts: {
+    network: 'instagram' | 'facebook'
+    accountExternalId: string
+    /** En Instagram ligado a Página de FB, las conversaciones se consultan sobre el pageId con platform=instagram. */
+    pageId?: string | null
+    token: string
+    limit?: number
+  },
+): Promise<RemoteConversation[]> {
+  const targetId = opts.network === 'instagram' && opts.pageId ? opts.pageId : opts.accountExternalId
+  const params: Record<string, string | number | undefined> = {
+    fields: 'id,updated_time,participants,messages.limit(10){id,message,from,created_time}',
+    limit: opts.limit ?? 20,
+    access_token: opts.token,
+  }
+  if (opts.network === 'instagram') params.platform = 'instagram'
+
+  const res = await client.get<{ data?: RawGraphConversation[] }>(`${targetId}/conversations`, params)
+  const out: RemoteConversation[] = []
+  for (const conv of res.data ?? []) {
+    if (!conv.id) continue
+    const participants = conv.participants?.data ?? []
+    const other = participants.find((p) => p.id && p.id !== opts.accountExternalId && p.id !== opts.pageId)
+    if (!other?.id) continue
+    const participantName = other.username ? `@${other.username}` : other.name ?? null
+    const msgs: RemoteDmMessage[] = []
+    for (const m of conv.messages?.data ?? []) {
+      if (!m.id || !m.created_time) continue
+      const fromId = m.from?.id ?? null
+      const isOutbound = fromId === opts.accountExternalId || (opts.pageId ? fromId === opts.pageId : false)
+      msgs.push({
+        externalMessageId: m.id,
+        senderId: fromId,
+        senderName: m.from?.username ? `@${m.from.username}` : m.from?.name ?? null,
+        direction: isOutbound ? 'outbound' : 'inbound',
+        text: m.message ?? '',
+        sentAt: m.created_time,
+      })
+    }
+    msgs.sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+    out.push({
+      externalThreadId: conv.id,
+      participantId: other.id,
+      participantName,
+      updatedAt: conv.updated_time ?? msgs[msgs.length - 1]?.sentAt ?? new Date().toISOString(),
+      messages: msgs,
+    })
+  }
+  return out
 }
 
 /** Verifica `X-Hub-Signature-256` (`sha256=<hex>`) con comparación en tiempo constante. */
@@ -207,4 +326,58 @@ export function parseInstagramWebhookComments(payload: unknown): IgWebhookCommen
     }
   }
   return comments
+}
+
+/** Extrae todos los mensajes directos (entrantes y ecos salientes) de Instagram DM y Facebook Messenger. */
+export function parseMetaDirectMessages(payload: unknown): MetaWebhookDirectMessage[] {
+  if (!payload || typeof payload !== 'object') return []
+  const root = payload as { object?: unknown; entry?: unknown }
+  const network = root.object === 'instagram' ? 'instagram' : root.object === 'page' ? 'facebook' : null
+  if (!network || !Array.isArray(root.entry)) return []
+
+  const messages: MetaWebhookDirectMessage[] = []
+  for (const entry of root.entry) {
+    if (!entry || typeof entry !== 'object') continue
+    const e = entry as { id?: unknown; messaging?: unknown }
+    const entryAccountId = typeof e.id === 'string' && e.id ? e.id : null
+    if (!Array.isArray(e.messaging)) continue
+
+    for (const item of e.messaging as RawMessagingItem[]) {
+      const msg = item?.message
+      if (!msg || msg.is_deleted === true || msg.is_unsupported === true) continue
+      const mid = typeof msg.mid === 'string' && msg.mid ? msg.mid : null
+      const senderId = typeof item.sender?.id === 'string' && item.sender.id ? item.sender.id : null
+      const recipientId = typeof item.recipient?.id === 'string' && item.recipient.id ? item.recipient.id : null
+      if (!mid || !senderId || !recipientId || senderId === recipientId) continue
+
+      const isEcho = msg.is_echo === true || (entryAccountId !== null && senderId === entryAccountId)
+      const accountExternalId = isEcho ? senderId : (entryAccountId ?? recipientId)
+      const participantId = isEcho ? recipientId : senderId
+      if (!accountExternalId || !participantId || accountExternalId === participantId) continue
+
+      const storyReply = msg.reply_to?.story
+      const firstAttachment = Array.isArray(msg.attachments) ? msg.attachments[0] : undefined
+      const rawAttType = typeof firstAttachment?.type === 'string' && firstAttachment.type ? firstAttachment.type : null
+      const attachmentType = storyReply ? 'story_reply' : rawAttType
+      const text = typeof msg.text === 'string' ? msg.text : ''
+      if (!text.trim() && !attachmentType) continue
+
+      const ts = typeof item.timestamp === 'number' && Number.isFinite(item.timestamp)
+        ? (item.timestamp > 1e12 ? item.timestamp : item.timestamp * 1000)
+        : Date.now()
+
+      messages.push({
+        network,
+        accountExternalId,
+        participantId,
+        externalMessageId: mid,
+        direction: isEcho ? 'outbound' : 'inbound',
+        senderId,
+        text,
+        attachmentType,
+        sentAt: new Date(ts),
+      })
+    }
+  }
+  return messages
 }
