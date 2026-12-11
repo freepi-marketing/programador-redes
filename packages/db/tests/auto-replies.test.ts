@@ -29,6 +29,33 @@ describe('normalize_comment_text', () => {
     const { data } = await admin.rpc('normalize_comment_text', { p_text: '  ¿Cuánto   CUESTA?? 🙏 Información ' })
     expect(data).toBe('cuanto cuesta informacion')
   })
+
+  it('normaliza fuentes estilizadas (NFKC) y colapsa 3+ letras estiradas sin romper dobles reales', async () => {
+    const { data } = await admin.rpc('normalize_comment_text', { p_text: '𝐕𝐞𝐫𝐚𝐧𝐨𝐨𝐨𝐨!! 𝓢𝓬𝓱𝓸𝓸𝓵 infoooo' })
+    expect(data).toBe('verano school info')
+  })
+})
+
+describe('comment_matches_keyword', () => {
+  it('reconoce letras estiradas, leetspeak y hasta 1 error de dedo (incluyendo intercambio de letras vecinas)', async () => {
+    const cases: [string, string, boolean][] = [
+      ['veranoo', 'verano', true],
+      ['infoo', 'info', true],
+      ['v3ran0', 'verano', true],
+      ['inf0', 'info', true],
+      ['bording', 'boarding', true],
+      ['vernao', 'verano', true],
+      ['cuantoo cuestaa', 'cuanto cuesta', true],
+      ['cama', 'casa', false],
+      ['ver', 'verano', false],
+      ['2026', 'info', false],
+    ]
+    for (const [text, keyword, expected] of cases) {
+      const { data: norm } = await admin.rpc('normalize_comment_text', { p_text: text })
+      const { data: matched } = await admin.rpc('comment_matches_keyword', { p_norm_text: norm ?? '', p_keyword: keyword })
+      expect(matched, `${text} vs ${keyword}`).toBe(expected)
+    }
+  })
 })
 
 describe('comment_rules', () => {

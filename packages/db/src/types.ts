@@ -1078,6 +1078,12 @@ isOneToOne: true
 "move_draft":
 { Args: { "p_post_id": string,"p_scheduled_at": string }; Returns: undefined
                            },
+"comment_matches_keyword":
+{ Args: { "p_keyword": string,"p_norm_text": string }; Returns: boolean
+                           },
+"comment_word_matches":
+{ Args: { "p_keyword": string,"p_token": string }; Returns: boolean
+                           },
 "normalize_comment_text":
 { Args: { "p_text": string }; Returns: string
                            },
