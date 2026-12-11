@@ -1,6 +1,6 @@
 import { Download, FileText } from 'lucide-react'
 import { Button, ButtonLink, Card, Input, PageHeader, Segmented } from '@/components/ui'
-import { commission, defaultPeriod, inPeriod, type Pauta } from '@/lib/pautas/calc'
+import { commission, defaultPeriod, inPeriod, pautaBalance, type Pauta } from '@/lib/pautas/calc'
 import { loadPautas } from '@/lib/pautas/queries'
 import { exactMoney } from '@/lib/planning/spend'
 import { dayKeyInTz } from '@/lib/time'
@@ -35,9 +35,10 @@ function recentQuarters(today: string): { label: string; from: string; to: strin
 
 function Table({ rows, internal }: { rows: Pauta[]; internal: boolean }) {
   const total = rows.reduce((t, p) => t + ((internal ? p.cost : commission(p)) ?? 0), 0)
+  const totalSaldo = internal ? 0 : rows.reduce((t, p) => t + pautaBalance(p), 0)
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] text-left text-body">
+      <table className="w-full min-w-[620px] text-left text-body">
         <thead className="text-meta text-muted">
           <tr className="border-b border-line">
             <th className="px-3 py-2 font-normal">Pauta</th>
@@ -47,25 +48,35 @@ function Table({ rows, internal }: { rows: Pauta[]; internal: boolean }) {
             {!internal && <th className="px-3 py-2 text-right font-normal">Precio</th>}
             <th className="px-3 py-2 text-right font-normal">Costo</th>
             {!internal && <th className="px-3 py-2 text-right font-normal">Comisión</th>}
+            {!internal && <th className="px-3 py-2 text-right font-normal">Saldo</th>}
           </tr>
         </thead>
         <tbody>
-          {rows.map((p) => (
-            <tr key={p.id} className="border-b border-line last:border-0">
-              <td className="px-3 py-2 text-fg">{p.name}</td>
-              <td className="px-3 py-2 text-fg-2">{p.client}</td>
-              <td className="px-3 py-2 font-mono text-fg-2">{shortDay(p.startsOn)}</td>
-              <td className="px-3 py-2 font-mono text-fg-2">{shortDay(p.endsOn)}</td>
-              {!internal && <td className="px-3 py-2 text-right font-mono">{exactMoney(p.price, p.currency)}</td>}
-              <td className="px-3 py-2 text-right font-mono">{exactMoney(p.cost, p.currency)}</td>
-              {!internal && <td className="px-3 py-2 text-right font-mono">{exactMoney(commission(p), p.currency)}</td>}
-            </tr>
-          ))}
+          {rows.map((p) => {
+            const bal = pautaBalance(p)
+            return (
+              <tr key={p.id} className="border-b border-line last:border-0">
+                <td className="px-3 py-2 text-fg">{p.name}</td>
+                <td className="px-3 py-2 text-fg-2">{p.client}</td>
+                <td className="px-3 py-2 font-mono text-fg-2">{shortDay(p.startsOn)}</td>
+                <td className="px-3 py-2 font-mono text-fg-2">{shortDay(p.endsOn)}</td>
+                {!internal && <td className="px-3 py-2 text-right font-mono">{exactMoney(p.price, p.currency)}</td>}
+                <td className="px-3 py-2 text-right font-mono">{exactMoney(p.cost, p.currency)}</td>
+                {!internal && <td className="px-3 py-2 text-right font-mono">{exactMoney(commission(p), p.currency)}</td>}
+                {!internal && (
+                  <td className="px-3 py-2 text-right font-mono text-fg-2">
+                    {p.budget === null || p.cost === null ? '—' : `${bal > 0 ? '+' : ''}${exactMoney(bal, p.currency)}`}
+                  </td>
+                )}
+              </tr>
+            )
+          })}
         </tbody>
         <tfoot>
           <tr>
             <td colSpan={internal ? 4 : 6} className="px-3 py-2 text-right text-meta text-muted">{internal ? 'Total costo interno' : 'Total de comisiones'}</td>
             <td className="px-3 py-2 text-right font-mono text-fg">{exactMoney(total, 'MXN')}</td>
+            {!internal && <td className="px-3 py-2 text-right font-mono text-fg-2">{`${totalSaldo > 0 ? '+' : ''}${exactMoney(totalSaldo, 'MXN')}`}</td>}
           </tr>
         </tfoot>
       </table>

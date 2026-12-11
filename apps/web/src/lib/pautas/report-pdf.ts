@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib'
-import { commission, type Pauta } from './calc'
+import { commission, pautaBalance, type Pauta } from './calc'
 
 const PAGE_W = 792
 const PAGE_H = 612
@@ -33,6 +33,12 @@ const moneyFmt = new Intl.NumberFormat('en-US', {
 function formatMoney(value: number | null): string {
   if (value === null || Number.isNaN(value)) return '—'
   return moneyFmt.format(value)
+}
+
+function formatSignedMoney(value: number): string {
+  if (value > 0) return `+${moneyFmt.format(value)}`
+  if (value < 0) return `-${moneyFmt.format(Math.abs(value))}`
+  return moneyFmt.format(0)
 }
 
 /** WinAnsi solo admite caracteres Latin-1 básicos; limpia emojis o símbolos raros para que pdf-lib nunca falle. */
@@ -83,13 +89,14 @@ interface Column {
 }
 
 const CLIENT_COLS: Column[] = [
-  { label: 'CAMPAÑA', width: 118 },
-  { label: 'CLIENTE', width: 120 },
-  { label: 'FECHA DE INICIO', width: 72 },
-  { label: 'FECHA DE FINALIZACIÓN', width: 92 },
-  { label: 'PRECIO DEL SERVICIO', width: 86 },
-  { label: 'COSTO DE LA CAMPAÑA', width: 90 },
-  { label: 'COMISIÓN', width: 62 },
+  { label: 'CAMPAÑA', width: 104 },
+  { label: 'CLIENTE', width: 104 },
+  { label: 'FECHA DE INICIO', width: 64 },
+  { label: 'FECHA DE FINALIZACIÓN', width: 82 },
+  { label: 'PRECIO DEL SERVICIO', width: 78 },
+  { label: 'COSTO DE LA CAMPAÑA', width: 82 },
+  { label: 'COMISIÓN', width: 64 },
+  { label: 'SALDO', width: 62 },
 ]
 
 const INTERNAL_COLS: Column[] = [
@@ -157,11 +164,17 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
 
   y -= 18
 
-  const drawSection = (sectionTitle: string, cols: Column[], dataRows: string[][], totalLabel: string, totalValue: string) => {
+  const drawSection = (
+    sectionTitle: string,
+    cols: Column[],
+    dataRows: string[][],
+    totals: { label: string; value: string; colIndex: number }[],
+  ) => {
     const titleH = 14
     const headH = 15
     const rowH = 16
-    const minBodyH = 54
+    const minBodyH = 52
+    const headFontSize = cols.length > 6 ? 5.8 : 6.4
 
     const drawHeader = (target: PDFPage, topY: number) => {
       // Banda del título de sección.
@@ -172,14 +185,14 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
       target.drawRectangle({ x: MARGIN_X, y: headBottom, width: CONTENT_W, height: headH, color: HEADER_BG })
       let cx = MARGIN_X
       for (const col of cols) {
-        drawCentered(target, col.label, cx, col.width, headBottom + 4.5, bold, 6.4, WHITE)
+        drawCentered(target, col.label, cx, col.width, headBottom + 4.8, bold, headFontSize, WHITE)
         cx += col.width
       }
       return headBottom
     }
 
     // Si no cabe ni el encabezado + una fila, abrir página nueva.
-    if (y - (titleH + headH + minBodyH + 22) < SAFE_BOTTOM) {
+    if (y - (titleH + headH + minBodyH + 14 * totals.length + 14) < SAFE_BOTTOM) {
       ;({ page, y } = newPage())
     }
 
@@ -195,7 +208,7 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
     } else {
       let rowsDrawnOnPage = 0
       for (let i = 0; i < dataRows.length; i++) {
-        if (curY - rowH < SAFE_BOTTOM + 22) {
+        if (curY - rowH < SAFE_BOTTOM + 14 * totals.length + 10) {
           // Cierra borde en la página actual y continúa en la siguiente.
           page.drawRectangle({ x: MARGIN_X, y: curY, width: CONTENT_W, height: boxTop - curY, borderColor: RED, borderWidth: 1.25 })
           ;({ page, y } = newPage())
@@ -211,7 +224,7 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
         let cx = MARGIN_X
         const row = dataRows[i]!
         for (let c = 0; c < cols.length; c++) {
-          drawCentered(page, row[c] ?? '', cx, cols[c]!.width, rowBottom + 5, font, 7.2, INK)
+          drawCentered(page, row[c] ?? '', cx, cols[c]!.width, rowBottom + 5, font, 7, INK)
           cx += cols[c]!.width
         }
         curY = rowBottom
@@ -225,20 +238,25 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
       page.drawRectangle({ x: MARGIN_X, y: curY, width: CONTENT_W, height: boxTop - curY, borderColor: RED, borderWidth: 1.25 })
     }
 
-    // Total debajo del cuadro rojo, alineado a la última columna.
-    const lastCol = cols[cols.length - 1]!
-    const lastColX = MARGIN_X + CONTENT_W - lastCol.width
-    const totalY = curY - 15
-    const labelW = bold.widthOfTextAtSize(totalLabel, 7.2)
-    page.drawText(totalLabel, { x: lastColX - labelW - 14, y: totalY, size: 7.2, font: bold, color: RED_DARK })
-    drawCentered(page, totalValue, lastColX, lastCol.width, totalY, bold, 8, INK)
+    // Totales debajo del cuadro rojo, alineados a su columna correspondiente.
+    let totalY = curY - 14
+    for (const item of totals) {
+      let colX = MARGIN_X
+      for (let i = 0; i < item.colIndex; i++) colX += cols[i]!.width
+      const colW = cols[item.colIndex]!.width
+      const labelW = bold.widthOfTextAtSize(item.label, 7.2)
+      page.drawText(item.label, { x: colX - labelW - 12, y: totalY, size: 7.2, font: bold, color: RED_DARK })
+      drawCentered(page, item.value, colX, colW, totalY, bold, 8, INK)
+      totalY -= 13
+    }
 
-    y = totalY - 26
+    y = totalY - 14
   }
 
   const clients = rows.filter((p) => !p.internal)
   const internal = rows.filter((p) => p.internal)
   const totalCommission = clients.reduce((sum, p) => sum + (commission(p) ?? 0), 0)
+  const totalBalance = clients.reduce((sum, p) => sum + pautaBalance(p), 0)
   const totalInternal = internal.reduce((sum, p) => sum + (p.cost ?? 0), 0)
 
   drawSection(
@@ -252,9 +270,12 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
       formatMoney(p.price),
       formatMoney(p.cost),
       formatMoney(commission(p)),
+      p.budget === null || p.cost === null ? '—' : formatSignedMoney(pautaBalance(p)),
     ]),
-    'TOTAL DE COMISIONES',
-    formatMoney(totalCommission),
+    [
+      { label: 'TOTAL DE COMISIONES', value: formatMoney(totalCommission), colIndex: 6 },
+      { label: 'SALDO A FAVOR DEL PERIODO', value: formatSignedMoney(totalBalance), colIndex: 7 },
+    ],
   )
 
   drawSection(
@@ -267,8 +288,7 @@ export async function buildQuarterlyReportPdf({ from, to, rows, title = 'REPORTE
       shortDay(p.endsOn),
       formatMoney(p.cost),
     ]),
-    'TOTAL COSTO CAMPAÑAS INTERNAS',
-    formatMoney(totalInternal),
+    [{ label: 'TOTAL COSTO CAMPAÑAS INTERNAS', value: formatMoney(totalInternal), colIndex: 4 }],
   )
 
   return doc.save()
