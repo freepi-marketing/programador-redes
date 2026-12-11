@@ -7,12 +7,19 @@ import type { ChecklistRow } from './form-values'
 import type { InsightTotals } from './results'
 import { occurrences } from './times'
 
-export interface TeamMember { email: string; name: string; joined: boolean }
+import { parseTeamRole, type TeamRole } from '@/lib/auth/roles'
+
+export interface TeamMember { email: string; name: string; joined: boolean; role: TeamRole }
 
 export async function loadTeam(): Promise<TeamMember[]> {
   const supabase = await createClient()
   const { data } = await supabase.rpc('list_team')
-  return (data ?? []).map((m) => ({ email: m.email, name: m.display_name, joined: m.joined }))
+  return (data ?? []).map((m) => ({
+    email: m.email,
+    name: m.display_name,
+    joined: m.joined,
+    role: parseTeamRole(m.role) ?? 'admin',
+  }))
 }
 
 export interface CampaignOption { id: string; brand_id: string; name: string }

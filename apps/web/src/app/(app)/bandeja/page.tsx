@@ -99,7 +99,9 @@ function Thread({ thread, account, post, brands, rules, now }: {
   )
 }
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function InboxPage({ searchParams }: { searchParams: Promise<Params> }) {
+  await requireRole(['admin', 'community'])
   const params = await searchParams
   const brands = await loadBrands()
   const brand = brands.find((b) => b.id === params.marca) ?? null

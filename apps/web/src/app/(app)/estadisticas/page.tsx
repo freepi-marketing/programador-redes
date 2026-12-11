@@ -26,7 +26,9 @@ const TOP_CARDS = 6
 const SORT_UNIT = { views: 'vistas', saves: 'guardados', shares: 'compartidos', completionRate: 'vista completa' } as const
 const snippet = (caption: string) => [...caption.replace(/\s+/g, ' ').trim()].slice(0, 90).join('')
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function StatsPage({ searchParams }: { searchParams: Promise<Params> }) {
+  await requireRole(['admin', 'community'])
   const params = await searchParams
   const brands = await loadBrands()
   const brand = brands.find((b) => b.id === params.marca) ?? null

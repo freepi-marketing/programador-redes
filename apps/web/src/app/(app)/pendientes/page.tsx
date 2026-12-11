@@ -34,7 +34,9 @@ const TONE_DOT: Record<Tone, string> = {
   neutral: 'bg-muted',
 }
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function PendingPage() {
+  await requireRole(['admin', 'community'])
   const board = await loadBoard()
   const attention = board.approval.total + board.problems.total
   return (

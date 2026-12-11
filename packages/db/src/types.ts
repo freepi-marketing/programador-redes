@@ -253,14 +253,14 @@ isOneToOne: false
                   ]
                 },"allowed_emails": {
                   Row: {
-                    "created_at": string,"email": string
+                    "created_at": string,"email": string,"role": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email": string
+                    "created_at"?: string,"email": string,"role"?: string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string
+                    "created_at"?: string,"email"?: string,"role"?: string
                   }
                   Relationships: [
                     
@@ -905,7 +905,7 @@ isOneToOne: true
 { Args: { "p_account_id": string }; Returns: string
                            },
 "add_team_member":
-{ Args: { "p_email": string,"p_name"?: string }; Returns: undefined
+{ Args: { "p_email": string,"p_name"?: string,"p_role"?: string }; Returns: undefined
                            },
 "approve_post":
 { Args: { "p_post_id": string }; Returns: undefined
@@ -1037,6 +1037,9 @@ isOneToOne: true
               "external_post_id": string
             }[]
                            },
+"is_team_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "is_team_member":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -1045,8 +1048,14 @@ isOneToOne: true
                            },
 "list_team":
 { Args: Record<PropertyKey, never>; Returns: {
-              "display_name": string,"email": string,"joined": boolean
+              "display_name": string,"email": string,"joined": boolean,"role": string
             }[]
+                           },
+"set_team_member_role":
+{ Args: { "p_email": string,"p_role": string }; Returns: undefined
+                           },
+"team_role":
+{ Args: Record<PropertyKey, never>; Returns: string | null
                            },
 "mark_comment_read":
 { Args: { "p_id": string }; Returns: undefined

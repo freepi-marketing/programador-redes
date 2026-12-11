@@ -63,7 +63,9 @@ function AdItem({ a, brandId }: { a: AdAccountRow; brandId: string }) {
   )
 }
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function ConnectionsPage() {
+  await requireRole(['admin'])
   const now = Date.now()
   const { brands, system } = await loadConnections(now)
   // Igual que el aviso de Hoy: cuentas, cuentas publicitarias y el worker.

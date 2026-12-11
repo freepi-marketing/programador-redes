@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
 import { Badge, BrandDot, Card, Notice, PageHeader, StatusBadge, Tag } from '@/components/ui'
+import { requireRole } from '@/lib/auth/server-role'
 import { notionContext } from '@/lib/notion/mapping'
 import { FORMAT_LABEL, NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadLibrary, loadPost } from '@/lib/posts/queries'
@@ -13,6 +14,8 @@ import { PostActions, TargetActions } from './post-actions'
 import { TargetStats } from './target-stats'
 
 export default async function PostPage({ params }: { params: Promise<{ postId: string }> }) {
+  const role = await requireRole(['admin', 'community'])
+  const isAdmin = role === 'admin'
   const { postId } = await params
   const bundle = await loadPost(postId)
   if (!bundle) notFound()
@@ -45,7 +48,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
       <PostActions
         postId={postId}
         canEdit={!inTrash && editable}
-        canApprove={!inTrash && statuses.includes('pending_approval')}
+        canApprove={isAdmin && !inTrash && statuses.includes('pending_approval')}
         canUnschedule={!inTrash && editable && statuses.some((s) => s === 'scheduled' || s === 'pending_approval' || s === 'paused')}
         canTrash={!inTrash && !statuses.some((s) => s === 'published' || s === 'publishing' || s === 'removing' || s === 'needs_review')}
         inTrash={inTrash}

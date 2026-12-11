@@ -10,7 +10,7 @@ import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
 import type { TargetStatus } from '@/lib/posts/status'
 import { PostEditor, type EditorInitial } from '../posts/post-editor'
 
-export function PostModal({ closeHref, brand, accounts, library, campaigns, initial, statuses }: {
+export function PostModal({ closeHref, brand, accounts, library, campaigns, initial, statuses, canPublishDirectly = true }: {
   closeHref: string
   brand: BrandLite
   accounts: AccountLite[]
@@ -18,6 +18,7 @@ export function PostModal({ closeHref, brand, accounts, library, campaigns, init
   campaigns: { id: string; name: string }[]
   initial: EditorInitial
   statuses: TargetStatus[]
+  canPublishDirectly?: boolean
 }) {
   const router = useRouter()
   const close = useCallback(() => router.push(closeHref, { scroll: false }), [router, closeHref])
@@ -48,6 +49,7 @@ export function PostModal({ closeHref, brand, accounts, library, campaigns, init
         library={library}
         campaigns={campaigns}
         initial={initial}
+        canPublishDirectly={canPublishDirectly}
         onCancel={close}
         onSaved={() => {
           router.push(closeHref, { scroll: false })

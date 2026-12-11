@@ -4,7 +4,9 @@ import { loadBrands } from '@/lib/posts/queries'
 import { readTrash } from '@/lib/posts/trash'
 import { TrashList } from './trash-list'
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function TrashPage() {
+  await requireRole(['admin', 'community'])
   const [items, brands] = await Promise.all([readTrash(await createClient(), { limit: 200 }), loadBrands()])
   const brandById = new Map(brands.map((b) => [b.id, b]))
   return (

@@ -8,6 +8,7 @@ import { normalizeOverride } from '@/lib/posts/validate'
 import { checkScheduleReady } from '@/lib/posts/operations'
 import { loadBrand, loadPost, postNeedsApproval, type BrandLite } from '@/lib/posts/queries'
 import { isEditable, NEEDS_APPROVAL_NOW, schedulesOnMove } from '@/lib/posts/status'
+import { getMyRole } from '@/lib/auth/server-role'
 import { brandLocalToUtc, dayKeyInTz, publishNowLocal, timeInTz } from '@/lib/time'
 import type { Json } from '@programador/db'
 import { createClient } from '@/lib/supabase/server'
@@ -126,6 +127,8 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
 
 /** Programa la publicación para salir en la siguiente vuelta del worker, con las mismas validaciones. */
 export async function publishNow(input: SaveInput): Promise<ActionResult> {
+  const role = await getMyRole()
+  if (role !== 'admin') return { ok: false, error: 'Solo un administrador puede publicar directo; envíala a aprobación.', postId: input.postId ?? undefined }
   const brand = await loadBrand(input.brandId)
   if (!brand) return { ok: false, error: 'Marca no encontrada.' }
   if (input.postId && await postNeedsApproval(input.postId)) return { ok: false, error: NEEDS_APPROVAL_NOW, postId: input.postId }

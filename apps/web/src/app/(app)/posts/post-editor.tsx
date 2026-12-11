@@ -68,13 +68,15 @@ const GAP_OPTIONS = [
 /** 'YYYY-MM-DDTHH:mm' → 'DD/MM HH:mm' */
 const shortLocal = (s: string) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`
 
-export function PostEditor({ brand, accounts, library, campaigns, initial, onSaved, onCreatedDraft, onCancel }: {
+export function PostEditor({ brand, accounts, library, campaigns, initial, canPublishDirectly = true, onSaved, onCreatedDraft, onCancel }: {
   brand: BrandLite
   accounts: AccountLite[]
   library: LibraryItem[]
   /** Campañas de esta marca. */
   campaigns?: { id: string; name: string }[]
   initial: EditorInitial
+  /** false para community: oculta "Publicar ahora" y envía a aprobación al programar. */
+  canPublishDirectly?: boolean
   /** Al guardar con éxito; por defecto abre el detalle. */
   onSaved?: (postId: string) => void
   /** Una publicación nueva quedó guardada pero algo falló (p. ej. no se programó); por defecto abre su edición. */
@@ -612,13 +614,22 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, onSav
           <Button disabled={pending || busy} onClick={() => submit('draft')}>
             <Save aria-hidden />{isSeparate ? `Guardar ${selectedMedia.length} borradores` : 'Guardar borrador'}
           </Button>
-          {!isSeparate && (
+          {!isSeparate && canPublishDirectly && (
             <Button disabled={pending || busy || hasErrors || enabledTargets.length === 0 || initial.needsApproval} title={initial.needsApproval ? NEEDS_APPROVAL_NOW : undefined} onClick={() => submit('now')}>
               <Rocket aria-hidden />Publicar ahora
             </Button>
           )}
           <Button variant="primary" disabled={pending || busy || hasErrors || enabledTargets.length === 0 || !scheduledLocal} onClick={() => submit('schedule')}>
-            <Send aria-hidden />{pending ? 'Guardando…' : isSeparate ? `Programar ${selectedMedia.length} publicaciones` : scheduledLocal ? `Programar ${shortLocal(scheduledLocal)}` : 'Programar'}
+            <Send aria-hidden />
+            {pending
+              ? 'Guardando…'
+              : !canPublishDirectly
+                ? (isSeparate ? `Enviar ${selectedMedia.length} a aprobación` : 'Enviar a aprobación')
+                : isSeparate
+                  ? `Programar ${selectedMedia.length} publicaciones`
+                  : scheduledLocal
+                    ? `Programar ${shortLocal(scheduledLocal)}`
+                    : 'Programar'}
           </Button>
         </div>
         {message && <Notice className="w-full">{message}</Notice>}

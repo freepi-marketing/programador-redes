@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { Card, PageHeader } from '@/components/ui'
+import { requireRole } from '@/lib/auth/server-role'
 import { loadCampaignOptions } from '@/lib/planning/queries'
 import { loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
 import { notionContext } from '@/lib/notion/mapping'
@@ -8,6 +9,7 @@ import { utcToBrandLocal } from '@/lib/time'
 import { PostEditor } from '../../post-editor'
 
 export default async function EditPostPage({ params }: { params: Promise<{ postId: string }> }) {
+  const role = await requireRole(['admin', 'community'])
   const { postId } = await params
   const bundle = await loadPost(postId)
   if (!bundle) notFound()
@@ -22,6 +24,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
         accounts={bundle.accounts}
         library={library}
         campaigns={campaigns}
+        canPublishDirectly={role === 'admin'}
         initial={{
           postId,
           caption: bundle.post.base_caption,

@@ -14,7 +14,9 @@ const ZONES: Record<string, string> = {
 /** Zona en palabras; si no la conocemos, la ciudad del identificador. */
 const zoneLabel = (tz: string) => ZONES[tz] ?? `Hora de ${(tz.split('/').pop() ?? tz).replace(/_/g, ' ')}`
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function BrandsPage() {
+  await requireRole(['admin', 'community'])
   const supabase = await createClient()
   const [{ data: brands }, { data: usage }] = await Promise.all([
     supabase.from('brands').select('id, name, color, timezone, logo_path, social_accounts(id, network, status, display_name)').order('name'),

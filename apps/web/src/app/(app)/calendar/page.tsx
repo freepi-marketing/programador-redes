@@ -22,7 +22,10 @@ import { SelectionProvider, SelectToggle } from '@/components/selection'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ vista?: string; dia?: string; marca?: string; nueva?: string; editar?: string; fecha?: string; capas?: string; crear?: string; actividad?: string; campana?: string; anuncio?: string }> }) {
+  const role = await requireRole(['admin', 'community'])
+  const canPublishDirectly = role === 'admin'
   const { vista, dia, marca, nueva, editar, fecha, capas, crear, actividad, campana, anuncio } = await searchParams
   const view = vista === 'semana' ? 'semana' : 'mes'
   const brands = await loadBrands()
@@ -74,6 +77,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           closeHref={closeHref}
           brand={bundle.brand}
           accounts={bundle.accounts}
+          canPublishDirectly={canPublishDirectly}
           library={library}
           campaigns={campaigns}
           statuses={bundle.targets.map((t) => t.status)}
@@ -109,6 +113,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           closeHref={closeHref}
           brand={newBrand}
           accounts={accounts}
+          canPublishDirectly={canPublishDirectly}
           library={library}
           campaigns={campaigns}
           statuses={[]}

@@ -51,7 +51,9 @@ async function weekViews(now: number) {
   }
 }
 
+import { requireRole } from '@/lib/auth/server-role'
 export default async function TodayPage({ searchParams }: { searchParams: Promise<{ elegir?: string }> }) {
+  await requireRole(['admin', 'community'])
   const { elegir } = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
