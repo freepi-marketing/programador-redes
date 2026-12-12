@@ -215,6 +215,12 @@ export async function syncMetaConversations({
         const lastMsg = conv.messages[conv.messages.length - 1]
         const lastInbound = [...conv.messages].reverse().find((m) => m.direction === 'inbound')
         const preview = (lastMsg?.text.trim() || '').slice(0, 140)
+        const activeWindow = isDmWindowOpen(lastInbound?.sentAt ?? null)
+        const initialStatus = lastMsg?.direction === 'outbound'
+          ? 'answered'
+          : activeWindow
+            ? 'new'
+            : 'read'
         const { data: existing } = await service
           .from('dm_conversations')
           .select('id, status')
@@ -233,11 +239,11 @@ export async function syncMetaConversations({
               participant_id: conv.participantId,
               participant_name: conv.participantName,
               external_thread_id: conv.externalThreadId,
-              status: lastMsg?.direction === 'outbound' ? 'answered' : 'new',
+              status: initialStatus,
               last_message_at: lastMsg?.sentAt ?? conv.updatedAt,
               last_inbound_at: lastInbound?.sentAt ?? null,
               last_message_preview: preview,
-              unread_count: lastMsg?.direction === 'inbound' ? 1 : 0,
+              unread_count: initialStatus === 'new' ? 1 : 0,
               updated_at: now,
             })
             .select('id')
