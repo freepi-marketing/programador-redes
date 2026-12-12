@@ -16,7 +16,7 @@ import { MarkAllReadButton } from './mark-all-read-button'
 import { countNewDmConversations } from '@/lib/messages/service'
 import { createClient } from '@/lib/supabase/server'
 
-type Params = { marca?: string; red?: string; estado?: string; origen?: string }
+type Params = { marca?: string; red?: string; estado?: string; origen?: string; errores?: string }
 
 function Comment({ comment, network, rules, now }: { comment: InboxComment; network: InboxAccount['network']; rules: AutomationRuleOption[]; now: number }) {
   const limit = COMMENT_TEXT_LIMIT[network as keyof typeof COMMENT_TEXT_LIMIT] ?? null
@@ -110,10 +110,18 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const network = parseNetwork(params.red)
   const status = parseStatusFilter(params.estado)
   const origin = parseOriginFilter(params.origen)
+  const onlyErrors = params.errores === '1'
   const now = Date.now()
 
   const href = (over: Partial<Params>) => {
-    const values: Params = { marca: brand?.id, red: network ?? undefined, estado: status === 'nuevos' ? undefined : status, origen: origin === 'todos' ? undefined : origin, ...over }
+    const values: Params = {
+      marca: brand?.id,
+      red: network ?? undefined,
+      estado: status === 'nuevos' ? undefined : status,
+      origen: origin === 'todos' ? undefined : origin,
+      errores: onlyErrors ? '1' : undefined,
+      ...over,
+    }
     const query = new URLSearchParams(Object.entries(values).filter(([, v]) => v) as [string, string][]).toString()
     return query ? `/bandeja?${query}` : '/bandeja'
   }
@@ -157,6 +165,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
   const lastSync = inbox.accounts.reduce<string | null>((latest, a) => (a.comments_synced_at && (!latest || a.comments_synced_at > latest) ? a.comments_synced_at : latest), null)
   const errors = [...inbox.firstByKey.values()].filter((a) => a.comments_error)
   const brandById = new Map(brands.map((b) => [b.id, b]))
+  const hasIssue = (c: InboxComment) =>
+    !c.isOwn && (c.autoState === 'failed' || c.autoState === 'verify' || c.dmState === 'failed' || c.dmState === 'verify')
+  const visibleThreads = onlyErrors
+    ? inbox.threads.filter((t) => hasIssue(t.root) || t.replies.some(hasIssue))
+    : inbox.threads
   const scopeLabel = [brand?.name ?? 'todas las marcas', network ? NETWORK_LABEL[network] : null].filter(Boolean).join(' · ')
 
   return (
@@ -174,7 +187,11 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
       {autoIssues > 0 && (
         <Notice tone="active">
           Hay {autoIssues} {autoIssues === 1 ? 'respuesta o DM automático que falló o pide revisión' : 'respuestas o DMs automáticos que fallaron o piden revisión'}.{' '}
-          <a href={href({ estado: 'todos', origen: 'automaticas' })} className="font-medium underline">Ver automáticas</a>
+          {onlyErrors ? (
+            <a href={href({ errores: undefined })} className="font-medium underline">Quitar filtro de errores</a>
+          ) : (
+            <a href={href({ estado: 'todos', origen: 'automaticas', errores: '1' })} className="font-medium underline">Ver solo los errores</a>
+          )}
         </Notice>
       )}
 
@@ -208,14 +225,14 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
 
       {!inbox.accounts.length ? (
         <EmptyState title="No hay cuentas conectadas con este filtro" body="Conecta una cuenta desde su marca o cambia los filtros." action={<ButtonLink href="/brands">Ir a Marcas</ButtonLink>} />
-      ) : !inbox.threads.length ? (
+      ) : !visibleThreads.length ? (
         <EmptyState
-          title={status === 'nuevos' ? 'Todo al día' : 'Sin comentarios con este filtro'}
+          title={onlyErrors ? 'Sin errores en los comentarios recientes' : status === 'nuevos' ? 'Todo al día' : 'Sin comentarios con este filtro'}
           body={lastSync ? 'Las cuentas se revisan cada 15 minutos.' : 'Los comentarios aparecerán después de la primera revisión de las cuentas.'}
         />
       ) : (
         <ul className="space-y-3">
-          {inbox.threads.map((thread) => {
+          {visibleThreads.map((thread) => {
             const key = thread.root.accountKey
             const account = inbox.firstByKey.get(key)!
             const threadBrands = (inbox.brandsByKey.get(key) ?? []).flatMap((id) => brandById.get(id) ?? [])
