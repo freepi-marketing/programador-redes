@@ -54,4 +54,32 @@ describe('parseMetaDirectMessages', () => {
       }),
     ])
   })
+
+  it('extrae texto y botones cuando el eco es una plantilla (Button Template)', () => {
+    const msgs = parseMetaDirectMessages({
+      object: 'instagram',
+      entry: [{
+        id: 'ig-acc-1',
+        messaging: [
+          {
+            sender: { id: 'ig-acc-1' },
+            recipient: { id: 'user-9' },
+            timestamp: 1765400020000,
+            message: {
+              mid: 'm-tpl',
+              is_echo: true,
+              attachments: [{
+                type: 'template',
+                payload: {
+                  text: '¡Hola! Aquí tienes la info de Dublín',
+                  buttons: [{ title: '¡Inscríbete aquí!' }],
+                },
+              }],
+            },
+          },
+        ],
+      }],
+    })
+    expect(msgs[0]?.text).toBe('¡Hola! Aquí tienes la info de Dublín\n[¡Inscríbete aquí!]')
+  })
 })

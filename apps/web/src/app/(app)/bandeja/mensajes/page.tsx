@@ -21,6 +21,25 @@ import { DmComposer, SyncDmsButton } from './dm-composer'
 
 type Params = { marca?: string; red?: string; estado?: string; hilo?: string }
 
+const ATTACHMENT_LABEL: Record<string, string> = {
+  template: 'Plantilla automática enviada',
+  image: 'Imagen',
+  video: 'Video',
+  audio: 'Nota de voz',
+  story_reply: 'Respuesta a historia',
+  story_mention: 'Mención en historia',
+  share: 'Publicación compartida',
+  ig_reel: 'Reel compartido',
+  reel: 'Reel compartido',
+}
+
+function formatMessageBody(text: string, attachmentType: string | null, direction: 'inbound' | 'outbound'): string {
+  const clean = text.trim()
+  if (clean) return clean
+  if (attachmentType) return `[${ATTACHMENT_LABEL[attachmentType] ?? attachmentType}]`
+  return direction === 'outbound' ? '[Plantilla automática enviada]' : '[Adjunto]'
+}
+
 export default async function MessagesPage({ searchParams }: { searchParams: Promise<Params> }) {
   await requireRole(['admin', 'community'])
   const params = await searchParams
@@ -179,7 +198,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
                         )}
                       >
                         <p className="whitespace-pre-wrap break-words">
-                          {m.text || (m.attachment_type ? `[${m.attachment_type}]` : '(sin texto)')}
+                          {formatMessageBody(m.text, m.attachment_type, m.direction)}
                         </p>
                       </div>
                       <time className="mt-0.5 px-1 text-badge text-muted" dateTime={m.sent_at}>

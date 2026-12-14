@@ -167,6 +167,8 @@ interface RawGraphConversation {
       message?: string
       created_time?: string
       from?: { id?: string; name?: string; username?: string }
+      attachments?: { data?: Array<{ mime_type?: string; name?: string }> }
+      shares?: { data?: Array<{ name?: string; description?: string; link?: string }> }
     }>
   }
 }
@@ -185,7 +187,7 @@ export async function listMetaConversations(
 ): Promise<RemoteConversation[]> {
   const targetId = opts.network === 'instagram' && opts.pageId ? opts.pageId : opts.accountExternalId
   const params: Record<string, string | number | undefined> = {
-    fields: 'id,updated_time,participants,messages.limit(10){id,message,from,created_time}',
+    fields: 'id,updated_time,participants,messages.limit(10){id,message,from,created_time,attachments,shares}',
     limit: opts.limit ?? 20,
     access_token: opts.token,
   }
@@ -204,12 +206,25 @@ export async function listMetaConversations(
       if (!m.id || !m.created_time) continue
       const fromId = m.from?.id ?? null
       const isOutbound = fromId === opts.accountExternalId || (opts.pageId ? fromId === opts.pageId : false)
+      const share = m.shares?.data?.[0]
+      const att = m.attachments?.data?.[0]
+      let text = (m.message ?? '').trim()
+      if (!text && share) {
+        text = [share.name, share.description].filter(Boolean).join(' — ').trim()
+      }
+      if (!text && att) {
+        if (att.mime_type?.startsWith('image/')) text = '[Imagen]'
+        else if (att.mime_type?.startsWith('video/')) text = '[Video]'
+        else if (att.mime_type?.startsWith('audio/')) text = '[Nota de voz]'
+        else if (att.name) text = `[${att.name}]`
+      }
+      if (!text && isOutbound) text = '[Plantilla automática]'
       msgs.push({
         externalMessageId: m.id,
         senderId: fromId,
         senderName: m.from?.username ? `@${m.from.username}` : m.from?.name ?? null,
         direction: isOutbound ? 'outbound' : 'inbound',
-        text: m.message ?? '',
+        text,
         sentAt: m.created_time,
       })
     }
@@ -247,7 +262,17 @@ interface RawMessagingItem {
     is_deleted?: unknown
     is_unsupported?: unknown
     reply_to?: { story?: { id?: unknown; url?: unknown } }
-    attachments?: Array<{ type?: unknown; payload?: { url?: unknown } }>
+    attachments?: Array<{
+      type?: unknown
+      title?: unknown
+      payload?: {
+        url?: unknown
+        text?: unknown
+        title?: unknown
+        buttons?: Array<{ title?: unknown }>
+        generic?: { elements?: Array<{ title?: unknown; subtitle?: unknown }> }
+      }
+    }>
   }
 }
 
@@ -378,7 +403,22 @@ export function parseMetaDirectMessages(payload: unknown): MetaWebhookDirectMess
       const firstAttachment = Array.isArray(msg.attachments) ? msg.attachments[0] : undefined
       const rawAttType = typeof firstAttachment?.type === 'string' && firstAttachment.type ? firstAttachment.type : null
       const attachmentType = storyReply ? 'story_reply' : rawAttType
-      const text = typeof msg.text === 'string' ? msg.text : ''
+      let text = typeof msg.text === 'string' ? msg.text : ''
+      if (!text.trim() && firstAttachment) {
+        const p = firstAttachment.payload
+        const tplText =
+          (typeof p?.text === 'string' && p.text.trim())
+          || (typeof p?.title === 'string' && p.title.trim())
+          || (typeof firstAttachment.title === 'string' && firstAttachment.title.trim())
+          || (typeof p?.generic?.elements?.[0]?.title === 'string' && p.generic.elements[0].title.trim())
+          || ''
+        const btnTitles = Array.isArray(p?.buttons)
+          ? p.buttons.map((b) => (typeof b?.title === 'string' ? b.title.trim() : '')).filter(Boolean)
+          : []
+        if (tplText) {
+          text = btnTitles.length ? `${tplText}\n[${btnTitles.join(' · ')}]` : tplText
+        }
+      }
       if (!text.trim() && !attachmentType) continue
 
       const ts = typeof item.timestamp === 'number' && Number.isFinite(item.timestamp)
