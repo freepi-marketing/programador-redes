@@ -20,17 +20,25 @@ export function handleMetaWebhookVerify(url: URL, verifyToken: string | undefine
   return new Response('Forbidden', { status: 403 })
 }
 
+export type ParticipantResolver = (input: {
+  network: 'instagram' | 'facebook'
+  accountId: string
+  participantId: string
+}) => Promise<string | null>
+
 /** Recibe eventos POST de Meta, verifica X-Hub-Signature-256 y guarda comentarios, Historias y mensajes directos. */
 export async function handleMetaWebhookPost({
   rawBody,
   signature,
   appSecret,
   db,
+  resolveParticipant,
 }: {
   rawBody: string
   signature: string | null
   appSecret: string
   db: Db
+  resolveParticipant?: ParticipantResolver
 }): Promise<Response> {
   if (!verifyMetaWebhookSignature(rawBody, signature, appSecret)) {
     return Response.json({ error: 'invalid_signature' }, { status: 401 })
@@ -133,10 +141,14 @@ export async function handleMetaWebhookPost({
     const preview = (m.text.trim() || (m.attachmentType ? `[${m.attachmentType}]` : '')).slice(0, 140)
     const { data: existing } = await db
       .from('dm_conversations')
-      .select('id, unread_count, last_inbound_at')
+      .select('id, unread_count, last_inbound_at, participant_name')
       .eq('social_account_id', acc.id)
       .eq('participant_id', m.participantId)
       .maybeSingle()
+
+    const resolvedName = !existing?.participant_name && resolveParticipant
+      ? await resolveParticipant({ network: m.network, accountId: acc.id, participantId: m.participantId }).catch(() => null)
+      : null
 
     let convId = existing?.id ?? null
     if (!convId) {
@@ -147,6 +159,7 @@ export async function handleMetaWebhookPost({
           brand_id: acc.brand_id,
           network: m.network,
           participant_id: m.participantId,
+          participant_name: resolvedName,
           status: m.direction === 'inbound' ? 'new' : 'answered',
           last_message_at: sentIso,
           last_inbound_at: m.direction === 'inbound' ? sentIso : null,
@@ -161,6 +174,7 @@ export async function handleMetaWebhookPost({
       await db
         .from('dm_conversations')
         .update({
+          ...(resolvedName ? { participant_name: resolvedName } : {}),
           status: m.direction === 'inbound' ? 'new' : 'answered',
           last_message_at: sentIso,
           ...(m.direction === 'inbound' ? { last_inbound_at: sentIso } : {}),

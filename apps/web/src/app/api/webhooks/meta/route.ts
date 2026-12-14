@@ -1,5 +1,8 @@
-import { createServiceClient } from '@programador/db'
+import { createServiceClient, readSecret } from '@programador/db'
+import { fetchMetaParticipantName } from '@programador/publishers'
 import { serverEnv } from '@/lib/env'
+import { instagramClient } from '@/lib/instagram'
+import { metaClient } from '@/lib/meta'
 import { handleMetaWebhookPost, handleMetaWebhookVerify } from '@/lib/webhooks/meta'
 
 export const dynamic = 'force-dynamic'
@@ -18,5 +21,17 @@ export async function POST(request: Request) {
     signature: request.headers.get('x-hub-signature-256'),
     appSecret: env.META_APP_SECRET,
     db,
+    resolveParticipant: async ({ network, accountId, participantId }) => {
+      const { data: acc } = await db
+        .from('social_accounts')
+        .select('access_token_secret_id, meta')
+        .eq('id', accountId)
+        .maybeSingle()
+      if (!acc?.access_token_secret_id) return null
+      const token = await readSecret(db, acc.access_token_secret_id)
+      if (!token) return null
+      const viaInstagram = network === 'instagram' && (acc.meta as { login?: unknown } | null)?.login === 'instagram'
+      return fetchMetaParticipantName(viaInstagram ? instagramClient() : metaClient(), { network, participantId, token })
+    },
   })
 }

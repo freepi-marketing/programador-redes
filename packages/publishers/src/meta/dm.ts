@@ -138,6 +138,25 @@ export async function sendFacebookMessage(
   return { messageId: typeof res.message_id === 'string' && res.message_id ? res.message_id : null }
 }
 
+/** Obtiene el @username o nombre de un participante (IGSID o PSID) cuando llega un mensaje por webhook sin nombre. */
+export async function fetchMetaParticipantName(
+  client: GraphClient,
+  opts: { network: 'instagram' | 'facebook'; participantId: string; token: string },
+): Promise<string | null> {
+  try {
+    const fields = opts.network === 'instagram' ? 'username,name' : 'name'
+    const res = await client.get<{ username?: unknown; name?: unknown }>(opts.participantId, {
+      fields,
+      access_token: opts.token,
+    })
+    if (typeof res.username === 'string' && res.username.trim()) return `@${res.username.trim()}`
+    if (typeof res.name === 'string' && res.name.trim()) return res.name.trim()
+    return null
+  } catch {
+    return null
+  }
+}
+
 interface RawGraphConversation {
   id?: string
   updated_time?: string
