@@ -5,7 +5,9 @@ import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { createTelegram } from './notify/telegram'
 import { createAdNotices } from './jobs/ad-notices'
+import { createBrevoNotices } from './jobs/brevo-notices'
 import { notifyTelegram } from './jobs/notify-telegram'
+import { syncBrevo } from './jobs/sync-brevo'
 import { sendAutoReplies, type AutoReply } from './jobs/auto-replies'
 import { createDmSender, sendCommentDms, sendStoryDms } from './jobs/auto-dms'
 import { abortAbandonedUploads, purgeExpiredOauthSessions } from './jobs/housekeeping'
@@ -72,6 +74,7 @@ const watched = telegram ? createFailureWatch({ send: (text) => telegram.send(te
 if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) await registerWatchdog(db, env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID)
 const readAdSpend = singleFlight(() => syncAdSpend({ db, graph }))
 const adNotices = createAdNotices({ db, siteUrl: env.SITE_URL, refreshSpend: readAdSpend })
+const brevoNotices = createBrevoNotices({ db, siteUrl: env.SITE_URL })
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
 
@@ -113,9 +116,10 @@ await runForever(
     // Igual: revisa cada 5 minutos y cada cuenta se lee como máximo cada hora. Nunca toca lo programado.
     { name: 'sync-ad-spend', run: every(5 * 60_000, inBackground('sync-ad-spend', readAdSpend)) },
     { name: 'sync-pauta-spend', run: every(5 * 60_000, inBackground('sync-pauta-spend', () => syncPautaSpend({ db, graph }))) },
+    { name: 'sync-brevo', run: every(10 * 60_000, inBackground('sync-brevo', () => syncBrevo({ db }))) },
     // En segundo plano: los envíos van espaciados y Telegram nunca debe retrasar lo programado.
     // 55 s y no 60: el ciclo dura un minuto con unos milisegundos de variación y no debe saltarse una vuelta.
-    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices, writeAsk }))) }] : []),
+    ...(telegram ? [{ name: 'notify-telegram', run: every(55_000, inBackground('notify-telegram', () => notifyTelegram({ db, telegram, siteUrl: env.SITE_URL, adNotices, brevoNotices, writeAsk }))) }] : []),
     // Reporte semanal: revisa cada 10 minutos y solo envía el lunes desde las 9:00, una vez por marca.
     ...(telegram ? [{ name: 'weekly-report', run: every(10 * 60_000, inBackground('weekly-report', () => sendWeeklyReports({ db, telegram, siteUrl: env.SITE_URL, writeInsight }))) }] : []),
     // Al final: si algo de arriba se queda colgado, el latido no llega y el vigilante de Supabase avisa.

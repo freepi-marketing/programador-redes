@@ -3,6 +3,7 @@ import { sanitize } from '@programador/publishers'
 import type { WriteTeamAsk } from '../notify/team-ask'
 import { TelegramError, truncate, type Telegram } from '../notify/telegram'
 import type { AdNotice } from './ad-notices'
+import type { BrevoNotice } from './brevo-notices'
 
 const MAX_PER_RUN = 20
 const MAX_COMMENTS_READ = 500
@@ -44,6 +45,8 @@ interface Deps {
   log?: Pick<Console, 'error' | 'log'>
   /** Avisos de anuncios: un fallo aquí no detiene los demás. */
   adNotices?: () => Promise<{ alerts: AdNotice[]; summary: AdNotice | null }>
+  /** Avisos de Brevo (campaña enviada, alertas de rebotes/spam y resumen diario 9:00 am). */
+  brevoNotices?: () => Promise<BrevoNotice[]>
 }
 
 const lines = (...parts: (string | null | undefined | false)[]) => parts.filter((p) => p || p === '').join('\n')
@@ -68,7 +71,7 @@ function teamShareText(postId: string, brand: string, links: ShareLink[], writte
 }
 
 /** Envía los avisos pendientes. Nunca lanza por Telegram: el peor caso es que salgan después. */
-export async function notifyTelegram({ db, telegram, siteUrl, log = console, adNotices, writeAsk }: Deps): Promise<void> {
+export async function notifyTelegram({ db, telegram, siteUrl, log = console, adNotices, brevoNotices, writeAsk }: Deps): Promise<void> {
   if (telegram.paused()) return
   const { data: first, error: prepareError } = await db.rpc('telegram_prepare')
   if (prepareError) throw prepareError
@@ -216,6 +219,19 @@ export async function notifyTelegram({ db, telegram, siteUrl, log = console, adN
       }
     } catch (err) {
       log.error('[telegram] avisos de anuncios:', sanitize(err instanceof Error ? err.message : (err as { message?: string } | null)?.message ?? 'error desconocido'))
+    }
+  }
+
+  // Alertas de Brevo y resumen diario 9:00 am CDMX (un fallo aquí no detiene el resto).
+  if (open() && brevoNotices) {
+    try {
+      const list = await brevoNotices()
+      for (const notice of list) {
+        if (!open()) break
+        await deliver(notice.kind, [notice.entity], notice.threshold, notice.text)
+      }
+    } catch (err) {
+      log.error('[telegram] avisos de Brevo:', sanitize(err instanceof Error ? err.message : (err as { message?: string } | null)?.message ?? 'error desconocido'))
     }
   }
 

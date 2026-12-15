@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { AtSign, Images, Link2, Plus } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, buttonClass, Card, EmptyState, ListRow, Notice, PageHeader } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
+import { getMyRole } from '@/lib/auth/server-role'
 import { connectedVia } from '@/lib/accounts'
 import { instagramLoginEnabled } from '@/lib/instagram'
 import { linkedInEnabled } from '@/lib/linkedin'
@@ -13,6 +14,7 @@ import { createClient } from '@/lib/supabase/server'
 import { zernioEnabled } from '@/lib/zernio'
 import { AdAccountsList } from './ad-accounts'
 import { AutoReplies } from './auto-replies'
+import { BrevoCard } from './brevo-card'
 import { NotionCalendar } from './notion-calendar'
 import { VoiceGuideForm } from './voice-guide-form'
 import { BrandForm } from '../brand-form'
@@ -41,11 +43,19 @@ export default async function BrandPage({
     .eq('brand_id', id)
     .order('network')
   const accounts = rawAccounts ? await withAvatars(rawAccounts) : rawAccounts
-  const { data: adAccounts } = await supabase
-    .from('ad_accounts')
-    .select('id, name, external_id, currency, status, token_expires_at, last_synced_at, last_error')
-    .eq('brand_id', id)
-    .order('name')
+  const [{ data: adAccounts }, { data: brevoAccount }, role] = await Promise.all([
+    supabase
+      .from('ad_accounts')
+      .select('id, name, external_id, currency, status, token_expires_at, last_synced_at, last_error')
+      .eq('brand_id', id)
+      .order('name'),
+    supabase
+      .from('brevo_accounts')
+      .select('id, brand_id, account_name, account_email, plan_type, status, total_contacts, last_synced_at, last_error')
+      .eq('brand_id', id)
+      .maybeSingle(),
+    getMyRole(),
+  ])
 
   // Enlace normal (no Link): es una ruta de API que inicia el OAuth y no debe precargarse.
   const connectMeta = (
@@ -132,6 +142,11 @@ export default async function BrandPage({
         ) : (
           <EmptyState title="Conecta la cuenta publicitaria" body="Con el mismo botón de Meta eliges también tus cuentas publicitarias para ver gasto y resultados." action={connectMeta} />
         )}
+      </section>
+
+      <section id="brevo" className="scroll-mt-4 space-y-3">
+        <h2 className="text-section text-fg">Email marketing</h2>
+        <BrevoCard brandId={id} brandName={brand.name} account={brevoAccount} isAdmin={role === 'admin'} />
       </section>
 
       <section id="notion" className="scroll-mt-4 space-y-3">

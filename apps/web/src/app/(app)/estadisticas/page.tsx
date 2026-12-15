@@ -60,6 +60,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     <Segmented items={[
       { label: 'Redes', href: href({ tab: undefined }), active: tab === 'redes' },
       { label: 'Anuncios', href: href({ tab: 'anuncios' }), active: tab === 'anuncios' },
+      { label: 'Email (Brevo)', href: '/estadisticas/email', active: false },
     ]} />
   )
 

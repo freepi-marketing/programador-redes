@@ -279,6 +279,30 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"brevo_accounts": {
+                  Row: {
+                    "account_email": string | null,"account_name": string,"api_key_secret_id": string,"brand_id": string,"created_at": string,"id": string,"last_error": string | null,"last_synced_at": string | null,"plan_type": string | null,"status": string,"total_contacts": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_email"?: string | null,"account_name": string,"api_key_secret_id": string,"brand_id": string,"created_at"?: string,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"plan_type"?: string | null,"status"?: string,"total_contacts"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "account_email"?: string | null,"account_name"?: string,"api_key_secret_id"?: string,"brand_id"?: string,"created_at"?: string,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"plan_type"?: string | null,"status"?: string,"total_contacts"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: []
+                },"brevo_campaigns": {
+                  Row: {
+                    "brand_id": string,"brevo_account_id": string,"clickers": number,"complaints": number,"delivered_count": number,"external_id": number,"hard_bounces": number,"id": string,"name": string,"scheduled_at": string | null,"sent_at": string | null,"sent_count": number,"soft_bounces": number,"status": string,"subject": string,"synced_at": string,"trackable_views": number,"trackable_views_rate": number | null,"unique_clicks": number,"unique_views": number,"unsubscriptions": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"brevo_account_id": string,"clickers"?: number,"complaints"?: number,"delivered_count"?: number,"external_id": number,"hard_bounces"?: number,"id"?: string,"name": string,"scheduled_at"?: string | null,"sent_at"?: string | null,"sent_count"?: number,"soft_bounces"?: number,"status": string,"subject"?: string,"synced_at"?: string,"trackable_views"?: number,"trackable_views_rate"?: number | null,"unique_clicks"?: number,"unique_views"?: number,"unsubscriptions"?: number
+                  }
+                  Update: {
+                    "brand_id"?: string,"brevo_account_id"?: string,"clickers"?: number,"complaints"?: number,"delivered_count"?: number,"external_id"?: number,"hard_bounces"?: number,"id"?: string,"name"?: string,"scheduled_at"?: string | null,"sent_at"?: string | null,"sent_count"?: number,"soft_bounces"?: number,"status"?: string,"subject"?: string,"synced_at"?: string,"trackable_views"?: number,"trackable_views_rate"?: number | null,"unique_clicks"?: number,"unique_views"?: number,"unsubscriptions"?: number
+                  }
+                  Relationships: []
                 },"brands": {
                   Row: {
                     "auto_approve_claude": boolean,"auto_replies_enabled": boolean,"auto_reply_block_words": (string)[],"color": string,"created_at": string,"id": string,"logo_path": string | null,"name": string,"notion_calendar_id": string | null,"team_share": boolean,"timezone": string,"voice_guide": string
