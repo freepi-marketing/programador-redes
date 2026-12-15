@@ -70,4 +70,52 @@ describe('createBrevoClient', () => {
     server.use(http.get(`${BREVO_API}/account`, () => HttpResponse.json({ code: 'unauthorized', message: 'Key not found' }, { status: 401 })))
     await expect(client.getAccount()).rejects.toBeInstanceOf(BrevoError)
   })
+
+  it('lista remitentes activos, listas de contactos y crea campaña borrador/programada', async () => {
+    let postedBody: unknown = null
+    let testBody: unknown = null
+    server.use(
+      http.get(`${BREVO_API}/senders`, () => HttpResponse.json({
+        senders: [
+          { id: 1, name: 'Freepi', email: 'hola@freepi.io', active: true },
+          { id: 2, name: 'Inactivo', email: 'old@freepi.io', active: false },
+        ],
+      })),
+      http.get(`${BREVO_API}/contacts/lists`, () => HttpResponse.json({
+        lists: [{ id: 10, name: 'Clientes', uniqueSubscribers: 840 }],
+      })),
+      http.post(`${BREVO_API}/emailCampaigns`, async ({ request }) => {
+        postedBody = await request.json()
+        return HttpResponse.json({ id: 777 }, { status: 201 })
+      }),
+      http.post(`${BREVO_API}/emailCampaigns/777/sendTest`, async ({ request }) => {
+        testBody = await request.json()
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+
+    expect(await client.listSenders()).toEqual([{ id: 1, name: 'Freepi', email: 'hola@freepi.io', active: true }])
+    expect(await client.listContactLists()).toEqual([{ id: 10, name: 'Clientes', totalSubscribers: 840 }])
+
+    const created = await client.createEmailCampaign({
+      name: 'Boletín Dic',
+      subject: 'Novedades',
+      previewText: 'Resumen del mes',
+      sender: { name: 'Freepi', email: 'hola@freepi.io' },
+      htmlContent: '<html><body><p>Hola</p></body></html>',
+      listIds: [10],
+      scheduledAt: '2026-12-20T15:00:00.000Z',
+    })
+    expect(created).toEqual({ id: 777 })
+    expect(postedBody).toMatchObject({
+      name: 'Boletín Dic',
+      subject: 'Novedades',
+      previewText: 'Resumen del mes',
+      recipients: { listIds: [10] },
+      scheduledAt: '2026-12-20T15:00:00.000Z',
+    })
+
+    await expect(client.sendTestEmail(777, ['test@freepi.io'])).resolves.toBeUndefined()
+    expect(testBody).toEqual({ emailTo: ['test@freepi.io'] })
+  })
 })

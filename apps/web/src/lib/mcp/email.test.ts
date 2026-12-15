@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatEmailStats } from './email'
+import { formatEmailOptions, formatEmailScheduleConfirmation, formatEmailStats } from './email'
 
 describe('formatEmailStats', () => {
   it('returns empty message when no accounts connected', () => {
@@ -70,5 +70,29 @@ describe('formatEmailStats', () => {
     expect(out).toContain('45 clics')
     expect(out).toContain('rebotes altos')
     expect(out).toContain('1 spam')
+  })
+
+  it('formats senders, contact lists and schedule confirmation summary', () => {
+    const opts = formatEmailOptions({
+      brandName: 'Freepi',
+      senders: [{ id: 1, name: 'Freepi', email: 'hola@freepi.io' }],
+      lists: [{ id: 12, name: 'Clientes', totalSubscribers: 1200 }],
+    })
+    expect(opts).toContain('Freepi <hola@freepi.io>')
+    expect(opts).toContain('id 12: Clientes (1,200 contactos)')
+
+    const conf = formatEmailScheduleConfirmation({
+      confirmationId: 'conf-123',
+      brand: 'Freepi',
+      timezone: 'America/Mexico_City',
+      name: 'Boletín Enero',
+      subject: 'Novedades',
+      sender: 'Freepi <hola@freepi.io>',
+      lists: ['Clientes (1,200)'],
+      whenLocal: '2026-12-20T09:00',
+    })
+    expect(conf).toContain('Programar campaña de email (Brevo) · Freepi')
+    expect(conf).toContain('2026-12-20 09:00 (America/Mexico_City)')
+    expect(conf).toContain('confirmation_id conf-123')
   })
 })

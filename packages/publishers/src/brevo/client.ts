@@ -13,6 +13,30 @@ export interface BrevoAccountInfo {
   planType: string | null
 }
 
+export interface BrevoSender {
+  id: number
+  name: string
+  email: string
+  active: boolean
+}
+
+export interface BrevoContactList {
+  id: number
+  name: string
+  totalSubscribers: number
+}
+
+export interface CreateBrevoCampaignInput {
+  name: string
+  subject: string
+  previewText?: string | null
+  sender: { name: string; email: string }
+  htmlContent: string
+  listIds?: number[]
+  /** ISO-8601 con zona/UTC. Si se omite, Brevo la guarda como borrador. */
+  scheduledAt?: string | null
+}
+
 export interface BrevoCampaign {
   externalId: number
   name: string
@@ -65,14 +89,25 @@ export function createBrevoClient(apiKey: string, opts: { fetch?: typeof fetch; 
   const doFetch: typeof fetch = opts.fetch ?? ((input, init) => fetch(input, init))
   const timeoutMs = opts.timeoutMs ?? 20_000
 
-  async function get<T>(path: string, params: Record<string, string | number | undefined> = {}): Promise<T> {
+  async function request<T>(
+    method: 'GET' | 'POST',
+    path: string,
+    optsReq: { params?: Record<string, string | number | undefined>; body?: unknown } = {},
+  ): Promise<T> {
     const url = new URL(`${BREVO_API}/${path.replace(/^\//, '')}`)
-    for (const [k, v] of Object.entries(params)) {
+    for (const [k, v] of Object.entries(optsReq.params ?? {})) {
       if (v !== undefined) url.searchParams.set(k, String(v))
     }
+    const headers: Record<string, string> = { 'api-key': apiKey, accept: 'application/json' }
+    let payload: string | undefined
+    if (optsReq.body !== undefined) {
+      headers['content-type'] = 'application/json'
+      payload = JSON.stringify(optsReq.body)
+    }
     const res = await doFetch(url, {
-      method: 'GET',
-      headers: { 'api-key': apiKey, accept: 'application/json' },
+      method,
+      headers,
+      body: payload,
       signal: AbortSignal.timeout(timeoutMs),
     })
     const text = await res.text().catch(() => '')
@@ -89,6 +124,11 @@ export function createBrevoClient(apiKey: string, opts: { fetch?: typeof fetch; 
     }
     return body as T
   }
+
+  const get = <T>(path: string, params: Record<string, string | number | undefined> = {}) =>
+    request<T>('GET', path, { params })
+
+  const post = <T>(path: string, body: unknown) => request<T>('POST', path, { body })
 
   return {
     async getAccount(): Promise<BrevoAccountInfo> {
@@ -136,6 +176,59 @@ export function createBrevoClient(apiKey: string, opts: { fetch?: typeof fetch; 
         })
       }
       return out
+    },
+
+    async listSenders(): Promise<BrevoSender[]> {
+      const data = await get<{ senders?: Array<{ id?: unknown; name?: unknown; email?: unknown; active?: unknown }> }>('senders')
+      const out: BrevoSender[] = []
+      for (const s of data.senders ?? []) {
+        if (typeof s.id !== 'number' || typeof s.email !== 'string' || !s.email.trim()) continue
+        out.push({
+          id: s.id,
+          name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : s.email.trim(),
+          email: s.email.trim(),
+          active: s.active !== false,
+        })
+      }
+      return out.filter((s) => s.active)
+    },
+
+    async listContactLists(limit = 50): Promise<BrevoContactList[]> {
+      const data = await get<{ lists?: Array<{ id?: unknown; name?: unknown; totalSubscribers?: unknown; uniqueSubscribers?: unknown }> }>('contacts/lists', {
+        limit,
+        sort: 'desc',
+      })
+      const out: BrevoContactList[] = []
+      for (const l of data.lists ?? []) {
+        if (typeof l.id !== 'number' || typeof l.name !== 'string') continue
+        out.push({
+          id: l.id,
+          name: l.name.trim() || `Lista #${l.id}`,
+          totalSubscribers: int(l.uniqueSubscribers ?? l.totalSubscribers),
+        })
+      }
+      return out
+    },
+
+    async createEmailCampaign(input: CreateBrevoCampaignInput): Promise<{ id: number }> {
+      const payload: Record<string, unknown> = {
+        name: input.name.trim(),
+        subject: input.subject.trim(),
+        sender: { name: input.sender.name.trim(), email: input.sender.email.trim() },
+        htmlContent: input.htmlContent,
+      }
+      if (input.previewText?.trim()) payload.previewText = input.previewText.trim()
+      if (input.listIds?.length) payload.recipients = { listIds: input.listIds }
+      if (input.scheduledAt) payload.scheduledAt = input.scheduledAt
+      const data = await post<{ id?: unknown }>('emailCampaigns', payload)
+      if (typeof data.id !== 'number' || !Number.isFinite(data.id)) {
+        throw new BrevoError('Brevo no devolvió el id de la campaña creada.', 502)
+      }
+      return { id: data.id }
+    },
+
+    async sendTestEmail(campaignId: number, emailTo: string[]): Promise<void> {
+      await post(`emailCampaigns/${campaignId}/sendTest`, { emailTo })
     },
   }
 }

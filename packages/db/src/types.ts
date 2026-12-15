@@ -1119,6 +1119,12 @@ isOneToOne: true
 "prepare_dm_reply_confirmation":
 { Args: { "p_conversation_id": string,"p_text": string }; Returns: string
                            },
+"prepare_email_schedule_confirmation":
+{ Args: { "p_payload": Json }; Returns: string
+                           },
+"consume_email_schedule_confirmation":
+{ Args: { "p_confirmation_id": string }; Returns: Json
+                           },
 "mark_comment_read":
 { Args: { "p_id": string }; Returns: undefined
                            },

@@ -1,5 +1,7 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import type { ReplyResult } from '@programador/comments'
+import type { BrevoContactList, BrevoSender } from '@programador/publishers'
+import type { CreateBrandCampaignInput } from '@/lib/brevo/service'
 import type { ImportResult } from '@/lib/media/import-url'
 import type { SendDmResult } from '@/lib/messages/service'
 import { authenticate } from './auth'
@@ -13,6 +15,10 @@ export interface McpDeps {
   replyToComment?: (input: { commentId: string; text: string; userId: string }) => Promise<ReplyResult>
   /** Envía un DM ya confirmado (service role + Meta). Sin ella, confirm no envía DMs. */
   sendDm?: (input: { conversationId: string; text: string; userId: string }) => Promise<SendDmResult>
+  /** Lee remitentes y listas de contactos de Brevo para una marca. */
+  loadEmailOptions?: (brandId: string) => Promise<{ ok: true; senders: BrevoSender[]; lists: BrevoContactList[] } | { ok: false; error: string }>
+  /** Crea un borrador o programa una campaña de email en Brevo. */
+  createEmailCampaign?: (input: CreateBrandCampaignInput) => Promise<{ ok: true; externalId: number; status: 'draft' | 'queued'; testSent: boolean } | { ok: false; error: string }>
 }
 
 /**

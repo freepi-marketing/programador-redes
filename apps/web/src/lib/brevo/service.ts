@@ -1,6 +1,6 @@
 import 'server-only'
 import { deleteSecret, readSecret, storeSecret, type Db } from '@programador/db'
-import { BrevoError, createBrevoClient, sanitize } from '@programador/publishers'
+import { BrevoError, createBrevoClient, sanitize, type BrevoContactList, type BrevoSender } from '@programador/publishers'
 
 export interface BrevoAccountRow {
   id: string
@@ -115,13 +115,14 @@ export async function syncBrandBrevo(service: Db, brandId: string): Promise<{ ok
   const client = createBrevoClient(apiKey)
   const now = new Date().toISOString()
   try {
-    const [queued, inProcess, sent, contacts] = await Promise.all([
+    const [queued, inProcess, sent, drafts, contacts] = await Promise.all([
       client.listCampaigns({ status: 'queued', limit: 20 }),
       client.listCampaigns({ status: 'inProcess', limit: 10 }),
       client.listCampaigns({ status: 'sent', limit: 30 }),
+      client.listCampaigns({ status: 'draft', limit: 20 }),
       client.countContacts().catch(() => null),
     ])
-    const unique = new Map([...queued, ...inProcess, ...sent].map((c) => [c.externalId, c]))
+    const unique = new Map([...queued, ...inProcess, ...sent, ...drafts].map((c) => [c.externalId, c]))
     if (unique.size > 0) {
       await service.from('brevo_campaigns').upsert(
         [...unique.values()].map((c) => ({
@@ -178,7 +179,7 @@ export async function syncBrandBrevo(service: Db, brandId: string): Promise<{ ok
 export async function loadBrevoStats(
   db: Db,
   filters: { brandId?: string | null; days?: number | null },
-): Promise<{ accounts: BrevoAccountRow[]; scheduled: BrevoCampaignRow[]; sent: BrevoCampaignRow[] }> {
+): Promise<{ accounts: BrevoAccountRow[]; drafts: BrevoCampaignRow[]; scheduled: BrevoCampaignRow[]; sent: BrevoCampaignRow[] }> {
   let accQ = db
     .from('brevo_accounts')
     .select('id, brand_id, account_name, account_email, plan_type, status, total_contacts, last_synced_at, last_error')
@@ -192,6 +193,9 @@ export async function loadBrevoStats(
   const all = (campaigns ?? []) as BrevoCampaignRow[]
   const cutoffMs = filters.days ? Date.now() - filters.days * 86_400_000 : null
 
+  const drafts = all
+    .filter((c) => c.status === 'draft')
+    .sort((a, b) => b.external_id - a.external_id)
   const scheduled = all
     .filter((c) => c.status === 'queued' || c.status === 'inProcess')
     .sort((a, b) => (a.scheduled_at ?? '').localeCompare(b.scheduled_at ?? ''))
@@ -199,5 +203,98 @@ export async function loadBrevoStats(
     .filter((c) => c.status === 'sent' && (!cutoffMs || (c.sent_at && new Date(c.sent_at).getTime() >= cutoffMs)))
     .sort((a, b) => (b.sent_at ?? '').localeCompare(a.sent_at ?? ''))
 
-  return { accounts: (accounts ?? []) as BrevoAccountRow[], scheduled, sent }
+  return { accounts: (accounts ?? []) as BrevoAccountRow[], drafts, scheduled, sent }
+}
+
+async function getBrandBrevoClient(service: Db, brandId: string): Promise<
+  | { ok: true; accountId: string; apiKey: string; client: ReturnType<typeof createBrevoClient> }
+  | { ok: false; error: string }
+> {
+  const { data: acc } = await service
+    .from('brevo_accounts')
+    .select('id, api_key_secret_id, status')
+    .eq('brand_id', brandId)
+    .maybeSingle()
+  if (!acc) return { ok: false, error: 'Esta marca no tiene una cuenta de Brevo conectada.' }
+  if (acc.status !== 'active') return { ok: false, error: 'La cuenta de Brevo pide reconectar su API Key.' }
+  const apiKey = await readSecret(service, acc.api_key_secret_id)
+  if (!apiKey) return { ok: false, error: 'No se encontró la API Key guardada de Brevo.' }
+  return { ok: true, accountId: acc.id, apiKey, client: createBrevoClient(apiKey) }
+}
+
+export async function loadBrevoOptions(
+  service: Db,
+  brandId: string,
+): Promise<{ ok: true; senders: BrevoSender[]; lists: BrevoContactList[] } | { ok: false; error: string }> {
+  const ctx = await getBrandBrevoClient(service, brandId)
+  if (!ctx.ok) return ctx
+  try {
+    const [senders, lists] = await Promise.all([ctx.client.listSenders(), ctx.client.listContactLists()])
+    return { ok: true, senders, lists }
+  } catch (err) {
+    return { ok: false, error: sanitize(err instanceof Error ? err.message : 'No se pudieron leer las opciones de Brevo.', ctx.apiKey) }
+  }
+}
+
+export interface CreateBrandCampaignInput {
+  brandId: string
+  name: string
+  subject: string
+  previewText?: string | null
+  senderName: string
+  senderEmail: string
+  htmlContent: string
+  listIds?: number[]
+  /** ISO-8601 UTC. Si es null/undefined, se guarda como borrador en Brevo. */
+  scheduledAt?: string | null
+  testEmail?: string | null
+}
+
+export async function createBrandEmailCampaign(
+  service: Db,
+  input: CreateBrandCampaignInput,
+): Promise<{ ok: true; externalId: number; status: 'draft' | 'queued'; testSent: boolean } | { ok: false; error: string }> {
+  const name = input.name.trim()
+  const subject = input.subject.trim()
+  const senderEmail = input.senderEmail.trim()
+  const senderName = input.senderName.trim() || senderEmail
+  if (!name) return { ok: false, error: 'Escribe un nombre interno para la campaña.' }
+  if (!subject) return { ok: false, error: 'Escribe el asunto del correo.' }
+  if (!senderEmail) return { ok: false, error: 'Elige un remitente verificado de Brevo.' }
+  if (!input.htmlContent.trim()) return { ok: false, error: 'Escribe el contenido del correo.' }
+
+  if (input.scheduledAt) {
+    if (!input.listIds?.length) return { ok: false, error: 'Para programar una campaña elige al menos una lista de contactos.' }
+    const ts = new Date(input.scheduledAt).getTime()
+    if (Number.isNaN(ts) || ts < Date.now() + 2 * 60_000) {
+      return { ok: false, error: 'La fecha programada debe ser al menos 2 minutos en el futuro.' }
+    }
+  }
+
+  const ctx = await getBrandBrevoClient(service, input.brandId)
+  if (!ctx.ok) return ctx
+
+  try {
+    const created = await ctx.client.createEmailCampaign({
+      name,
+      subject,
+      previewText: input.previewText?.trim() || undefined,
+      sender: { name: senderName, email: senderEmail },
+      htmlContent: input.htmlContent,
+      listIds: input.listIds?.length ? input.listIds : undefined,
+      scheduledAt: input.scheduledAt ?? undefined,
+    })
+
+    let testSent = false
+    const testAddr = input.testEmail?.trim()
+    if (testAddr && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testAddr)) {
+      await ctx.client.sendTestEmail(created.id, [testAddr])
+      testSent = true
+    }
+
+    await syncBrandBrevo(service, input.brandId).catch(() => null)
+    return { ok: true, externalId: created.id, status: input.scheduledAt ? 'queued' : 'draft', testSent }
+  } catch (err) {
+    return { ok: false, error: sanitize(err instanceof Error ? err.message : 'Brevo rechazó la campaña.', ctx.apiKey) }
+  }
 }

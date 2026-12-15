@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import { Badge, BrandDot, ButtonLink, Card, EmptyState, PageHeader, Segmented } from '@/components/ui'
 import { requireRole } from '@/lib/auth/server-role'
 import { loadBrevoStats } from '@/lib/brevo/service'
@@ -34,7 +35,7 @@ export default async function EmailStatsPage({ searchParams }: { searchParams: P
   }
 
   const supabase = await createClient()
-  const { accounts, scheduled, sent } = await loadBrevoStats(supabase, { brandId: brand?.id ?? null, days })
+  const { accounts, drafts, scheduled, sent } = await loadBrevoStats(supabase, { brandId: brand?.id ?? null, days })
   const brandById = new Map(brands.map((b) => [b.id, b]))
 
   const totalSent = sent.reduce((s, c) => s + c.sent_count, 0)
@@ -60,7 +61,16 @@ export default async function EmailStatsPage({ searchParams }: { searchParams: P
       <PageHeader
         title="Estadísticas"
         subtitle="Email marketing (Brevo) · aperturas reales sin Apple MPP y clics únicos"
-        actions={tabs}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {accounts.some((a) => a.status === 'active') && (
+              <ButtonLink href={brand ? `/estadisticas/email/nueva?marca=${brand.id}` : '/estadisticas/email/nueva'} variant="primary">
+                <Plus aria-hidden />Nueva campaña
+              </ButtonLink>
+            )}
+            {tabs}
+          </div>
+        }
       />
 
       <div className="flex flex-wrap items-center gap-2">
@@ -151,6 +161,31 @@ export default async function EmailStatsPage({ searchParams }: { searchParams: P
               )}
             </Card>
           </section>
+
+          {drafts.length > 0 && (
+            <section className="space-y-2">
+              <h2 className="eyebrow px-1">Borradores en Brevo ({drafts.length})</h2>
+              <Card className="rounded-[22px] p-4">
+                <ul className="divide-y divide-line">
+                  {drafts.map((c) => {
+                    const b = brandById.get(c.brand_id)
+                    return (
+                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <p className="font-medium text-fg">{c.name}</p>
+                          <p className="text-meta text-muted">
+                            {b && <span className="mr-2 inline-flex items-center gap-1"><BrandDot color={b.color} />{b.name}</span>}
+                            {c.subject}
+                          </p>
+                        </div>
+                        <Badge tone="neutral" size="xs">Borrador</Badge>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Card>
+            </section>
+          )}
 
           <section className="space-y-2">
             <h2 className="eyebrow px-1">Campañas enviadas ({sent.length})</h2>

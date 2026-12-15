@@ -1,4 +1,5 @@
 import { replyToComment } from '@programador/comments'
+import { createBrandEmailCampaign, loadBrevoOptions } from '@/lib/brevo/service'
 import { sendReply } from '@/lib/comments/send'
 import { serverEnv } from '@/lib/env'
 import { importMediaFromUrl } from '@/lib/media/import-url'
@@ -21,6 +22,8 @@ const deps: McpDeps = {
   importMedia: (input) => importMediaFromUrl({ storage: mediaStorage(), service: createService() }, input),
   replyToComment: (input) => replyToComment({ service: createService(), send: sendReply }, input),
   sendDm: (input) => sendDirectMessage({ service: createService(), ...input }),
+  loadEmailOptions: (brandId) => loadBrevoOptions(createService(), brandId),
+  createEmailCampaign: (input) => createBrandEmailCampaign(createService(), input),
 }
 
 export async function POST(req: Request) {

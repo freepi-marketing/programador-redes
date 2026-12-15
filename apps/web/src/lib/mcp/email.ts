@@ -106,3 +106,59 @@ export function formatEmailStats(input: {
 
   return lines.join('\n')
 }
+
+export const EMAIL_SCHEDULE_LOST = 'No sé si se programó en Brevo; revisa con get_email_stats antes de reintentar.'
+
+export function formatEmailOptions(input: {
+  brandName: string
+  senders: Array<{ id: number; name: string; email: string }>
+  lists: Array<{ id: number; name: string; totalSubscribers: number }>
+}): string {
+  const lines: string[] = [`Opciones de Brevo para ${input.brandName}:`, '']
+  if (input.senders.length) {
+    lines.push('Remitentes verificados:')
+    for (const s of input.senders) {
+      lines.push(`- ${s.name} <${s.email}>`)
+    }
+  } else {
+    lines.push('Remitentes verificados: ninguno activo.')
+  }
+  lines.push('')
+  if (input.lists.length) {
+    lines.push('Listas de contactos (usa estos list_ids):')
+    for (const l of input.lists) {
+      lines.push(`- id ${l.id}: ${l.name} (${NUM.format(l.totalSubscribers)} contactos)`)
+    }
+  } else {
+    lines.push('Listas de contactos: ninguna.')
+  }
+  return lines.join('\n')
+}
+
+export function formatEmailScheduleConfirmation(input: {
+  confirmationId: string
+  brand: string
+  timezone: string
+  name: string
+  subject: string
+  previewText?: string | null
+  sender: string
+  lists: string[]
+  whenLocal: string
+  testEmail?: string | null
+}): string {
+  return [
+    `Programar campaña de email (Brevo) · ${input.brand}`,
+    `Campaña: ${input.name}`,
+    `Asunto: ${input.subject}`,
+    input.previewText ? `Vista previa: ${input.previewText}` : '',
+    `Remitente: ${input.sender}`,
+    `Listas: ${input.lists.join(', ')}`,
+    `Cuándo: ${input.whenLocal.replace('T', ' ')} (${input.timezone})`,
+    input.testEmail ? `Correo de prueba al programar: ${input.testEmail}` : '',
+    '',
+    `Muestra este resumen a la persona tal cual. Solo si responde que sí, llama confirm con confirmation_id ${input.confirmationId} (vence en 10 minutos).`,
+  ]
+    .filter((line, i, all) => line !== '' || i === all.length - 2)
+    .join('\n')
+}
