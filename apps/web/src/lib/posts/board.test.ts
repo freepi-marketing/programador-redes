@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOARD_COLUMNS, columnOf, isBoardEmpty, sortBoardItems, statusesOf } from './board'
+import { BOARD_COLUMNS, columnOf, groupBoardItems, isBoardEmpty, sortBoardItems, statusesOf } from './board'
 import type { TargetStatus } from './status'
 
 describe('tablero de Pendientes', () => {
@@ -41,5 +41,18 @@ describe('tablero de Pendientes', () => {
     const board = { draft: { total: 0 }, approval: { total: 0 }, scheduled: { total: 0 }, problems: { total: 0 }, published: { total: 0 } }
     expect(isBoardEmpty(board)).toBe(true)
     expect(isBoardEmpty({ ...board, published: { total: 1 } })).toBe(false)
+  })
+  it('agrupa canales de la misma publicación con igual texto y separa si cambia el texto o la publicación', () => {
+    const groups = groupBoardItems([
+      { targetId: 't1', postId: 'p1', caption: 'Hola mundo', thumbUrl: null },
+      { targetId: 't2', postId: 'p1', caption: 'Hola mundo', thumbUrl: 'https://img/1.jpg' },
+      { targetId: 't3', postId: 'p1', caption: 'Texto distinto para TikTok', thumbUrl: null },
+      { targetId: 't4', postId: 'p2', caption: 'Hola mundo', thumbUrl: null },
+    ])
+    expect(groups).toHaveLength(3)
+    expect(groups[0]?.targets.map((t) => t.targetId)).toEqual(['t1', 't2'])
+    expect(groups[0]?.thumbUrl).toBe('https://img/1.jpg')
+    expect(groups[1]?.targets.map((t) => t.targetId)).toEqual(['t3'])
+    expect(groups[2]?.targets.map((t) => t.targetId)).toEqual(['t4'])
   })
 })

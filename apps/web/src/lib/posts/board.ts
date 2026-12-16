@@ -53,3 +53,39 @@ export function sortBoardItems<T extends Sortable>(items: T[]): T[] {
 export function isBoardEmpty(board: Record<BoardColumnId, { total: number }>): boolean {
   return Object.values(board).every((c) => c.total === 0)
 }
+
+export interface GroupableBoardItem {
+  targetId: string
+  postId: string
+  caption: string
+  thumbUrl: string | null
+}
+
+export interface BoardCardGroup<T extends GroupableBoardItem> {
+  key: string
+  primary: T
+  thumbUrl: string | null
+  targets: T[]
+}
+
+/**
+ * Agrupa destinos de la misma publicación dentro de una columna en una sola tarjeta.
+ * Si un canal tiene un texto distinto (caption_override), queda en su propia tarjeta.
+ */
+export function groupBoardItems<T extends GroupableBoardItem>(items: T[]): BoardCardGroup<T>[] {
+  const map = new Map<string, BoardCardGroup<T>>()
+  const out: BoardCardGroup<T>[] = []
+  for (const item of items) {
+    const key = `${item.postId}::${item.caption.trim()}`
+    const existing = map.get(key)
+    if (existing) {
+      existing.targets.push(item)
+      if (!existing.thumbUrl && item.thumbUrl) existing.thumbUrl = item.thumbUrl
+    } else {
+      const group: BoardCardGroup<T> = { key, primary: item, thumbUrl: item.thumbUrl, targets: [item] }
+      map.set(key, group)
+      out.push(group)
+    }
+  }
+  return out
+}

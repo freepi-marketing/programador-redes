@@ -302,9 +302,9 @@ export interface BoardColumnData {
   total: number
 }
 
-const BOARD_LIMIT = 50
+const BOARD_LIMIT = 120
 /** Publicación y cuenta embebidas (a uno): una consulta por columna, sin listas de ids en la URL. */
-const BOARD_SELECT = 'id, post_id, brand_id, format, status, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at, title, deleted_at), social_accounts!inner(network, display_name)'
+const BOARD_SELECT = 'id, post_id, brand_id, format, status, caption_override, last_error, permalink, published_at, posts!inner(base_caption, scheduled_at, title, deleted_at), social_accounts!inner(network, display_name)'
 
 interface BoardRow {
   permalink: string | null
@@ -313,6 +313,7 @@ interface BoardRow {
   brand_id: string
   format: Format
   status: TargetStatus
+  caption_override: string | null
   last_error: string | null
   published_at: string | null
   posts: { base_caption: string; scheduled_at: string | null; title: string | null } | null
@@ -364,7 +365,7 @@ export async function loadBoard(): Promise<Record<BoardColumnId, BoardColumnData
         status: t.status,
         scheduledAt: t.posts.scheduled_at,
         lastError: t.last_error,
-        caption: t.posts.base_caption || (t.posts.title ?? ''),
+        caption: t.caption_override?.trim() || t.posts.base_caption || (t.posts.title ?? ''),
         publishedAt: t.published_at,
         permalink: t.permalink,
         thumbUrl: null,
