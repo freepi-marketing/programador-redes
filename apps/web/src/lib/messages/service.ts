@@ -13,6 +13,7 @@ import {
 } from '@programador/publishers'
 import { instagramClient } from '@/lib/instagram'
 import { metaClient } from '@/lib/meta'
+import { saveSentDmMessage, upsertMetaDmMessage } from './dedup'
 import { createClient } from '@/lib/supabase/server'
 import {
   DM_TEXT_LIMIT,
@@ -143,19 +144,16 @@ export async function sendDirectMessage({
   }
 
   const now = new Date().toISOString()
-  await service
-    .from('dm_messages')
-    .upsert({
-      conversation_id: conv.id,
-      social_account_id: conv.social_account_id,
-      brand_id: conv.brand_id,
-      external_message_id: messageId ?? `local-${randomUUID()}`,
-      direction: 'outbound',
-      sender_id: account.external_id,
-      text,
-      sent_at: now,
-      sent_by: userId,
-    }, { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true })
+  await saveSentDmMessage(service, {
+    conversationId: conv.id,
+    socialAccountId: conv.social_account_id,
+    brandId: conv.brand_id,
+    externalMessageId: messageId ?? `local-${randomUUID()}`,
+    senderId: account.external_id,
+    text,
+    sentAt: now,
+    sentBy: userId,
+  })
 
   await service
     .from('dm_conversations')
@@ -264,21 +262,37 @@ export async function syncMetaConversations({
         }
 
         if (convId && conv.messages.length) {
-          await service
-            .from('dm_messages')
-            .upsert(
-              conv.messages.map((m) => ({
-                conversation_id: convId,
-                social_account_id: acc.id,
-                brand_id: acc.brand_id,
-                external_message_id: m.externalMessageId,
-                direction: m.direction,
-                sender_id: m.senderId,
-                text: m.text,
-                sent_at: m.sentAt,
-              })),
-              { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true },
-            )
+          const inbound = conv.messages.filter((m) => m.direction === 'inbound')
+          const outbound = conv.messages.filter((m) => m.direction === 'outbound')
+          if (inbound.length) {
+            await service
+              .from('dm_messages')
+              .upsert(
+                inbound.map((m) => ({
+                  conversation_id: convId,
+                  social_account_id: acc.id,
+                  brand_id: acc.brand_id,
+                  external_message_id: m.externalMessageId,
+                  direction: m.direction,
+                  sender_id: m.senderId,
+                  text: m.text,
+                  sent_at: m.sentAt,
+                })),
+                { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true },
+              )
+          }
+          for (const m of outbound) {
+            await upsertMetaDmMessage(service, {
+              conversationId: convId,
+              socialAccountId: acc.id,
+              brandId: acc.brand_id,
+              externalMessageId: m.externalMessageId,
+              direction: 'outbound',
+              senderId: m.senderId,
+              text: m.text,
+              sentAt: m.sentAt,
+            })
+          }
           synced++
         }
       }

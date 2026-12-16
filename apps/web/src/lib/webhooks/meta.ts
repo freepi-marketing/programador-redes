@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { Db } from '@programador/db'
 import { parseInstagramWebhookComments, parseInstagramWebhookEvents, parseMetaDirectMessages, verifyMetaWebhookSignature } from '@programador/publishers'
+import { upsertMetaDmMessage } from '@/lib/messages/dedup'
 
 function safeEqual(a: string, b: string): boolean {
   const ba = Buffer.from(a, 'utf8')
@@ -186,19 +187,17 @@ export async function handleMetaWebhookPost({
     }
 
     if (convId) {
-      await db
-        .from('dm_messages')
-        .upsert({
-          conversation_id: convId,
-          social_account_id: acc.id,
-          brand_id: acc.brand_id,
-          external_message_id: m.externalMessageId,
-          direction: m.direction,
-          sender_id: m.senderId,
-          text: m.text,
-          attachment_type: m.attachmentType,
-          sent_at: sentIso,
-        }, { onConflict: 'social_account_id,external_message_id', ignoreDuplicates: true })
+      await upsertMetaDmMessage(db, {
+        conversationId: convId,
+        socialAccountId: acc.id,
+        brandId: acc.brand_id,
+        externalMessageId: m.externalMessageId,
+        direction: m.direction,
+        senderId: m.senderId,
+        text: m.text,
+        attachmentType: m.attachmentType,
+        sentAt: sentIso,
+      })
       savedDms++
     }
   }
