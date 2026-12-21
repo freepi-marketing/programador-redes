@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Db } from '@programador/db'
 import { GraphError } from '@programador/publishers'
-import { sendCommentDms, sendStoryDms, type DmSender } from './auto-dms'
+import { resetAutoDmPacingForTests, sendCommentDms, sendStoryDms, type DmSender } from './auto-dms'
 
 function fakeDb({
   commentRows = [],
@@ -48,6 +48,8 @@ function fakeDb({
 }
 
 describe('sendCommentDms y sendStoryDms', () => {
+  beforeEach(() => resetAutoDmPacingForTests())
+
   it('envía Private Reply con botones y cierra como sent', async () => {
     const { db, finishes } = fakeDb({
       commentRows: [
@@ -115,5 +117,30 @@ describe('sendCommentDms y sendStoryDms', () => {
     expect(sent).toBe(0)
     expect(updates).toEqual([{ table: 'social_accounts', patch: { status: 'needs_reconnect' } }])
     expect(finishes[0]).toMatchObject({ fn: 'finish_comment_dm', args: { p_comment_id: 'c_2', p_outcome: 'failed' } })
+  })
+
+  it('espacia DMs consecutivos de la misma cuenta para evitar ráfagas', async () => {
+    const { db } = fakeDb({
+      commentRows: [
+        { id: 'c_1', social_account_id: 'acc_1', external_comment_id: 'ext_1', auto_rule_id: 'r_1', dm_text: 'Hola 1', dm_buttons: [] },
+        { id: 'c_2', social_account_id: 'acc_1', external_comment_id: 'ext_2', auto_rule_id: 'r_1', dm_text: 'Hola 2', dm_buttons: [] },
+      ],
+    })
+    let clock = 100_000
+    const sleeps: number[] = []
+    const send = vi.fn<DmSender>(async () => ({ messageId: 'm_x' }))
+    const sent = await sendCommentDms({
+      db,
+      send,
+      readToken: async () => 'tok_1',
+      now: () => clock,
+      random: () => 0.5, // 25_000ms
+      sleep: async (ms) => {
+        sleeps.push(ms)
+        clock += ms
+      },
+    })
+    expect(sent).toBe(2)
+    expect(sleeps).toEqual([25_000])
   })
 })

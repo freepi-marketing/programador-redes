@@ -17,6 +17,27 @@ export type DmOutcome = 'sent' | 'retry' | 'failed' | 'verify'
 
 const INTERRUPTED = 'El envío del DM se interrumpió; revisa en Instagram si salió.'
 const RATE_LIMIT_PAUSE_MS = 15 * 60_000
+/** Goteo parejo por cuenta (22–28 s) para evitar ráfagas que disparan el rate limit de Meta. */
+export const AUTO_DM_MIN_GAP_MS = 22_000
+export const AUTO_DM_MAX_GAP_MS = 28_000
+const lastAutoDmAt = new Map<string, number>()
+
+export function resetAutoDmPacingForTests(): void {
+  lastAutoDmAt.clear()
+}
+
+async function waitAccountGap(
+  socialAccountId: string,
+  opts: { minGapMs: number; maxGapMs: number; sleep: (ms: number) => Promise<void>; now: () => number; random: () => number },
+): Promise<void> {
+  if (opts.minGapMs <= 0 && opts.maxGapMs <= 0) return
+  const prev = lastAutoDmAt.get(socialAccountId) ?? 0
+  if (prev <= 0) return
+  const gap = Math.round(opts.minGapMs + opts.random() * Math.max(0, opts.maxGapMs - opts.minGapMs))
+  const elapsed = opts.now() - prev
+  if (elapsed < gap) await opts.sleep(gap - elapsed)
+}
+
 const isMetaPermission = (err: unknown) => err instanceof GraphError && err.code !== undefined && (err.code === 10 || (err.code >= 200 && err.code < 300))
 
 export type DmSender = (opts: {
@@ -111,15 +132,25 @@ async function deliverDm({
 export async function sendCommentDms({
   db,
   send,
-  limit = 10,
+  limit = 3,
   log = console,
   readToken = readSecret,
+  minGapMs = AUTO_DM_MIN_GAP_MS,
+  maxGapMs = AUTO_DM_MAX_GAP_MS,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  now = Date.now,
+  random = Math.random,
 }: {
   db: Db
   send: DmSender
   limit?: number
   log?: Pick<Console, 'error'>
   readToken?: (db: Db, secretId: string) => Promise<string | null>
+  minGapMs?: number
+  maxGapMs?: number
+  sleep?: (ms: number) => Promise<void>
+  now?: () => number
+  random?: () => number
 }): Promise<number> {
   const { data, error } = await db.rpc('claim_comment_dms', { p_limit: limit })
   if (error) throw error
@@ -130,6 +161,7 @@ export async function sendCommentDms({
     if (pausedAccounts.has(row.social_account_id)) {
       res = { outcome: 'retry' }
     } else {
+      await waitAccountGap(row.social_account_id, { minGapMs, maxGapMs, sleep, now, random })
       try {
         res = await deliverDm({
           db,
@@ -140,6 +172,7 @@ export async function sendCommentDms({
           buttons: row.dm_buttons,
           readToken,
         })
+        lastAutoDmAt.set(row.social_account_id, now())
         if (res.rateLimited) pausedAccounts.add(row.social_account_id)
       } catch (err) {
         log.error('[auto-dms] error inesperado en comentario', row.id, err instanceof Error ? err.name : 'desconocido')
@@ -161,15 +194,25 @@ export async function sendCommentDms({
 export async function sendStoryDms({
   db,
   send,
-  limit = 10,
+  limit = 3,
   log = console,
   readToken = readSecret,
+  minGapMs = AUTO_DM_MIN_GAP_MS,
+  maxGapMs = AUTO_DM_MAX_GAP_MS,
+  sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  now = Date.now,
+  random = Math.random,
 }: {
   db: Db
   send: DmSender
   limit?: number
   log?: Pick<Console, 'error'>
   readToken?: (db: Db, secretId: string) => Promise<string | null>
+  minGapMs?: number
+  maxGapMs?: number
+  sleep?: (ms: number) => Promise<void>
+  now?: () => number
+  random?: () => number
 }): Promise<number> {
   const { data, error } = await db.rpc('claim_story_dms', { p_limit: limit })
   if (error) throw error
@@ -180,6 +223,7 @@ export async function sendStoryDms({
     if (pausedAccounts.has(row.social_account_id)) {
       res = { outcome: 'retry' }
     } else {
+      await waitAccountGap(row.social_account_id, { minGapMs, maxGapMs, sleep, now, random })
       try {
         res = await deliverDm({
           db,
@@ -190,6 +234,7 @@ export async function sendStoryDms({
           buttons: row.dm_buttons,
           readToken,
         })
+        lastAutoDmAt.set(row.social_account_id, now())
         if (res.rateLimited) pausedAccounts.add(row.social_account_id)
       } catch (err) {
         log.error('[auto-dms] error inesperado en historia', row.id, err instanceof Error ? err.name : 'desconocido')

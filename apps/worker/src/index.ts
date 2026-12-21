@@ -78,11 +78,14 @@ const brevoNotices = createBrevoNotices({ db, siteUrl: env.SITE_URL })
 const controller = new AbortController()
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => controller.abort())
 
-// Cola rápida (cada 5 s): cuando el webhook de Meta inserta un comentario o historia, la respuesta y el DM salen casi al instante.
-const fastAuto = singleFlight(async () => {
-  await sendAutoReplies({ db, reply: autoReply })
+// Cola rápida (cada 5 s): cuando el webhook de Meta inserta un comentario o historia, la respuesta sale rápido y los DMs salen en goteo parejo sin solaparse.
+const runAutoDms = singleFlight(async () => {
   await sendCommentDms({ db, send: sendDm })
   await sendStoryDms({ db, send: sendDm })
+})
+const fastAuto = singleFlight(async () => {
+  await sendAutoReplies({ db, reply: autoReply })
+  void runAutoDms().catch((err) => console.error('[auto-dms] error:', err instanceof Error ? err.message : err))
 })
 const fastTimer = setInterval(() => {
   fastAuto().catch((err) => console.error('[auto-fast] error:', err instanceof Error ? err.message : err))
@@ -108,7 +111,7 @@ await runForever(
     { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
     // Cada vuelta y en segundo plano: lo que una regla encoló sale en el siguiente minuto.
     { name: 'auto-replies', run: watched('Respuestas automáticas', inBackground('auto-replies', async () => { await sendAutoReplies({ db, reply: autoReply }) })) },
-    { name: 'auto-dms', run: watched('DMs automáticos', inBackground('auto-dms', async () => { await sendCommentDms({ db, send: sendDm }); await sendStoryDms({ db, send: sendDm }) })) },
+    { name: 'auto-dms', run: watched('DMs automáticos', inBackground('auto-dms', runAutoDms)) },
     // Cada vuelta, para atender "Actualizar ahora"; solo llama a Meta si un anuncio lo necesita.
     { name: 'sync-ad-insights', run: inBackground('sync-ad-insights', () => syncAdInsights({ db, graph })) },
     // Revisa cada 5 minutos; cada cuenta publicitaria se lee como máximo cada hora (guardado en base: reiniciar no gasta).
