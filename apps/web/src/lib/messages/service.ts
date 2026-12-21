@@ -14,6 +14,7 @@ import {
 import { instagramClient } from '@/lib/instagram'
 import { metaClient } from '@/lib/meta'
 import { saveSentDmMessage, upsertMetaDmMessage } from './dedup'
+import { recordAccountRateLimit, runWithDmPacing } from './pacer'
 import { createClient } from '@/lib/supabase/server'
 import {
   DM_TEXT_LIMIT,
@@ -108,65 +109,74 @@ export async function sendDirectMessage({
   const token = await readSecret(service, secretId)
   if (!token) return { ok: false, error: 'Reconecta la cuenta desde su marca para enviar mensajes.' }
 
-  let messageId: string | null = null
-  try {
-    if (conv.network === 'instagram') {
-      const viaInstagram = (account.meta as { login?: unknown } | null)?.login === 'instagram'
-      const client = viaInstagram ? instagramClient() : metaClient()
-      const sent = await sendInstagramDm(client, {
-        accountExternalId: account.external_id,
-        recipient: { id: conv.participant_id },
+  return runWithDmPacing(
+    account.id,
+    async (): Promise<SendDmResult> => {
+      let messageId: string | null = null
+      try {
+        if (conv.network === 'instagram') {
+          const viaInstagram = (account.meta as { login?: unknown } | null)?.login === 'instagram'
+          const client = viaInstagram ? instagramClient() : metaClient()
+          const sent = await sendInstagramDm(client, {
+            accountExternalId: account.external_id,
+            recipient: { id: conv.participant_id },
+            text,
+            buttons: [],
+            token,
+          })
+          messageId = sent.messageId
+        } else {
+          const sent = await sendFacebookMessage(metaClient(), {
+            pageId: account.external_id,
+            recipientPsid: conv.participant_id,
+            text,
+            token,
+          })
+          messageId = sent.messageId
+        }
+      } catch (err) {
+        if (isMetaTokenError(err)) {
+          await service.from('social_accounts').update({ status: 'needs_reconnect' }).eq('id', account.id).eq('access_token_secret_id', secretId)
+          return { ok: false, error: 'Meta rechazó el token. Reconecta la cuenta desde su marca.' }
+        }
+        if (isMetaRateLimit(err)) {
+          recordAccountRateLimit(account.id)
+          return { ok: false, error: 'Meta pidió esperar por exceso de llamadas. Se activó pausa automática de 15 min para proteger la cuenta.' }
+        }
+        if (isMetaPermission(err)) {
+          return { ok: false, error: 'Meta no dio permiso de mensajería para esta cuenta. Reconéctala aceptando los permisos de mensajes.' }
+        }
+        const detail = err instanceof GraphError ? err.userMessage ?? err.message : err instanceof Error ? err.message : 'error desconocido'
+        return { ok: false, error: `Meta rechazó el mensaje: ${sanitize(detail, token)}` }
+      }
+
+      const now = new Date().toISOString()
+      await saveSentDmMessage(service, {
+        conversationId: conv.id,
+        socialAccountId: conv.social_account_id,
+        brandId: conv.brand_id,
+        externalMessageId: messageId ?? `local-${randomUUID()}`,
+        senderId: account.external_id,
         text,
-        buttons: [],
-        token,
+        sentAt: now,
+        sentBy: userId,
       })
-      messageId = sent.messageId
-    } else {
-      const sent = await sendFacebookMessage(metaClient(), {
-        pageId: account.external_id,
-        recipientPsid: conv.participant_id,
-        text,
-        token,
-      })
-      messageId = sent.messageId
-    }
-  } catch (err) {
-    if (isMetaTokenError(err)) {
-      await service.from('social_accounts').update({ status: 'needs_reconnect' }).eq('id', account.id).eq('access_token_secret_id', secretId)
-      return { ok: false, error: 'Meta rechazó el token. Reconecta la cuenta desde su marca.' }
-    }
-    if (isMetaRateLimit(err)) return { ok: false, error: 'Meta pidió esperar por exceso de llamadas. Intenta en unos minutos.' }
-    if (isMetaPermission(err)) {
-      return { ok: false, error: 'Meta no dio permiso de mensajería para esta cuenta. Reconéctala aceptando los permisos de mensajes.' }
-    }
-    const detail = err instanceof GraphError ? err.userMessage ?? err.message : err instanceof Error ? err.message : 'error desconocido'
-    return { ok: false, error: `Meta rechazó el mensaje: ${sanitize(detail, token)}` }
-  }
 
-  const now = new Date().toISOString()
-  await saveSentDmMessage(service, {
-    conversationId: conv.id,
-    socialAccountId: conv.social_account_id,
-    brandId: conv.brand_id,
-    externalMessageId: messageId ?? `local-${randomUUID()}`,
-    senderId: account.external_id,
-    text,
-    sentAt: now,
-    sentBy: userId,
-  })
+      await service
+        .from('dm_conversations')
+        .update({
+          status: 'answered',
+          unread_count: 0,
+          last_message_at: now,
+          last_message_preview: text.slice(0, 140),
+          updated_at: now,
+        })
+        .eq('id', conv.id)
 
-  await service
-    .from('dm_conversations')
-    .update({
-      status: 'answered',
-      unread_count: 0,
-      last_message_at: now,
-      last_message_preview: text.slice(0, 140),
-      updated_at: now,
-    })
-    .eq('id', conv.id)
-
-  return { ok: true }
+      return { ok: true }
+    },
+    { db: service },
+  )
 }
 
 /** Sincroniza bajo demanda las conversaciones recientes de Meta (IG DM y FB Messenger) para las cuentas activas. */
