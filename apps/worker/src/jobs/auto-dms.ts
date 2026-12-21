@@ -16,14 +16,23 @@ import { isInstagramLogin } from '../publish/route-instagram'
 export type DmOutcome = 'sent' | 'retry' | 'failed' | 'verify'
 
 const INTERRUPTED = 'El envío del DM se interrumpió; revisa en Instagram si salió.'
-const RATE_LIMIT_PAUSE_MS = 15 * 60_000
+/** Backoff progresivo ante límite de Meta: 3 min → 8 min → 15 min (se reinicia al primer envío exitoso). */
+export const RATE_LIMIT_BACKOFF_MS = [3 * 60_000, 8 * 60_000, 15 * 60_000] as const
 /** Goteo parejo por cuenta (22–28 s) para evitar ráfagas que disparan el rate limit de Meta. */
 export const AUTO_DM_MIN_GAP_MS = 22_000
 export const AUTO_DM_MAX_GAP_MS = 28_000
 const lastAutoDmAt = new Map<string, number>()
+const rateLimitStreak = new Map<string, number>()
 
 export function resetAutoDmPacingForTests(): void {
   lastAutoDmAt.clear()
+  rateLimitStreak.clear()
+}
+
+function nextRateLimitPauseMs(socialAccountId: string): number {
+  const streak = rateLimitStreak.get(socialAccountId) ?? 0
+  rateLimitStreak.set(socialAccountId, streak + 1)
+  return RATE_LIMIT_BACKOFF_MS[Math.min(streak, RATE_LIMIT_BACKOFF_MS.length - 1)]!
 }
 
 async function waitAccountGap(
@@ -76,6 +85,7 @@ async function deliverDm({
   text,
   buttons,
   readToken = readSecret,
+  log = console,
 }: {
   db: Db
   send: DmSender
@@ -84,6 +94,7 @@ async function deliverDm({
   text: string | null
   buttons: Json | null
   readToken?: (db: Db, secretId: string) => Promise<string | null>
+  log?: Pick<Console, 'error'>
 }): Promise<{ outcome: DmOutcome; error?: string; rateLimited?: boolean }> {
   const cleanText = text?.trim() ?? ''
   if (!cleanText) return { outcome: 'failed', error: 'La regla no tenía texto para enviar por DM.' }
@@ -110,6 +121,7 @@ async function deliverDm({
       buttons: parseButtons(buttons),
       token,
     })
+    rateLimitStreak.delete(account.id)
     return { outcome: 'sent' }
   } catch (err) {
     if (isAmbiguousMetaError(err)) return { outcome: 'verify', error: INTERRUPTED }
@@ -118,7 +130,12 @@ async function deliverDm({
       return { outcome: 'failed', error: 'Meta rechazó el token. Reconecta la cuenta desde su marca.' }
     }
     if (isMetaRateLimit(err)) {
-      const until = new Date(Date.now() + RATE_LIMIT_PAUSE_MS).toISOString()
+      const pauseMs = nextRateLimitPauseMs(account.id)
+      const until = new Date(Date.now() + pauseMs).toISOString()
+      const code = err instanceof GraphError ? err.code : undefined
+      const subcode = err instanceof GraphError ? err.subcode : undefined
+      const status = err instanceof GraphError ? err.status : undefined
+      log.error(`[auto-dms] rate limit Meta (account=${account.id}, code=${code}, subcode=${subcode}, status=${status}) -> pausa ${Math.round(pauseMs / 60_000)} min`)
       await db.from('social_accounts').update({ quota_high_until: until }).eq('id', account.id)
       return { outcome: 'retry', rateLimited: true, error: 'Meta pidió esperar por exceso de llamadas.' }
     }
@@ -171,6 +188,7 @@ export async function sendCommentDms({
           text: row.dm_text,
           buttons: row.dm_buttons,
           readToken,
+          log,
         })
         lastAutoDmAt.set(row.social_account_id, now())
         if (res.rateLimited) pausedAccounts.add(row.social_account_id)
@@ -233,6 +251,7 @@ export async function sendStoryDms({
           text: row.dm_text,
           buttons: row.dm_buttons,
           readToken,
+          log,
         })
         lastAutoDmAt.set(row.social_account_id, now())
         if (res.rateLimited) pausedAccounts.add(row.social_account_id)

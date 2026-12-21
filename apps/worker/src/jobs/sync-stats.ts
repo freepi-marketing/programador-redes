@@ -172,6 +172,21 @@ async function accountsWithFreshPosts(db: Db, now: Date): Promise<string[]> {
 }
 
 /** Trae métricas de las cuentas más atrasadas. Solo un token de Meta rechazado pide reconectar. */
+/** Si una cuenta de IG tiene DMs automáticos en cola, pospone sync-stats para reservarle la cuota de Meta. */
+async function hasQueuedDms(db: Db, accountId: string): Promise<boolean> {
+  try {
+    const { data } = await db
+      .from('post_comments')
+      .select('id, dm_state')
+      .eq('social_account_id', accountId)
+      .eq('dm_state', 'queued')
+      .limit(1)
+    return (data ?? []).some((row) => row.dm_state === 'queued')
+  } catch {
+    return false
+  }
+}
+
 export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders }, now = new Date()): Promise<void> {
   const staleBefore = new Date(now.getTime() - STALE_MS).toISOString()
   const fresh = await accountsWithFreshPosts(db, now)
@@ -191,6 +206,7 @@ export async function syncStats({ db, readers }: { db: Db; readers: StatsReaders
   if (error) throw error
 
   for (const account of data ?? []) {
+    if (account.network === 'instagram' && await hasQueuedDms(db, account.id)) continue
     let statsError: string | null = null
     let reconnect = false
     let token: string | null = null
