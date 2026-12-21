@@ -147,7 +147,8 @@ export async function handleMetaWebhookPost({
       .eq('participant_id', m.participantId)
       .maybeSingle()
 
-    const resolvedName = !existing?.participant_name && resolveParticipant
+    // Solo consultamos el perfil en Meta cuando la persona nos escribe (inbound); en echos salientes ahorramos cuota de Graph API.
+    const resolvedName = m.direction === 'inbound' && !existing?.participant_name && resolveParticipant
       ? await resolveParticipant({ network: m.network, accountId: acc.id, participantId: m.participantId }).catch(() => null)
       : null
 
