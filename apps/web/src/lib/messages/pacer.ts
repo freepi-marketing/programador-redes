@@ -3,8 +3,8 @@ import type { Db } from '@programador/db'
 /** Pausa humana entre DMs consecutivos de una misma cuenta (8–12 s). */
 export const DM_MIN_GAP_MS = 8_000
 export const DM_MAX_GAP_MS = 12_000
-/** Tope seguro por hora sumando DMs automáticos + MCP/Bandeja para evitar frenos anti-spam de Meta. */
-export const DM_HOURLY_CAP = 45
+/** Tope cercano al límite oficial de Meta (200/hora) para permitir alto volumen sin cruzar el muro de Meta. */
+export const DM_HOURLY_CAP = 180
 /** Pausa si Meta devuelve un error explícito de rate limit (15 min, igual que el worker). */
 export const DM_RATE_LIMIT_COOLDOWN_MS = 15 * 60_000
 
