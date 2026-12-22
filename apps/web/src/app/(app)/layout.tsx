@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { parseTeamRole } from '@/lib/auth/roles'
 import { countNewComments } from '@/lib/comments/queries'
 import { countNewDmConversations } from '@/lib/messages/service'
-import { loadPostDays, loadStorageBytes } from '@/lib/posts/days'
+import { loadMetaQuota, loadPostDays, loadStorageBytes, type MetaQuotaSnapshot } from '@/lib/posts/days'
 import { countPending, loadBrands } from '@/lib/posts/queries'
 import { createClient } from '@/lib/supabase/server'
 import { parseSidebarCollapsed, parseTheme, SIDEBAR_COOKIE, THEME_COOKIE } from '@/lib/theme'
@@ -26,8 +26,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [year, month] = dayKeyInTz(new Date().toISOString(), TEAM_TZ).split('-').map(Number)
   const range = gridRangeIso(year!, month!)
   const isPautasOnly = role === 'pautas'
-  const [pending, newComments, newDms, brands, postDays, storageBytes] = isPautasOnly
-    ? [0, 0, 0, [], [], 0]
+  const emptyQuota: MetaQuotaSnapshot = { peakPct: 0, callCount: 0, totalCpuTime: 0, totalTime: 0, updatedAt: null, pausedUntil: null, queuedDms: 0 }
+  const [pending, newComments, newDms, brands, postDays, storageBytes, metaQuota] = isPautasOnly
+    ? [0, 0, 0, [], [], 0, emptyQuota]
     : await Promise.all([
         countPending(),
         countNewComments(),
@@ -35,6 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         loadBrands(),
         loadPostDays(range.from, range.to),
         loadStorageBytes(),
+        loadMetaQuota(),
       ])
   const totalInboxUnread = newComments + newDms
   const jar = await cookies()
@@ -56,6 +58,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             initialCollapsed={collapsed}
             calendar={{ year: year!, month: month!, days: postDays }}
             storageBytes={storageBytes}
+            metaQuota={metaQuota}
           />
         </Suspense>
         <main className="min-w-0 flex-1 px-1 pb-24 pt-2 md:px-4 md:pb-8">{children}</main>

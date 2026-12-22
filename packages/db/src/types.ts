@@ -873,6 +873,18 @@ isOneToOne: true
       referencedColumns: ["email"]
     }
                   ]
+                },"meta_app_quota": {
+                  Row: {
+                    "call_count": number,"id": number,"peak_pct": number,"total_cputime": number,"total_time": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "call_count"?: number,"id"?: number,"peak_pct"?: number,"total_cputime"?: number,"total_time"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "call_count"?: number,"id"?: number,"peak_pct"?: number,"total_cputime"?: number,"total_time"?: number,"updated_at"?: string
+                  }
+                  Relationships: []
                 },"worker_heartbeat": {
                   Row: {
                     "down_alerted_at": string | null,"id": number,"last_tick_at": string,"resumed_at": string | null

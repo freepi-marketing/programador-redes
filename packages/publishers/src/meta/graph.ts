@@ -18,6 +18,71 @@ export class GraphError extends Error {
 
 export type GraphParams = Record<string, string | number | boolean | undefined>
 
+export interface MetaAppUsage {
+  callCount: number
+  totalCpuTime: number
+  totalTime: number
+  peakPct: number
+}
+
+const clampPct = (v: unknown): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 0
+
+/** Lee X-App-Usage (o X-Business-Use-Case-Usage) de una respuesta de Meta Graph API. */
+export function parseMetaAppUsage(res: Response): MetaAppUsage | null {
+  const raw = res.headers.get('x-app-usage')
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as { call_count?: unknown; total_cputime?: unknown; total_time?: unknown }
+      const callCount = clampPct(parsed.call_count)
+      const totalCpuTime = clampPct(parsed.total_cputime)
+      const totalTime = clampPct(parsed.total_time)
+      return { callCount, totalCpuTime, totalTime, peakPct: Math.max(callCount, totalCpuTime, totalTime) }
+    } catch {
+      // sigue al respaldo
+    }
+  }
+  const buc = res.headers.get('x-business-use-case-usage')
+  if (buc) {
+    try {
+      const parsed = JSON.parse(buc) as Record<string, Array<{ call_count?: unknown; total_cputime?: unknown; total_time?: unknown }>>
+      let callCount = 0
+      let totalCpuTime = 0
+      let totalTime = 0
+      let found = false
+      for (const entries of Object.values(parsed)) {
+        if (!Array.isArray(entries)) continue
+        for (const item of entries) {
+          found = true
+          callCount = Math.max(callCount, clampPct(item?.call_count))
+          totalCpuTime = Math.max(totalCpuTime, clampPct(item?.total_cputime))
+          totalTime = Math.max(totalTime, clampPct(item?.total_time))
+        }
+      }
+      if (found) return { callCount, totalCpuTime, totalTime, peakPct: Math.max(callCount, totalCpuTime, totalTime) }
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/** Guarda el uso de cuota de Meta como máximo cada 30 s (o al instante si sube fuerte / >= 80%). */
+export function createMetaQuotaRecorder(save: (usage: MetaAppUsage) => Promise<void>, throttleMs = 30_000) {
+  let lastSavedAt = 0
+  let lastPeak = -1
+  return (res: Response) => {
+    const usage = parseMetaAppUsage(res)
+    if (!usage) return
+    const now = Date.now()
+    const urgent = usage.peakPct >= 80 || Math.abs(usage.peakPct - lastPeak) >= 10
+    if (!urgent && now - lastSavedAt < throttleMs) return
+    lastSavedAt = now
+    lastPeak = usage.peakPct
+    void save(usage).catch(() => undefined)
+  }
+}
+
 export interface GraphClientOptions {
   version?: string
   fetch?: typeof fetch
@@ -26,6 +91,8 @@ export interface GraphClientOptions {
   timeoutMs?: number
   /** Host de Graph; por defecto graph.facebook.com. Las cuentas con login de Instagram usan graph.instagram.com. */
   host?: string
+  /** Observa los encabezados de cada respuesta de Meta (p. ej. X-App-Usage). */
+  onResponse?: (res: Response) => void
 }
 
 /** Opciones de una llamada: timeoutMs reemplaza al del cliente (p. ej. subidas largas). */
@@ -59,6 +126,7 @@ export function createGraphClient(opts: GraphClientOptions = {}) {
 
   async function send<T>(url: URL | string, init: RequestInit, call: CallOptions = {}): Promise<T> {
     const res = await doFetch(url, { ...init, signal: AbortSignal.timeout(call.timeoutMs ?? timeoutMs) })
+    opts.onResponse?.(res)
     call.onResponse?.(res)
     const text = await res.text().catch(() => '')
     // Los ids de Instagram (17 dígitos) no caben en un número de JS: se citan antes de leer el JSON.

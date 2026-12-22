@@ -1,6 +1,6 @@
 import { createReplySender, replyToComment } from '@programador/comments'
 import { createServiceClient } from '@programador/db'
-import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createLinkedInPublisher, createLinkedInRemover, createMetaRemover, createTikTokPublisher, INSTAGRAM_GRAPH_HOST, linkedInDeleter, type PublishContext } from '@programador/publishers'
+import { createFacebookPublisher, createGraphClient, createInstagramPublisher, createLinkedInPublisher, createLinkedInRemover, createMetaQuotaRecorder, createMetaRemover, createTikTokPublisher, INSTAGRAM_GRAPH_HOST, linkedInDeleter, type PublishContext } from '@programador/publishers'
 import { createStorage } from '@programador/storage'
 import { workerEnv } from './env'
 import { createTelegram } from './notify/telegram'
@@ -41,7 +41,17 @@ const storage = createStorage({
   secretAccessKey: env.R2_SECRET_ACCESS_KEY,
   bucket: env.R2_BUCKET,
 })
-const graph = createGraphClient({ version: env.META_GRAPH_VERSION, appSecret: env.META_APP_SECRET })
+const recordMetaQuota = createMetaQuotaRecorder(async (usage) => {
+  await db.from('meta_app_quota').upsert({
+    id: 1,
+    call_count: usage.callCount,
+    total_cputime: usage.totalCpuTime,
+    total_time: usage.totalTime,
+    peak_pct: usage.peakPct,
+    updated_at: new Date().toISOString(),
+  })
+})
+const graph = createGraphClient({ version: env.META_GRAPH_VERSION, appSecret: env.META_APP_SECRET, onResponse: recordMetaQuota })
 // Las cuentas conectadas con login de Instagram hablan con graph.instagram.com (sin appsecret_proof de la app de Facebook).
 const instagramGraph = createGraphClient({ version: env.META_GRAPH_VERSION, host: INSTAGRAM_GRAPH_HOST })
 const publishers = {

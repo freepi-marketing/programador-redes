@@ -11,6 +11,8 @@ import { cn } from '@/lib/ui/cn'
 import { brandHref, isNavActive } from '@/lib/ui/nav'
 import { setSidebarCollapsed } from '../theme-actions'
 import { signOut } from './actions'
+import type { MetaQuotaSnapshot } from '@/lib/posts/days'
+import { MetaQuotaMeter } from './meta-quota-meter'
 import { MiniCalendar } from './mini-calendar'
 import { SidebarToday } from './sidebar-today'
 import { StorageMeter } from './storage-meter'
@@ -39,7 +41,7 @@ const ITEM = 'relative flex h-[35px] shrink-0 items-center gap-2.5 rounded-ctrl 
 const ACTIVE = 'bg-nav-active text-nav-active-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-pink'
 const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
 
-export function Sidebar({ email, role, pending, newComments, brands, theme, initialCollapsed, calendar, storageBytes }: {
+export function Sidebar({ email, role, pending, newComments, brands, theme, initialCollapsed, calendar, storageBytes, metaQuota }: {
   email: string
   role: TeamRole
   pending: number
@@ -49,6 +51,7 @@ export function Sidebar({ email, role, pending, newComments, brands, theme, init
   initialCollapsed: boolean
   calendar: { year: number; month: number; days: string[] }
   storageBytes: number
+  metaQuota: MetaQuotaSnapshot
 }) {
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -124,6 +127,7 @@ export function Sidebar({ email, role, pending, newComments, brands, theme, init
       )}
 
       <div className={cn('space-y-1 border-t border-line pt-2', collapsed && 'flex flex-col items-center')}>
+        {!isPautasOnly && <MetaQuotaMeter quota={metaQuota} compact={collapsed} />}
         {!isPautasOnly && <StorageMeter bytes={storageBytes} compact={collapsed} />}
         {!collapsed && role !== 'admin' && (
           <p className="px-3 text-badge text-muted">Rol: {ROLE_LABEL[role]}</p>
