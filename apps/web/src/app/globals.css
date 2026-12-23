@@ -122,44 +122,46 @@
   --color-nav-active-line: var(--nav-active-border);
   --color-nav-active-text: var(--nav-active-text);
 
-  --font-sans: var(--font-bricolage), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: var(--font-poppins), -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: var(--font-unbounded), var(--font-poppins), sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 
-  --radius-badge: 6px;
-  --radius-ctrl: 8px;
-  --radius-chip: 12px;
-  --radius-row: 18px;
-  --radius-float: 16px;
-  --radius-side: 18px;
+  --radius-badge: 999px;
+  --radius-ctrl: 12px;
+  --radius-chip: 16px;
+  --radius-row: 24px;
+  --radius-float: 22px;
+  --radius-side: 26px;
 
-  --shadow-float: 0 8px 32px rgba(0, 0, 0, .10), 0 2px 8px rgba(0, 0, 0, .06);
-  --shadow-pop: 0 8px 24px rgba(0, 0, 0, .12);
-  --shadow-modal: 0 20px 60px var(--modal-shadow);
+  --shadow-float: 0 12px 36px rgba(11, 31, 75, .10), 0 2px 10px rgba(11, 31, 75, .05);
+  --shadow-pop: 0 10px 28px rgba(11, 31, 75, .14);
+  --shadow-modal: 0 24px 64px var(--modal-shadow);
 
   --text-title: 22px;
   --text-title--line-height: 1.2;
-  --text-title--font-weight: 700;
+  --text-title--font-weight: 600;
   --text-subtitle: 12.5px;
-  --text-subtitle--line-height: 1.4;
+  --text-subtitle--line-height: 1.45;
   --text-stat: 20px;
-  --text-stat--line-height: 1.1;
-  --text-stat--font-weight: 700;
-  --text-section: 15px;
+  --text-stat--line-height: 1.15;
+  --text-stat--font-weight: 600;
+  --text-section: 14.5px;
   --text-section--line-height: 1.3;
   --text-section--font-weight: 600;
   --text-group: 13px;
   --text-group--line-height: 1.4;
-  --text-group--font-weight: 600;
+  --text-group--font-weight: 500;
   --text-body: 13px;
-  --text-body--line-height: 1.5;
+  --text-body--line-height: 1.55;
+  --text-body--font-weight: 400;
   --text-control: 12px;
   --text-control--line-height: 1.2;
-  --text-control--font-weight: 600;
-  --text-meta: 11px;
+  --text-control--font-weight: 500;
+  --text-meta: 11.5px;
   --text-meta--line-height: 1.4;
   --text-badge: 10px;
   --text-badge--line-height: 1.2;
-  --text-badge--font-weight: 600;
+  --text-badge--font-weight: 500;
 }
 
 @layer base {
@@ -170,9 +172,14 @@
   body {
     color: var(--text);
     font-family: var(--font-sans);
+    font-weight: 400;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible { outline: 2px solid var(--fl-pink); outline-offset: 2px; }
+}
+
+@utility font-display {
+  font-family: var(--font-display);
 }
 
 @utility eyebrow {

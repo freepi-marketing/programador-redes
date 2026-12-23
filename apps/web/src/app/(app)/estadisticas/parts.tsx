@@ -6,15 +6,15 @@ import { smoothPath } from '@/lib/stats/path'
 /** Color de cada red en barras y puntos (el texto nunca lo usa). */
 export const NETWORK_COLOR: Record<string, string> = { instagram: '#FF5FA8', facebook: '#5B9BFF', tiktok: '#2DD4BF', youtube: '#FF6B6B', linkedin: '#0A66C2' }
 
-/** Tarjeta de la página: más redonda y con más aire que las filas del resto del panel. */
+/** Tarjeta de la página: Bento muy redondeada y con más aire. */
 export function Panel({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
-  return <section className={cn('min-w-0 rounded-[22px] border border-line bg-surface p-5', className)} {...props} />
+  return <section className={cn('min-w-0 rounded-[26px] border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(11,31,75,0.03)]', className)} {...props} />
 }
 
 export function PanelTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-      <h2 className="text-[13.5px] font-medium text-fg-2">{children}</h2>
+      <h2 className="font-display text-[13px] font-semibold text-fg">{children}</h2>
       {aside && <div className="text-meta text-muted">{aside}</div>}
     </div>
   )
@@ -51,12 +51,14 @@ export function Sparkline({ values, color = 'var(--success-text)', fill = false,
 
 export function Kpi({ label, value, percent, trend }: { label: string; value: number | null; percent: number | null; trend: number[] }) {
   return (
-    <Panel className="p-4">
-      <h2 className="text-[13.5px] font-medium text-fg-2">{label}</h2>
-      <p className="mt-1.5 text-[30px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg">{formatCount(value)}</p>
-      <div className="mt-2.5 flex h-7 items-center justify-between gap-2">
+    <Panel className="p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[12.5px] font-normal text-muted">{label}</h2>
         <Delta percent={percent} />
-        <Sparkline values={trend} color={percent !== null && percent < 0 ? 'var(--danger-text)' : 'var(--success-text)'} className="h-7 min-w-0 flex-1 max-w-24" />
+      </div>
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <p className="font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg">{formatCount(value)}</p>
+        <Sparkline values={trend} fill color={percent !== null && percent < 0 ? 'var(--danger-text)' : 'var(--fl-pink)'} className="h-8 min-w-0 flex-1 max-w-24" />
       </div>
     </Panel>
   )

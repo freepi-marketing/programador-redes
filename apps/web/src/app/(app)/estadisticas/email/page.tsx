@@ -103,29 +103,29 @@ export default async function EmailStatsPage({ searchParams }: { searchParams: P
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Card className="rounded-[22px] p-4">
+            <Card className="rounded-[24px] p-4">
               <p className="text-meta text-muted">Correos enviados</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-fg">{fmtNum.format(totalSent)}</p>
+              <p className="font-display mt-1.5 text-2xl font-semibold tabular-nums text-fg">{fmtNum.format(totalSent)}</p>
               <p className="text-badge text-muted">{sent.length} campañas</p>
             </Card>
-            <Card className="rounded-[22px] p-4">
+            <Card className="rounded-[24px] p-4">
               <p className="text-meta text-muted">Apertura real (sin Apple)</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-fg">{pct(totalRealOpens, totalDelivered)}</p>
+              <p className="font-display mt-1.5 text-2xl font-semibold tabular-nums text-fg">{pct(totalRealOpens, totalDelivered)}</p>
               <p className="text-badge text-muted">{fmtNum.format(totalRealOpens)} aperturas rastreadas</p>
             </Card>
-            <Card className="rounded-[22px] p-4">
+            <Card className="rounded-[24px] p-4">
               <p className="text-meta text-muted">Clics únicos</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-fg">{pct(totalClicks, totalDelivered)}</p>
+              <p className="font-display mt-1.5 text-2xl font-semibold tabular-nums text-fg">{pct(totalClicks, totalDelivered)}</p>
               <p className="text-badge text-muted">{fmtNum.format(totalClicks)} clics</p>
             </Card>
-            <Card className="rounded-[22px] p-4">
+            <Card className="rounded-[24px] p-4">
               <p className="text-meta text-muted">Rebotes y bajas</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-fg">{fmtNum.format(totalBounces)}</p>
+              <p className="font-display mt-1.5 text-2xl font-semibold tabular-nums text-fg">{fmtNum.format(totalBounces)}</p>
               <p className="text-badge text-muted">{pct(totalBounces, totalSent)} rebotes · {fmtNum.format(totalUnsubs)} bajas</p>
             </Card>
-            <Card className="rounded-[22px] p-4">
+            <Card className="rounded-[24px] p-4">
               <p className="text-meta text-muted">Audiencia total</p>
-              <p className="mt-1 font-mono text-2xl font-semibold text-fg">{fmtNum.format(totalContacts)}</p>
+              <p className="font-display mt-1.5 text-2xl font-semibold tabular-nums text-fg">{fmtNum.format(totalContacts)}</p>
               <p className="text-badge text-muted">{accounts.length} {accounts.length === 1 ? 'cuenta' : 'cuentas'}</p>
             </Card>
           </div>

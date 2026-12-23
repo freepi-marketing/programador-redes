@@ -29,7 +29,7 @@ function Comment({ comment, network, rules, now }: { comment: InboxComment; netw
   const canModerate = network === 'instagram' || network === 'facebook'
   const author = authorLabel(comment.authorName, network)
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 rounded-[18px] bg-surface-2 p-3">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-meta text-muted">
         <span className="font-medium text-fg">{author}</span>
         <time dateTime={comment.commentedAt} title={new Date(comment.commentedAt).toLocaleString('es-MX')}>{timeAgo(comment.commentedAt, now)}</time>
@@ -40,7 +40,7 @@ function Comment({ comment, network, rules, now }: { comment: InboxComment; netw
         {dm && <Badge tone={dm.tone} size="xs" className="whitespace-normal">{dm.text}</Badge>}
       </p>
       {/* Texto de terceros: siempre como texto. */}
-      <p className="mt-0.5 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
       {(canReply || canModerate || canAutomate) && (
         <CommentActions
           commentId={comment.id}
@@ -71,28 +71,28 @@ function Thread({ thread, account, post, brands, rules, now }: {
 }) {
   const permalink = safeHttpUrl(post?.permalink ?? null)
   return (
-    <Card className="rounded-[22px] p-4">
+    <Card className="flex h-full flex-col rounded-[24px] p-4">
       <div className="flex items-start gap-3 border-b border-line pb-3">
         <PostThumb url={post?.thumbnailUrl ?? null} network={account.network} />
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-meta text-muted">
             <NetworkIcon network={account.network} className="size-3.5" />
-            <span>{account.display_name}</span>
+            <span className="font-medium text-fg">{account.display_name}</span>
             {brands.map((b) => <span key={b.id} className="inline-flex items-center gap-1"><BrandDot color={b.color} />{b.name}</span>)}
           </p>
           {post?.adName && <p className="mt-1 flex min-w-0 items-center gap-1.5"><Badge tone="info" size="xs">Anuncio</Badge><span className="min-w-0 truncate text-meta text-fg-2">{post.adName}</span></p>}
           <p className="mt-0.5 line-clamp-2 break-words text-meta text-fg-2">{post?.caption || 'Publicación sin texto'}</p>
           {permalink && (
-            <a href={permalink} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-meta text-primary-text hover:underline">
+            <a href={permalink} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-meta text-primary-text hover:underline">
               <ExternalLink className="size-3" aria-hidden />Ver publicación
             </a>
           )}
         </div>
       </div>
-      <div className="mt-2.5 space-y-3">
+      <div className="mt-3 space-y-2.5">
         <Comment comment={thread.root} network={account.network} rules={rules} now={now} />
         {thread.replies.length > 0 && (
-          <div className="ml-3 space-y-3 border-l-2 border-line pl-3">
+          <div className="ml-2.5 space-y-2 border-l-2 border-line pl-2.5">
             {thread.replies.map((r) => <Comment key={r.id} comment={r} network={account.network} rules={rules} now={now} />)}
           </div>
         )}
@@ -231,7 +231,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
           body={lastSync ? 'Las cuentas se revisan cada 15 minutos.' : 'Los comentarios aparecerán después de la primera revisión de las cuentas.'}
         />
       ) : (
-        <ul className="space-y-3">
+        <ul className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {visibleThreads.map((thread) => {
             const key = thread.root.accountKey
             const account = inbox.firstByKey.get(key)!

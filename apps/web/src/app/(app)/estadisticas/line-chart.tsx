@@ -1,17 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { smoothPath } from '@/lib/stats/path'
 
 export interface LinePoint { x: number; y: number; label: string }
 
-// La línea vive entre estos porcentajes para que el trazo y el punto final no se corten.
-const TOP = 8
-const BOTTOM = 92
+const TOP = 10
+const BOTTOM = 90
 const LEFT = 2
 const RIGHT = 98
 
-/** Línea de una sola serie con cursor y detalle al pasar el dedo o el mouse. */
-export function LineChart({ points, yMin, yMax, yMinLabel, yMaxLabel, xStart, xEnd, summary, heightClass = 'h-28' }: {
+/** Línea curva spline con degradado rosa Freeleads, halo activo y tooltip flotante tipo píldora. */
+export function LineChart({ points, yMin, yMax, yMinLabel, yMaxLabel, xStart, xEnd, summary, heightClass = 'h-32' }: {
   points: LinePoint[]
   yMin: number
   yMax: number
@@ -22,13 +22,17 @@ export function LineChart({ points, yMin, yMax, yMinLabel, yMaxLabel, xStart, xE
   summary: string
   heightClass?: string
 }) {
+  const gradient = useId()
   const [active, setActive] = useState<number | null>(null)
   const x0 = points[0].x
   const xSpan = points[points.length - 1].x - x0 || 1
   const ySpan = yMax - yMin || 1
   const xOf = (p: LinePoint) => LEFT + ((p.x - x0) / xSpan) * (RIGHT - LEFT)
-  // Serie plana: al centro, no pegada al piso.
   const yOf = (p: LinePoint) => (yMax === yMin ? 50 : BOTTOM - ((p.y - yMin) / ySpan) * (BOTTOM - TOP))
+  const coords = points.map((p): [number, number] => [xOf(p), yOf(p)])
+  const line = smoothPath(coords)
+  const firstX = coords[0][0]
+  const lastX = coords[coords.length - 1][0]
   const last = points[points.length - 1]
   const shown = active === null ? null : points[active]
 
@@ -41,7 +45,7 @@ export function LineChart({ points, yMin, yMax, yMinLabel, yMaxLabel, xStart, xE
   }
 
   return (
-    <figure className="m-0 flex gap-2">
+    <figure className="m-0 flex gap-2.5">
       <div aria-hidden className={`relative w-10 shrink-0 font-mono text-[10px] text-muted ${heightClass}`}>
         <span className="absolute right-0 -translate-y-1/2" style={{ top: `${TOP}%` }}>{yMaxLabel}</span>
         <span className="absolute right-0 -translate-y-1/2" style={{ top: `${BOTTOM}%` }}>{yMinLabel}</span>
@@ -56,36 +60,54 @@ export function LineChart({ points, yMin, yMax, yMinLabel, yMaxLabel, xStart, xE
           className={`relative touch-pan-y ${heightClass}`}
         >
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full overflow-visible">
-            {[TOP, BOTTOM].map((y) => (
-              <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="var(--border)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <defs>
+              <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--fl-pink)" stopOpacity=".28" />
+                <stop offset="100%" stopColor="var(--fl-pink)" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            {[TOP, (TOP + BOTTOM) / 2, BOTTOM].map((y) => (
+              <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="var(--border)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
             ))}
-            <polyline
-              points={points.map((p) => `${xOf(p)},${yOf(p)}`).join(' ')}
+            <path d={`${line} L${lastX},${BOTTOM} L${firstX},${BOTTOM} Z`} fill={`url(#${gradient})`} />
+            <path
+              d={line}
               fill="none"
               stroke="var(--fl-pink)"
-              strokeWidth="2"
+              strokeWidth="2.5"
               strokeLinejoin="round"
               strokeLinecap="round"
               vectorEffect="non-scaling-stroke"
             />
           </svg>
-          {shown && <span aria-hidden className="absolute inset-y-0 w-px bg-line-strong" style={{ left: `${xOf(shown)}%` }} />}
+          {shown && (
+            <span
+              aria-hidden
+              className="absolute inset-y-0 border-l border-dashed border-pink/60"
+              style={{ left: `${xOf(shown)}%` }}
+            />
+          )}
           <span
             aria-hidden
-            className="absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-pink"
+            className="absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-pink/20"
+            style={{ left: `${xOf(shown ?? last)}%`, top: `${yOf(shown ?? last)}%` }}
+          />
+          <span
+            aria-hidden
+            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-[2.5px] border-surface bg-pink shadow-sm"
             style={{ left: `${xOf(shown ?? last)}%`, top: `${yOf(shown ?? last)}%` }}
           />
           {shown && (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-ctrl border border-line bg-glass-dense px-2 py-1 text-meta text-fg shadow-pop"
-              style={xOf(shown) > 50 ? { right: `${100 - xOf(shown) + 2}%` } : { left: `${xOf(shown) + 2}%` }}
+              className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-full bg-fg px-3 py-1 text-meta font-medium text-bg shadow-pop"
+              style={xOf(shown) > 50 ? { right: `${100 - xOf(shown) + 3}%` } : { left: `${xOf(shown) + 3}%` }}
             >
               {shown.label}
             </span>
           )}
         </div>
-        <div aria-hidden className="mt-1 flex justify-between font-mono text-[10px] text-muted">
+        <div aria-hidden className="mt-1.5 flex justify-between font-mono text-[10px] text-muted">
           <span>{xStart}</span>
           <span>{xEnd}</span>
         </div>

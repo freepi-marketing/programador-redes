@@ -37,9 +37,9 @@ export const NAV = [
   { href: '/papelera', label: 'Papelera', icon: Trash2 },
 ] as const
 
-const ITEM = 'relative flex h-[35px] shrink-0 items-center gap-2.5 rounded-ctrl border border-transparent text-body font-medium'
-const ACTIVE = 'bg-nav-active text-nav-active-text before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-pink'
-const IDLE = 'text-fg-2 hover:bg-line/40 hover:text-fg'
+const ITEM = 'relative flex h-[36px] shrink-0 items-center gap-2.5 rounded-full border border-transparent text-body transition'
+const ACTIVE = 'bg-primary-soft font-medium text-primary-text'
+const IDLE = 'text-fg-2 hover:bg-surface-2 hover:text-fg'
 
 export function Sidebar({ email, role, pending, newComments, brands, theme, initialCollapsed, calendar, storageBytes, metaQuota }: {
   email: string

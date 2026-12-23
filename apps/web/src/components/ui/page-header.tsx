@@ -29,7 +29,7 @@ export function PageHeader({ title, subtitle, back, actions, accent }: {
           </Link>
         )}
         {subtitle && <p className="eyebrow">{subtitle}</p>}
-        <h1 className="mt-1 flex min-w-0 items-center gap-2 text-[28px] font-semibold leading-tight tracking-[-0.02em] text-fg sm:text-[34px]">
+        <h1 className="font-display mt-1 flex min-w-0 items-center gap-2 text-[24px] font-semibold leading-tight tracking-[-0.03em] text-fg sm:text-[30px]">
           <span className="flex min-w-0 items-center gap-2 truncate">{title}</span>
           <span aria-hidden className="-ml-2" style={{ color }}>.</span>
         </h1>
