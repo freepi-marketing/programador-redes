@@ -2,7 +2,9 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { ReplyResult } from '@programador/comments'
 import type { BrevoContactList, BrevoSender } from '@programador/publishers'
 import type { CreateBrandCampaignInput } from '@/lib/brevo/service'
+import type { CompleteDirectUploadResult, StartDirectUploadResult } from '@/lib/media/direct-upload'
 import type { ImportResult } from '@/lib/media/import-url'
+import type { MediaKind } from '@/lib/media/rules'
 import type { SendDmResult } from '@/lib/messages/service'
 import { authenticate } from './auth'
 import { unauthorized, type McpEnv } from './http'
@@ -11,6 +13,10 @@ import { buildServer } from './server'
 /** Dependencias que dependen del servidor (R2, service role). La ruta las da; las pruebas pueden omitirlas. */
 export interface McpDeps {
   importMedia?: (input: { brandId: string; url: string }) => Promise<ImportResult>
+  /** Genera una URL firmada PUT en R2 para subir un archivo local sin enlace público. */
+  startDirectUpload?: (input: { brandId: string; filename: string; mime: string; sizeBytes: number }) => Promise<StartDirectUploadResult>
+  /** Verifica el archivo subido a R2 y lo marca como listo para procesar. */
+  completeDirectUpload?: (asset: { id: string; storagePath: string; kind: MediaKind }) => Promise<CompleteDirectUploadResult>
   /** Envía una respuesta ya confirmada (service role + Meta/Zernio). Sin ella, confirm no envía respuestas. */
   replyToComment?: (input: { commentId: string; text: string; userId: string }) => Promise<ReplyResult>
   /** Envía un DM ya confirmado (service role + Meta). Sin ella, confirm no envía DMs. */

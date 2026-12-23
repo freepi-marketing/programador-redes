@@ -2,6 +2,7 @@ import { replyToComment } from '@programador/comments'
 import { createBrandEmailCampaign, loadBrevoOptions } from '@/lib/brevo/service'
 import { sendReply } from '@/lib/comments/send'
 import { serverEnv } from '@/lib/env'
+import { completeDirectUpload, startDirectUpload } from '@/lib/media/direct-upload'
 import { importMediaFromUrl } from '@/lib/media/import-url'
 import { sendDirectMessage } from '@/lib/messages/service'
 import { handleMcp, type McpDeps } from '@/lib/mcp/handler'
@@ -20,6 +21,8 @@ function env() {
 
 const deps: McpDeps = {
   importMedia: (input) => importMediaFromUrl({ storage: mediaStorage(), service: createService() }, input),
+  startDirectUpload: (input) => startDirectUpload({ storage: mediaStorage(), service: createService() }, input),
+  completeDirectUpload: (asset) => completeDirectUpload({ storage: mediaStorage(), service: createService() }, asset),
   replyToComment: (input) => replyToComment({ service: createService(), send: sendReply }, input),
   sendDm: (input) => sendDirectMessage({ service: createService(), ...input }),
   loadEmailOptions: (brandId) => loadBrevoOptions(createService(), brandId),
