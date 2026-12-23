@@ -4,7 +4,7 @@ import { cn } from '@/lib/ui/cn'
 import { smoothPath } from '@/lib/stats/path'
 
 /** Color de cada red en barras y puntos (el texto nunca lo usa). */
-export const NETWORK_COLOR: Record<string, string> = { instagram: '#FF5FA8', facebook: '#5B9BFF', tiktok: '#2DD4BF', youtube: '#FF6B6B', linkedin: '#0A66C2' }
+export const NETWORK_COLOR: Record<string, string> = { instagram: '#FF5FA8', facebook: '#5B9BFF', tiktok: '#14F1C9', youtube: '#FF6B6B', linkedin: '#0A66C2' }
 
 /** Tarjeta de la página: Bento muy redondeada y con más aire. */
 export function Panel({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
@@ -58,7 +58,7 @@ export function Kpi({ label, value, percent, trend }: { label: string; value: nu
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
         <p className="font-display min-w-0 truncate text-[20px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg xl:text-[22px]">{formatCount(value)}</p>
-        <Sparkline values={trend} fill color={percent !== null && percent < 0 ? 'var(--danger-text)' : 'var(--fl-pink)'} className="h-8 min-w-0 shrink-0 w-16 sm:w-20" />
+        <Sparkline values={trend} fill color={percent !== null && percent < 0 ? 'var(--danger-text)' : percent !== null && percent > 0 ? 'var(--success-text)' : 'var(--fl-pink)'} className="h-8 min-w-0 shrink-0 w-16 sm:w-20" />
       </div>
     </Panel>
   )
