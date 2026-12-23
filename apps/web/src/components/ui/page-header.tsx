@@ -18,8 +18,12 @@ export function PageHeader({ title, subtitle, back, actions, accent }: {
       {/* Detrás de todo el contenido: el fondo vive en html, así el z negativo queda encima de él. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute -inset-x-4 -top-16 -z-10 h-64"
-        style={{ background: `radial-gradient(60% 100% at 18% 0%, color-mix(in srgb, ${color} 18%, transparent), transparent 70%), radial-gradient(40% 80% at 88% 8%, color-mix(in srgb, var(--fl-blue) 9%, transparent), transparent 70%)` }}
+        className="pointer-events-none absolute inset-x-0 -top-16 -z-10 h-64 md:-inset-x-4"
+        style={{
+          background: `radial-gradient(56% 90% at 32% 0%, color-mix(in srgb, ${color} 14%, transparent), transparent 72%), radial-gradient(40% 78% at 82% 8%, color-mix(in srgb, var(--fl-blue) 8%, transparent), transparent 72%)`,
+          maskImage: 'linear-gradient(to right, transparent 0%, black 16%, black 86%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 16%, black 86%, transparent 100%)',
+        }}
       />
       <div className="min-w-0">
         {back && (

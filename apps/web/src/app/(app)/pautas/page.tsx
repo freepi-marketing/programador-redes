@@ -96,8 +96,12 @@ export default async function PautasPage({ searchParams }: { searchParams: Promi
     <div className="relative space-y-4" style={{ '--brand': picked?.color ?? 'var(--fl-pink)' } as React.CSSProperties}>
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 -top-16 h-72"
-        style={{ background: 'radial-gradient(60% 100% at 18% 0%, color-mix(in srgb, var(--brand) 18%, transparent), transparent 70%), radial-gradient(40% 80% at 88% 8%, color-mix(in srgb, var(--fl-yellow) 9%, transparent), transparent 70%)' }}
+        className="pointer-events-none absolute inset-x-0 -top-16 -z-10 h-72 md:-inset-x-4"
+        style={{
+          background: 'radial-gradient(56% 90% at 32% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 72%), radial-gradient(40% 78% at 82% 8%, color-mix(in srgb, var(--fl-yellow) 8%, transparent), transparent 72%)',
+          maskImage: 'linear-gradient(to right, transparent 0%, black 16%, black 86%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 16%, black 86%, transparent 100%)',
+        }}
       />
 
       <header className="relative flex flex-wrap items-end justify-between gap-3">

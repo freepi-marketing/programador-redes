@@ -6,14 +6,16 @@ import { dayKeyInTz, timeInTz } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import { KIND_ICON } from '../planning/activity-modal'
 
-/** Lo de un día: campañas que lo cruzan, actividades y anuncios que empiezan. */
+/** Lo de un día: campañas y anuncios activos ese día, y actividades del día. */
 export function planningOf(day: string, planning: PlanningCalendar) {
   return {
     bars: planning.campaigns.filter((c) => c.startsOn <= day && day <= c.endsOn),
     activities: planning.activities
       .filter((a) => dayKeyInTz(a.startsAt, a.tz) === day)
       .sort((a, b) => Number(b.allDay) - Number(a.allDay) || a.startsAt.localeCompare(b.startsAt)),
-    ads: planning.ads.filter((a) => a.startsOn === day),
+    ads: planning.ads
+      .filter((a) => (a.endsOn ? a.startsOn <= day && day <= a.endsOn : a.status === 'active' ? a.startsOn <= day : a.startsOn === day))
+      .sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.name.localeCompare(b.name)),
   }
 }
 
@@ -64,7 +66,7 @@ export function DayPlanning({ day, rowStart, planning, baseHref, max }: { day: s
           key={a.id}
           href={`${baseHref}&anuncio=${a.id}`}
           scroll={false}
-          title={a.name}
+          title={a.endsOn ? `${a.name} (${a.startsOn} → ${a.endsOn})` : a.name}
           className="flex items-center gap-1 rounded-[9px] border border-line bg-bg px-2 py-1 text-meta text-fg-2 hover:border-line-strong"
         >
           <Megaphone className="size-3 shrink-0 text-active-text" aria-hidden />

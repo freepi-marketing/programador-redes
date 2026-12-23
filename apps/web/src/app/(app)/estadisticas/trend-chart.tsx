@@ -33,7 +33,11 @@ export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
   function onPointer(event: React.PointerEvent<HTMLDivElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width))
-    setActive(Math.round(ratio * (points.length - 1)))
+    setActive(
+      mode === 'bars'
+        ? Math.min(points.length - 1, Math.floor(ratio * points.length))
+        : Math.round(ratio * (points.length - 1)),
+    )
   }
 
   const shownX = shown === null
@@ -114,28 +118,30 @@ export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
             )}
           </>
         ) : (
-          <div className="relative flex h-full items-end gap-1 pb-[10%] pt-[12%]">
+          <div className="relative h-full">
             <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[12%] border-t border-dashed border-line" />
             <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[51%] border-t border-dashed border-line" />
             <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[10%] border-t border-dashed border-line" />
-            {points.map((p, i) => {
-              const pct = Math.max(6, Math.round((p.value / max) * 100))
-              const isHighlighted = shown === i || (shown === null && i === peak)
-              return (
-                <div key={i} className="relative z-[1] flex h-full min-w-0 flex-1 items-end justify-center">
-                  <span
-                    aria-hidden
-                    className="w-full max-w-[18px] rounded-full transition-all"
-                    style={{
-                      height: `${pct}%`,
-                      minHeight: '6px',
-                      backgroundColor: isHighlighted ? 'var(--brand)' : 'var(--text)',
-                      opacity: isHighlighted ? 1 : 0.22,
-                    }}
-                  />
-                </div>
-              )
-            })}
+            <div className={cn('absolute inset-x-0 top-[12%] bottom-[10%] flex items-stretch', points.length > 45 ? 'gap-0.5' : 'gap-1')}>
+              {points.map((p, i) => {
+                const pct = p.value > 0 ? Math.max(6, Math.round((p.value / max) * 100)) : 0
+                const isHighlighted = shown === i || (shown === null && i === peak)
+                return (
+                  <div key={i} className="relative z-[1] flex h-full min-w-0 flex-1 items-end justify-center">
+                    <span
+                      aria-hidden
+                      className="w-full max-w-[18px] rounded-full transition-all"
+                      style={{
+                        height: `${pct}%`,
+                        minHeight: p.value > 0 ? '8px' : '4px',
+                        backgroundColor: isHighlighted ? 'var(--brand)' : 'var(--text)',
+                        opacity: isHighlighted ? 1 : p.value > 0 ? 0.24 : 0.14,
+                      }}
+                    />
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
 

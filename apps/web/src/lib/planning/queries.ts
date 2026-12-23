@@ -169,7 +169,7 @@ export async function loadAd(id: string): Promise<{ ad: AdRow; checklist: Checkl
 
 export interface ActivityOccurrence { id: string; kind: ActivityKind; title: string; startsAt: string; allDay: boolean; color: string; tz: string }
 export interface CampaignBar { id: string; name: string; color: string; startsOn: string; endsOn: string }
-export interface AdChip { id: string; name: string; startsOn: string; budgetMxn: number; budgetType: AdBudgetType; status: AdStatus }
+export interface AdChip { id: string; name: string; startsOn: string; endsOn: string | null; budgetMxn: number; budgetType: AdBudgetType; status: AdStatus }
 export interface PlanningCalendar { activities: ActivityOccurrence[]; campaigns: CampaignBar[]; ads: AdChip[] }
 
 /**
@@ -206,10 +206,14 @@ export async function loadPlanning(opts: {
     return (data ?? []).map((c) => ({ id: c.id, name: c.name, color: c.color ?? brandColor(c.brand_id), startsOn: c.starts_on, endsOn: c.ends_on }))
   }
   const adsQuery = async () => {
-    let q = supabase.from('ad_plans').select('id, name, starts_on, budget_mxn, budget_type, status').gte('starts_on', opts.fromDay).lte('starts_on', opts.toDay)
+    let q = supabase
+      .from('ad_plans')
+      .select('id, name, starts_on, ends_on, budget_mxn, budget_type, status')
+      .lte('starts_on', opts.toDay)
+      .or(`ends_on.gte.${opts.fromDay},and(ends_on.is.null,starts_on.gte.${opts.fromDay}),and(ends_on.is.null,status.eq.active)`)
     if (opts.brandId) q = q.eq('brand_id', opts.brandId)
     const { data } = await q
-    return (data ?? []).map((a) => ({ id: a.id, name: a.name, startsOn: a.starts_on, budgetMxn: Number(a.budget_mxn), budgetType: a.budget_type, status: a.status }))
+    return (data ?? []).map((a) => ({ id: a.id, name: a.name, startsOn: a.starts_on, endsOn: a.ends_on, budgetMxn: Number(a.budget_mxn), budgetType: a.budget_type, status: a.status }))
   }
 
   const [activities, campaigns, ads] = await Promise.all([
