@@ -24,7 +24,7 @@ export function BrevoCard({ brandId, brandName, account, isAdmin }: {
     <Card className="space-y-4 rounded-[22px] p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="flex items-center gap-2 text-group text-fg">
+          <p className="font-display flex items-center gap-2 text-[14px] font-semibold text-fg">
             <Mail className="size-4 text-primary-text" aria-hidden />
             Email marketing (Brevo)
           </p>
@@ -109,15 +109,17 @@ export function BrevoCard({ brandId, brandName, account, isAdmin }: {
       )}
 
       {isAdmin && showKeyForm && (
-        <form action={action} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+        <form action={action} className="flex flex-col gap-3">
           <Field label="API Key v3 de Brevo" hint="En Brevo → SMTP & API → API Keys (empieza con xkeysib-).">
             <Input name="api_key" type="password" required placeholder="xkeysib-…" autoComplete="off" />
           </Field>
-          <Button type="submit" variant="primary" size="lg" disabled={saving}>
-            {saving ? 'Validando…' : account ? 'Actualizar llave' : 'Conectar Brevo'}
-          </Button>
-          {state.error && <Notice className="sm:col-span-2">{state.error}</Notice>}
-          {state.saved && <Notice tone="success" className="sm:col-span-2">Cuenta de Brevo conectada y sincronizada.</Notice>}
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary" size="md" disabled={saving}>
+              {saving ? 'Validando…' : account ? 'Actualizar llave' : 'Conectar Brevo'}
+            </Button>
+          </div>
+          {state.error && <Notice>{state.error}</Notice>}
+          {state.saved && <Notice tone="success">Cuenta de Brevo conectada y sincronizada.</Notice>}
         </form>
       )}
       {msg && <Notice tone="info">{msg}</Notice>}

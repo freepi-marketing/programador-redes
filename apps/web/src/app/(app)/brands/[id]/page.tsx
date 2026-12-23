@@ -82,7 +82,7 @@ export default async function BrandPage({
   const connectButtons = <div className="flex flex-wrap gap-2">{connectMeta}{connectInstagram}{connectTikTok}{connectLinkedIn}</div>
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto max-w-[1200px] space-y-6">
       <PageHeader
         back={{ href: '/brands', label: 'Marcas' }}
         accent={brand.color}
@@ -102,79 +102,102 @@ export default async function BrandPage({
       {error === 'linkedin' && <Notice>No se pudo conectar con LinkedIn. Intenta de nuevo; si sigue, revisa que la app tenga los productos de inicio de sesión y de compartir.</Notice>}
       {error === 'instagram' && <Notice>No se pudo conectar con Instagram. Revisa que la cuenta sea profesional (Empresa o Creador) y vuelve a intentarlo.</Notice>}
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-section text-fg">Cuentas conectadas</h2>
-          {accounts?.length ? connectButtons : null}
-        </div>
-        {accounts?.length ? (
-          <ul className="space-y-2">
-            {accounts.map((a) => (
-              <li key={a.id}>
-                <ListRow
-                  thumb={<FallbackImg src={a.avatar_url} className="size-full object-cover" fallback={<span className="text-group text-muted">{a.display_name.slice(0, 1)}</span>} />}
-                  title={a.display_name}
-                  meta={[NETWORK_LABEL[a.network], connectedVia(a.network, a.meta)].filter(Boolean).join(' · ')}
-                  aside={<Badge tone={a.status === 'active' ? 'success' : 'danger'}>{STATUS_LABEL[a.status]}</Badge>}
+      {/* Fila 1: Redes conectadas (izquierda) + Pautas y Brevo (derecha) */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+        <section className="xl:col-span-7">
+          <Card className="space-y-4 rounded-[24px] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-[14px] font-semibold text-fg">Cuentas conectadas</h2>
+                <p className="text-meta text-muted">{accounts?.length ?? 0} {(accounts?.length ?? 0) === 1 ? 'canal vinculado' : 'canales vinculados'}</p>
+              </div>
+            </div>
+            {accounts?.length ? (
+              <>
+                <ul className="space-y-2">
+                  {accounts.map((a) => (
+                    <li key={a.id}>
+                      <ListRow
+                        className="rounded-[18px] bg-surface-2"
+                        thumb={<FallbackImg src={a.avatar_url} className="size-full object-cover" fallback={<span className="text-group text-muted">{a.display_name.slice(0, 1)}</span>} />}
+                        title={a.display_name}
+                        meta={[NETWORK_LABEL[a.network], connectedVia(a.network, a.meta)].filter(Boolean).join(' · ')}
+                        aside={<Badge tone={a.status === 'active' ? 'success' : 'danger'}>{STATUS_LABEL[a.status]}</Badge>}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <div className="border-t border-line pt-3.5">
+                  <p className="eyebrow mb-2">Agregar otra red</p>
+                  {connectButtons}
+                </div>
+              </>
+            ) : (
+              <EmptyState title="Conecta las redes de esta marca" body="Conecta Facebook, Instagram o TikTok de esta marca." action={connectButtons} />
+            )}
+          </Card>
+        </section>
+
+        <div className="space-y-5 xl:col-span-5">
+          <section>
+            <Card className="space-y-4 rounded-[24px] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-[14px] font-semibold text-fg">Cuentas publicitarias</h2>
+                {adAccounts?.length ? connectMeta : null}
+              </div>
+              {adAccounts?.length ? (
+                <AdAccountsList
+                  brandId={id}
+                  nowIso={new Date().toISOString()}
+                  accounts={adAccounts.map((a) => ({
+                    id: a.id, name: a.name, externalId: a.external_id, currency: a.currency, status: a.status,
+                    tokenExpiresAt: a.token_expires_at, lastSyncedAt: a.last_synced_at, lastError: a.last_error,
+                  }))}
                 />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState title="Conecta las redes de esta marca" body="Conecta Facebook, Instagram o TikTok de esta marca." action={connectButtons} />
-        )}
-      </section>
+              ) : (
+                <EmptyState title="Conecta la cuenta publicitaria" body="Con el mismo botón de Meta eliges tus cuentas publicitarias para ver gasto y resultados." action={connectMeta} />
+              )}
+            </Card>
+          </section>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-section text-fg">Cuentas publicitarias</h2>
-          {adAccounts?.length ? connectMeta : null}
+          <section id="brevo" className="scroll-mt-4">
+            <BrevoCard brandId={id} brandName={brand.name} account={brevoAccount} isAdmin={role === 'admin'} />
+          </section>
         </div>
-        {adAccounts?.length ? (
-          <AdAccountsList
-            brandId={id}
-            nowIso={new Date().toISOString()}
-            accounts={adAccounts.map((a) => ({
-              id: a.id, name: a.name, externalId: a.external_id, currency: a.currency, status: a.status,
-              tokenExpiresAt: a.token_expires_at, lastSyncedAt: a.last_synced_at, lastError: a.last_error,
-            }))}
-          />
-        ) : (
-          <EmptyState title="Conecta la cuenta publicitaria" body="Con el mismo botón de Meta eliges también tus cuentas publicitarias para ver gasto y resultados." action={connectMeta} />
-        )}
-      </section>
+      </div>
 
-      <section id="brevo" className="scroll-mt-4 space-y-3">
-        <h2 className="text-section text-fg">Email marketing</h2>
-        <BrevoCard brandId={id} brandName={brand.name} account={brevoAccount} isAdmin={role === 'admin'} />
-      </section>
+      {/* Fila 2: Notion + Datos de la marca (izquierda) y Guía de voz (derecha) */}
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
+        <div className="space-y-5 xl:col-span-5">
+          <section id="notion" className="scroll-mt-4 space-y-2.5">
+            <h2 className="font-display px-1 text-[14px] font-semibold text-fg">Calendario de Notion</h2>
+            <NotionCalendar brandId={id} calendarId={brand.notion_calendar_id} configured={Boolean(notionToken())} />
+          </section>
 
-      <section id="notion" className="scroll-mt-4 space-y-3">
-        <h2 className="text-section text-fg">Calendario de Notion</h2>
-        <NotionCalendar brandId={id} calendarId={brand.notion_calendar_id} configured={Boolean(notionToken())} />
-      </section>
+          <section className="space-y-2.5">
+            <h2 className="font-display px-1 text-[14px] font-semibold text-fg">Datos de la marca</h2>
+            <Card className="space-y-5 rounded-[24px] p-5">
+              <LogoUploader brandId={id} logoUrl={logoUrl} />
+              <BrandForm
+                action={updateBrand.bind(null, id)}
+                defaults={{ name: brand.name, color: brand.color, timezone: brand.timezone }}
+                submitLabel="Guardar cambios"
+              />
+            </Card>
+          </section>
+        </div>
 
-      <section id="voz" className="scroll-mt-4 space-y-3">
-        <h2 className="text-section text-fg">Guía de voz</h2>
-        <Card className="max-w-3xl p-4">
-          <VoiceGuideForm brandId={id} guide={brand.voice_guide} />
-        </Card>
-      </section>
+        <section id="voz" className="scroll-mt-4 space-y-2.5 xl:col-span-7">
+          <h2 className="font-display px-1 text-[14px] font-semibold text-fg">Guía de voz</h2>
+          <Card className="rounded-[24px] p-5">
+            <VoiceGuideForm brandId={id} guide={brand.voice_guide} />
+          </Card>
+        </section>
+      </div>
 
-      <section id="respuestas" className="scroll-mt-4 space-y-3">
+      {/* Fila 3: Respuestas automáticas + Historias en 2 columnas */}
+      <section id="respuestas" className="scroll-mt-4 space-y-4">
         <AutoReplies brandId={brand.id} />
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-section text-fg">Datos de la marca</h2>
-        <Card className="max-w-md space-y-5 p-4">
-          <LogoUploader brandId={id} logoUrl={logoUrl} />
-          <BrandForm
-            action={updateBrand.bind(null, id)}
-            defaults={{ name: brand.name, color: brand.color, timezone: brand.timezone }}
-            submitLabel="Guardar cambios"
-          />
-        </Card>
       </section>
     </div>
   )

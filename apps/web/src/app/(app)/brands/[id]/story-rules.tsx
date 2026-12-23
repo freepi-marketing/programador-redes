@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useTransition } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { Badge, Button, Card, Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
+import { Badge, Button, Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
 import {
   DM_BUTTON_TEXT_LIMIT,
   DM_BUTTON_TITLE_LIMIT,
@@ -41,7 +41,7 @@ function StoryRuleForm({ brandId, initial, onDone }: { brandId: string; initial?
   const dmLimit = activeButtons.length > 0 ? DM_BUTTON_TEXT_LIMIT : DM_TEXT_LIMIT
 
   return (
-    <Card className="max-w-3xl rounded-[22px] p-4">
+    <div className="rounded-[18px] border border-line bg-surface-2 p-4">
       <form action={formAction} className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Nombre">
@@ -105,7 +105,7 @@ function StoryRuleForm({ brandId, initial, onDone }: { brandId: string; initial?
           <Button variant="ghost" onClick={onDone}>Cancelar</Button>
         </div>
       </form>
-    </Card>
+    </div>
   )
 }
 
@@ -118,28 +118,28 @@ export function StoryRules({ brandId, rules }: { brandId: string; rules: StoryRu
   const triggerLabel = (t: StoryTriggerType) => STORY_TRIGGERS.find((x) => x.id === t)?.label ?? t
 
   return (
-    <div className="space-y-3 pt-2">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-body font-medium text-fg">DMs en Historias de Instagram</h3>
-          <p className="text-meta text-muted">Envían un DM automático cuando alguien responde o te menciona en una historia (requiere webhook de Meta activo).</p>
+          <h3 className="font-display text-[13.5px] font-semibold text-fg">DMs en Historias</h3>
+          <p className="text-meta text-muted">Responden automáticamente a respuestas o menciones en historias de Instagram.</p>
         </div>
         {!creating && (
-          <Button size="sm" onClick={() => { setEditingId(null); setCreating(true) }}><Plus aria-hidden />Nueva regla de historia</Button>
+          <Button size="sm" variant="primary" onClick={() => { setEditingId(null); setCreating(true) }}><Plus aria-hidden />Nueva regla</Button>
         )}
       </div>
 
       {error && <Notice>{error}</Notice>}
       {creating && <StoryRuleForm brandId={brandId} onDone={() => setCreating(false)} />}
 
-      {rules.length > 0 && (
-        <ul className="max-w-3xl space-y-2">
+      {rules.length > 0 ? (
+        <ul className="space-y-2.5">
           {rules.map((r) => (
             <li key={r.id}>
               {editingId === r.id ? (
                 <StoryRuleForm brandId={brandId} initial={r} onDone={() => setEditingId(null)} />
               ) : (
-                <Card className="space-y-2 rounded-[22px] p-4">
+                <div className="space-y-2 rounded-[18px] border border-line bg-surface-2 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="flex min-w-0 items-center gap-2">
                       <span className="truncate font-medium text-fg">{r.name}</span>
@@ -212,11 +212,13 @@ export function StoryRules({ brandId, rules }: { brandId: string; rules: StoryRu
                   <p className="text-meta text-muted">
                     {r.sent_count ? `${r.sent_count} ${r.sent_count === 1 ? 'DM enviado' : 'DMs enviados'}` : 'Sin DMs todavía'}
                   </p>
-                </Card>
+                </div>
               )}
             </li>
           ))}
         </ul>
+      ) : (
+        !creating && <p className="rounded-[18px] bg-surface-2 px-4 py-6 text-center text-meta text-muted">Todavía no hay reglas para historias.</p>
       )}
     </div>
   )

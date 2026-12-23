@@ -31,6 +31,7 @@ export function AdAccountsList({ brandId, accounts, nowIso }: { brandId: string;
           return (
             <li key={a.id}>
               <ListRow
+                className="rounded-[18px] bg-surface-2"
                 thumb={<span className="font-mono text-badge text-muted">{a.currency}</span>}
                 title={a.name}
                 meta={<><span className="font-mono">{a.externalId}</span><span>· {timeAgo(a.lastSyncedAt, now)}</span>{a.lastError && <span className="text-danger-text">· {a.lastError}</span>}</>}

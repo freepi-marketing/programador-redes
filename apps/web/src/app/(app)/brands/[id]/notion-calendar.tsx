@@ -25,7 +25,7 @@ export function NotionCalendar({ brandId, calendarId, configured }: { brandId: s
   }
 
   return (
-    <Card className="max-w-2xl space-y-4 p-4">
+    <Card className="space-y-4 rounded-[24px] p-5">
       {calendarId && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <a href={notionPageUrl(calendarId)} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1.5 text-body text-fg hover:underline">
