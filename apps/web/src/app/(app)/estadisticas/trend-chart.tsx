@@ -9,7 +9,7 @@ export interface TrendPoint { value: number; label: string }
 const TOP = 12
 const BOTTOM = 90
 
-/** Gráfica de tendencia interactiva con vista Curva (spline) o Barras (píldoras con pico destacado). Usa `--brand`. */
+/** Gráfica de tendencia interactiva con vista Curva (spline) o Barras (píldoras CSS sin deformación). Usa `--brand`. */
 export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
   points: TrendPoint[]
   /** Etiquetas del eje: [posición 0–1, texto]. */
@@ -20,6 +20,8 @@ export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
   const gradient = useId()
   const [mode, setMode] = useState<'spline' | 'bars'>('spline')
   const [active, setActive] = useState<number | null>(null)
+  if (!points.length) return null
+
   const max = Math.max(...points.map((p) => p.value), 1)
   const xOf = (i: number) => (points.length === 1 ? 50 : (i / (points.length - 1)) * 100)
   const yOf = (v: number) => BOTTOM - (v / max) * (BOTTOM - TOP)
@@ -34,9 +36,12 @@ export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
     setActive(Math.round(ratio * (points.length - 1)))
   }
 
-  // En barras, si hay muchos días agrupamos visualmente en máx. 18 barras píldora o mostramos todas compactas.
-  const barSlot = points.length > 0 ? 100 / points.length : 100
-  const barWidth = Math.min(5.2, Math.max(1.4, barSlot * 0.56))
+  const shownX = shown === null
+    ? 50
+    : mode === 'bars'
+      ? ((shown + 0.5) / points.length) * 100
+      : xOf(shown)
+  const shownTop = shown === null ? 20 : Math.min(82, Math.max(14, yOf(points[shown].value) - 6))
 
   return (
     <figure className="m-0 space-y-2.5">
@@ -93,44 +98,45 @@ export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
                 <span
                   aria-hidden
                   className="absolute inset-y-0 border-l border-dashed opacity-55"
-                  style={{ left: `${xOf(shown)}%`, borderColor: 'var(--brand)' }}
+                  style={{ left: `${shownX}%`, borderColor: 'var(--brand)' }}
                 />
                 <span
                   aria-hidden
                   className="absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20"
-                  style={{ left: `${xOf(shown)}%`, top: `${yOf(points[shown].value)}%`, backgroundColor: 'var(--brand)' }}
+                  style={{ left: `${shownX}%`, top: `${yOf(points[shown].value)}%`, backgroundColor: 'var(--brand)' }}
                 />
                 <span
                   aria-hidden
                   className="absolute size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-surface shadow-sm"
-                  style={{ left: `${xOf(shown)}%`, top: `${yOf(points[shown].value)}%`, backgroundColor: 'var(--brand)' }}
+                  style={{ left: `${shownX}%`, top: `${yOf(points[shown].value)}%`, backgroundColor: 'var(--brand)' }}
                 />
               </>
             )}
           </>
         ) : (
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full">
-            {[TOP, (TOP + BOTTOM) / 2, BOTTOM].map((y) => (
-              <line key={y} x1="0" x2="100" y1={y} y2={y} stroke="var(--border)" strokeWidth="1" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
-            ))}
+          <div className="relative flex h-full items-end gap-1 pb-[10%] pt-[12%]">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[12%] border-t border-dashed border-line" />
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[51%] border-t border-dashed border-line" />
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[10%] border-t border-dashed border-line" />
             {points.map((p, i) => {
-              const h = Math.max(4, ((p.value / max) * (BOTTOM - TOP)))
-              const cx = (i + 0.5) * barSlot
+              const pct = Math.max(6, Math.round((p.value / max) * 100))
               const isHighlighted = shown === i || (shown === null && i === peak)
               return (
-                <rect
-                  key={i}
-                  x={cx - barWidth / 2}
-                  y={BOTTOM - h}
-                  width={barWidth}
-                  height={h}
-                  rx={barWidth / 2}
-                  fill={isHighlighted ? 'var(--brand)' : 'var(--text)'}
-                  opacity={isHighlighted ? 1 : 0.22}
-                />
+                <div key={i} className="relative z-[1] flex h-full min-w-0 flex-1 items-end justify-center">
+                  <span
+                    aria-hidden
+                    className="w-full max-w-[18px] rounded-full transition-all"
+                    style={{
+                      height: `${pct}%`,
+                      minHeight: '6px',
+                      backgroundColor: isHighlighted ? 'var(--brand)' : 'var(--text)',
+                      opacity: isHighlighted ? 1 : 0.22,
+                    }}
+                  />
+                </div>
               )
             })}
-          </svg>
+          </div>
         )}
 
         {shown !== null && (
@@ -138,10 +144,10 @@ export function TrendChart({ points, xLabels, summary, heightClass = 'h-48' }: {
             aria-hidden
             className="pointer-events-none absolute z-10 -translate-y-1/2 whitespace-nowrap rounded-full bg-fg px-3 py-1 font-mono text-[11px] font-medium text-bg shadow-pop"
             style={{
-              top: `${Math.max(12, yOf(points[shown].value) - 6)}%`,
-              ...(xOf(shown) > 48
-                ? { right: `calc(${100 - xOf(shown)}% + 12px)` }
-                : { left: `calc(${xOf(shown)}% + 12px)` }),
+              top: `${shownTop}%`,
+              ...(shownX > 48
+                ? { right: `calc(${100 - shownX}% + 12px)` }
+                : { left: `calc(${shownX}% + 12px)` }),
             }}
           >
             {points[shown].label}

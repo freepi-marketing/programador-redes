@@ -24,6 +24,7 @@ export function LineChart({ points, yMin, yMax, yMinLabel, yMaxLabel, xStart, xE
 }) {
   const gradient = useId()
   const [active, setActive] = useState<number | null>(null)
+  if (!points.length) return null
   const x0 = points[0].x
   const xSpan = points[points.length - 1].x - x0 || 1
   const ySpan = yMax - yMin || 1

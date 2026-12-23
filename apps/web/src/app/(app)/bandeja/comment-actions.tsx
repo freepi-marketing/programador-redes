@@ -254,7 +254,7 @@ export function CommentActions({
         )}
         {!isOwn && isNew && (
           <Button size="sm" variant="ghost" disabled={pending} onClick={markRead}>
-            <Check aria-hidden />Marcar como leído
+            <Check aria-hidden />Leído
           </Button>
         )}
         {canModerate && !isOwn && (
@@ -294,13 +294,13 @@ export function CommentActions({
         </div>
       )}
       {autoOpen && rules.length > 0 && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-2">
           <Select
             aria-label="Seleccionar automatización"
             value={selectedRule?.id ?? ''}
             disabled={pending}
             onChange={(e) => setSelectedRuleId(e.target.value)}
-            className="sm:max-w-xs"
+            className="w-full"
           >
             {rules.map((r) => (
               <option key={r.id} value={r.id}>
@@ -308,9 +308,11 @@ export function CommentActions({
               </option>
             ))}
           </Select>
-          <Button size="sm" variant="primary" disabled={pending || !selectedRule} onClick={onSendAutomation}>
-            <Send aria-hidden />{pending ? 'Encolando…' : 'Enviar automatización'}
-          </Button>
+          <div className="flex justify-end">
+            <Button size="sm" variant="primary" disabled={pending || !selectedRule} onClick={onSendAutomation}>
+              <Send aria-hidden />{pending ? 'Encolando…' : 'Enviar automatización'}
+            </Button>
+          </div>
         </div>
       )}
       {error && <Notice>{error}</Notice>}

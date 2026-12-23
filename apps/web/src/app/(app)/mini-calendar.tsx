@@ -55,12 +55,12 @@ export function MiniCalendar({ initialMonth, initialDays, brandId }: { initialMo
   for (let i = 0; i < allCells.length; i += 7) weeks.push(allCells.slice(i, i + 7))
 
   return (
-    <div className="mx-1 mb-2 rounded-[22px] border border-line bg-surface-2 p-2.5">
+    <div className="mb-2 rounded-[22px] border border-line bg-surface-2 p-2">
       <div className="flex items-center justify-between gap-1 pb-2">
         <button type="button" onClick={() => step(-1)} aria-label="Mes anterior" title="Mes anterior" className={ARROW}>
           <ChevronLeft className="size-3.5" aria-hidden />
         </button>
-        <p className="font-display truncate text-[11.5px] font-semibold text-fg">{monthTitle(view.year, view.month)}</p>
+        <p className="font-display truncate text-[11px] font-semibold text-fg">{monthTitle(view.year, view.month)}</p>
         <button type="button" onClick={() => step(1)} aria-label="Mes siguiente" title="Mes siguiente" className={ARROW}>
           <ChevronRight className="size-3.5" aria-hidden />
         </button>
@@ -68,11 +68,11 @@ export function MiniCalendar({ initialMonth, initialDays, brandId }: { initialMo
       <div className="mb-1 grid grid-cols-7 text-center">
         {WEEKDAYS.map((d, i) => <span key={i} className="py-0.5 text-[10px] font-medium text-muted">{d}</span>)}
       </div>
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         {weeks.map((week, wIdx) => {
           const isCurrentWeek = Boolean(today && week.some((c) => c.key === today))
           return (
-            <div key={wIdx} className={cn('grid grid-cols-7 items-center gap-0.5 rounded-full px-0.5 py-0.5', isCurrentWeek && 'bg-surface')}>
+            <div key={wIdx} className={cn('grid grid-cols-7 items-center rounded-full px-0.5 py-0.5', isCurrentWeek && 'bg-surface')}>
               {week.map((c) => {
                 const isToday = c.key === today
                 const hasPosts = marked.has(c.key)
@@ -83,19 +83,19 @@ export function MiniCalendar({ initialMonth, initialDays, brandId }: { initialMo
                     aria-label={hasPosts ? `${longDate(dayKeyDate(c.key))}, con publicaciones` : longDate(dayKeyDate(c.key))}
                     aria-current={isToday ? 'date' : undefined}
                     className={cn(
-                      'relative mx-auto grid size-7 place-items-center rounded-full text-[11px] tabular-nums transition',
+                      'relative mx-auto grid size-6 place-items-center rounded-full text-[10.5px] leading-none tabular-nums transition',
                       isToday
-                        ? 'bg-pink-strong font-semibold text-white shadow-[0_4px_12px_rgba(240,77,161,0.45)]'
+                        ? 'bg-pink-strong font-semibold text-white shadow-[0_3px_10px_rgba(240,77,161,0.45)]'
                         : c.inMonth
                           ? 'text-fg hover:bg-surface hover:ring-1 hover:ring-line-strong'
                           : 'text-muted/50 hover:bg-surface/60',
                     )}
                   >
-                    <span>{c.day}</span>
+                    <span className={hasPosts ? '-translate-y-[1.5px]' : undefined}>{c.day}</span>
                     {hasPosts && (
                       <span
                         aria-hidden
-                        className={cn('absolute bottom-1 size-1 rounded-full', isToday ? 'bg-white' : 'bg-pink')}
+                        className={cn('absolute bottom-[2.5px] size-[3.5px] rounded-full', isToday ? 'bg-white' : 'bg-pink')}
                       />
                     )}
                   </Link>

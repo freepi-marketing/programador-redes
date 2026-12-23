@@ -57,8 +57,8 @@ export function Kpi({ label, value, percent, trend }: { label: string; value: nu
         <Delta percent={percent} />
       </div>
       <div className="mt-3 flex items-end justify-between gap-2">
-        <p className="font-display text-[26px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg">{formatCount(value)}</p>
-        <Sparkline values={trend} fill color={percent !== null && percent < 0 ? 'var(--danger-text)' : 'var(--fl-pink)'} className="h-8 min-w-0 flex-1 max-w-24" />
+        <p className="font-display min-w-0 truncate text-[20px] font-semibold leading-none tracking-[-0.03em] tabular-nums text-fg xl:text-[22px]">{formatCount(value)}</p>
+        <Sparkline values={trend} fill color={percent !== null && percent < 0 ? 'var(--danger-text)' : 'var(--fl-pink)'} className="h-8 min-w-0 shrink-0 w-16 sm:w-20" />
       </div>
     </Panel>
   )

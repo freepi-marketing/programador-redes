@@ -36,8 +36,8 @@ function Comment({ comment, network, rules, now }: { comment: InboxComment; netw
         {comment.isOwn && <Badge tone="info" size="xs">{comment.autoRuleId ? 'De la marca · automática' : 'De la marca'}</Badge>}
         {!comment.isOwn && comment.status === 'new' && <Badge tone="primary" size="xs">Nuevo</Badge>}
         {comment.status === 'answered' && comment.autoState !== 'sent' && <Badge tone="success" size="xs">Respondido</Badge>}
-        {auto && <Badge tone={auto.tone} size="xs" className="whitespace-normal">{auto.text}</Badge>}
-        {dm && <Badge tone={dm.tone} size="xs" className="whitespace-normal">{dm.text}</Badge>}
+        {auto && <Badge tone={auto.tone} size="xs" className="whitespace-normal rounded-[10px] px-2 py-1 text-left leading-snug">{auto.text}</Badge>}
+        {dm && <Badge tone={dm.tone} size="xs" className="whitespace-normal rounded-[10px] px-2 py-1 text-left leading-snug">{dm.text}</Badge>}
       </p>
       {/* Texto de terceros: siempre como texto. */}
       <p className="mt-1 whitespace-pre-wrap break-words text-body text-fg">{comment.text}</p>
