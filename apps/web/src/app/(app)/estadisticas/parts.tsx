@@ -6,9 +6,9 @@ import { smoothPath } from '@/lib/stats/path'
 /** Color de cada red en barras y puntos (el texto nunca lo usa). */
 export const NETWORK_COLOR: Record<string, string> = { instagram: '#FF5FA8', facebook: '#5B9BFF', tiktok: '#14F1C9', youtube: '#FF6B6B', linkedin: '#0A66C2' }
 
-/** Tarjeta de la página: Bento muy redondeada y con más aire. */
+/** Tarjeta de la página: Bento muy redondeada y con profundidad real en claro y oscuro. */
 export function Panel({ className, ...props }: React.HTMLAttributes<HTMLElement>) {
-  return <section className={cn('min-w-0 rounded-[26px] border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(11,31,75,0.03)]', className)} {...props} />
+  return <section className={cn('min-w-0 rounded-[26px] border border-line bg-surface p-5 shadow-[var(--card-shadow)]', className)} {...props} />
 }
 
 export function PanelTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {

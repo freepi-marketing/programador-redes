@@ -15,13 +15,14 @@ export function MonthPicker({
   const router = useRouter()
   return (
     <Select
+      inline
       aria-label="Elegir mes calendario"
       value={selected ?? ''}
       onChange={(e) => {
         const target = hrefs[e.target.value]
         if (target) router.push(target)
       }}
-      className="h-8 w-auto min-w-[140px] py-0 text-meta"
+      className="min-w-[136px] rounded-full bg-surface py-0 text-meta"
     >
       <option value="" disabled>Otro mes…</option>
       {months.map((m) => (

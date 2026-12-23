@@ -2,7 +2,7 @@ import type { HTMLAttributes } from 'react'
 import { cn } from '@/lib/ui/cn'
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-row border border-line bg-surface shadow-[0_1px_2px_rgba(11,31,75,0.03)]', className)} {...props} />
+  return <div className={cn('rounded-row border border-line bg-surface shadow-[var(--card-shadow)]', className)} {...props} />
 }
 
 /** Fila de lista: miniatura, texto con metadatos y lado derecho. */

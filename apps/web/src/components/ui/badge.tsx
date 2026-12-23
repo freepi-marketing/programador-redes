@@ -16,8 +16,8 @@ export function Badge({ tone = 'neutral', size = 'md', title, className, childre
 }
 
 /** Etiqueta neutra para tipo de contenido (Post, Reel, Historia…). */
-export function Tag({ children }: { children: React.ReactNode }) {
-  return <Badge tone="neutral">{children}</Badge>
+export function Tag({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <Badge tone="neutral" className={className}>{children}</Badge>
 }
 
 export function StatusBadge({ status, title }: { status: TargetStatus; title?: string }) {

@@ -23,14 +23,14 @@ export function InsightCard({ cacheKey, facts, fallback, tip }: { cacheKey: stri
 
   return (
     <section
-      className="flex min-w-0 flex-col rounded-[22px] border border-line p-5"
-      style={{ background: 'linear-gradient(160deg, color-mix(in srgb, var(--fl-yellow) 11%, transparent), color-mix(in srgb, var(--brand) 9%, transparent) 60%, transparent), var(--surface)' }}
+      className="flex min-w-0 flex-col rounded-[26px] border border-line p-5 shadow-[var(--card-shadow)]"
+      style={{ background: 'radial-gradient(110% 90% at 0% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 60%), radial-gradient(80% 70% at 100% 100%, color-mix(in srgb, var(--fl-pink) 9%, transparent), transparent 65%), var(--surface)' }}
     >
-      <h2 className="flex items-center gap-1.5 text-[13.5px] font-medium text-fg-2">
-        <Sparkles className={cn('size-3.5 text-active-text', loading && 'motion-safe:animate-pulse')} aria-hidden />
+      <h2 className="font-display flex items-center gap-1.5 text-[13px] font-semibold text-fg">
+        <Sparkles className={cn('size-3.5 text-primary-text', loading && 'motion-safe:animate-pulse')} aria-hidden />
         Lectura del periodo
       </h2>
-      <p aria-live="polite" className="mt-3 text-[17px] font-medium leading-snug tracking-[-0.01em] text-fg">{text}</p>
+      <p aria-live="polite" className="mt-3 text-[15.5px] font-normal leading-relaxed text-fg">{text}</p>
       {tip && <p className="mt-auto border-t border-line pt-3.5 text-body text-fg-2">{tip}</p>}
     </section>
   )

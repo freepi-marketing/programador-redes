@@ -119,8 +119,8 @@ function BoardCard({ group, problems }: { group: BoardCardGroup<BoardItem>; prob
             <span className="ml-auto shrink-0"><Tag>{FORMAT_LABEL[i.format]}</Tag></span>
           </div>
         ) : (
-          <div className="flex items-center gap-1.5 text-meta text-muted">
-            <span className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
+            <span className="flex shrink-0 items-center gap-1.5">
               {targets.map((t) => (
                 <span
                   key={t.targetId}
@@ -131,8 +131,11 @@ function BoardCard({ group, problems }: { group: BoardCardGroup<BoardItem>; prob
                 </span>
               ))}
             </span>
-            <span className="truncate text-[11.5px]">{targets.length} canales</span>
-            <span className="ml-auto shrink-0"><Tag>{uniqueFormats.join(' · ')}</Tag></span>
+            <span className="ml-auto min-w-0 max-w-[130px] overflow-hidden" title={uniqueFormats.join(' · ')}>
+              <Tag className="max-w-full truncate">
+                {uniqueFormats.length > 1 ? `${uniqueFormats[0]} +${uniqueFormats.length - 1}` : uniqueFormats[0]}
+              </Tag>
+            </span>
           </div>
         )}
         {i.caption && <p className="truncate text-meta text-fg-2">{i.caption}</p>}
