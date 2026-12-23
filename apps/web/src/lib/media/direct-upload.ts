@@ -5,8 +5,8 @@ import { MAX_UPLOAD_BYTES, safeFileName, validateUploadRequest, type MediaKind }
 
 // Sin 'server-only' a propósito: así se prueba con vitest. Solo la importa la ruta del MCP.
 
-/** Vigencia de la URL firmada PUT para subir directo desde máquina local (1 hora). */
-export const DIRECT_UPLOAD_TTL_SEC = 3600
+/** Vigencia de la URL firmada PUT para subir directo desde máquina local (15 minutos). */
+export const DIRECT_UPLOAD_TTL_SEC = 900
 
 export type StartDirectUploadResult =
   | { ok: true; assetId: string; name: string; kind: MediaKind; mime: string; uploadUrl: string; expiresInSec: number }
@@ -45,7 +45,7 @@ export async function startDirectUpload(
   if (error) return { ok: false, error: 'No se pudo registrar el archivo.' }
 
   try {
-    const uploadUrl = await deps.storage.presignPut(key, input.mime, DIRECT_UPLOAD_TTL_SEC)
+    const uploadUrl = await deps.storage.presignPut(key, input.mime, input.sizeBytes, DIRECT_UPLOAD_TTL_SEC)
     return { ok: true, assetId: id, name, kind: check.kind, mime: input.mime, uploadUrl, expiresInSec: DIRECT_UPLOAD_TTL_SEC }
   } catch {
     await deps.service.from('media_assets').delete().eq('id', id)

@@ -62,6 +62,7 @@ describe('startDirectUpload', () => {
     expect(storage.presignPut).toHaveBeenCalledWith(
       `brand-1/${res.assetId}/reel-verano-2026.mp4`,
       'video/mp4',
+      12_345_678,
       DIRECT_UPLOAD_TTL_SEC,
     )
   })

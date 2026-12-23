@@ -106,11 +106,11 @@ export function createStorage(cfg: StorageConfig) {
       return getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), { expiresIn: expiresInSec })
     },
 
-    presignPut(key: string, contentType: string, expiresInSec = 3600): Promise<string> {
+    presignPut(key: string, contentType: string, contentLength: number, expiresInSec = 900): Promise<string> {
       return getSignedUrl(
         client,
-        new PutObjectCommand({ Bucket, Key: key, ContentType: contentType }),
-        { expiresIn: expiresInSec },
+        new PutObjectCommand({ Bucket, Key: key, ContentType: contentType, ContentLength: contentLength }),
+        { expiresIn: expiresInSec, signableHeaders: new Set(['content-length']) },
       )
     },
 

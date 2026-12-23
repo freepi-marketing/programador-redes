@@ -437,7 +437,7 @@ export function buildServer(auth: McpAuth, deps: McpDeps = {}): McpServer {
         brand_id: z.uuid(),
         filename: z.string().trim().min(1).max(200).describe('Nombre del archivo con extensión (ej. reel-verano.mp4).'),
         mime: z.enum(['image/jpeg', 'image/png', 'video/mp4', 'video/quicktime']).describe('Tipo MIME real del archivo.'),
-        size_bytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES).describe('Tamaño del archivo en bytes (máximo 1 GB).'),
+        size_bytes: z.number().int().min(1).max(MAX_UPLOAD_BYTES).describe('Tamaño exacto del archivo en bytes (máximo 1 GB; R2 valida Content-Length exacto).'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },

@@ -77,11 +77,12 @@ describe('createStorage (R2)', () => {
     expect(url.searchParams.get('X-Amz-Expires')).toBe('600')
   })
 
-  it('firma URL de subida directa PUT en estilo de ruta y sin sumas de verificación', async () => {
-    const raw = await storage.presignPut('b/a/reel.mp4', 'video/mp4', 1800)
+  it('firma URL de subida directa PUT con Content-Length firmado, estilo de ruta y sin sumas de verificación', async () => {
+    const raw = await storage.presignPut('b/a/reel.mp4', 'video/mp4', 12_345, 900)
     const url = new URL(raw)
     expect(url.origin + url.pathname).toBe('https://acct.r2.cloudflarestorage.com/medios/b/a/reel.mp4')
-    expect(url.searchParams.get('X-Amz-Expires')).toBe('1800')
+    expect(url.searchParams.get('X-Amz-Expires')).toBe('900')
+    expect(url.searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;host')
     expect(url.searchParams.get('X-Amz-Signature')).toBeTruthy()
     expect(raw).not.toMatch(/checksum/i)
   })
