@@ -14,7 +14,7 @@ import type { PlanningCalendar } from '@/lib/planning/queries'
 import { dayKeyInTz, timeInTz } from '@/lib/time'
 import { cn } from '@/lib/ui/cn'
 import { reschedulePost } from '../posts/actions'
-import { DayPlanning, planningOf } from './day-planning'
+import { DayPlanning, planningOf, WeekSpanningBars } from './day-planning'
 
 const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 const MOVABLE = ['draft', 'scheduled', 'pending_approval', 'failed', 'expired', 'paused']
@@ -103,7 +103,11 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState<string | null>(null)
+  const [hoveredDay, setHoveredDay] = useState<string | null>(null)
   const weekView = currentMonth === null
+
+  const weeks: string[][] = []
+  for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7))
 
   const byDay = new Map<string, CalendarItem[]>()
   for (const item of items) {
@@ -143,64 +147,105 @@ export function CalendarGrid({ days, items, currentMonth, today, baseHref, plann
               {WEEKDAYS.map((d) => <div key={d} className="eyebrow py-1 text-center">{d}</div>)}
             </div>
           )}
-          <div className={cn('grid grid-cols-7 gap-px overflow-hidden rounded-[22px] border border-line bg-line transition-opacity', pending && 'opacity-60')}>
-            {days.map((day, index) => {
-              const outside = currentMonth !== null && !day.startsWith(currentMonth)
-              const past = day < today
-              return (
-                <div
-                  key={day}
-                  onDragOver={(e) => dragging && !past && e.preventDefault()}
-                  onDrop={(e) => {
-                    // Sin preventDefault, Firefox abre el enlace que se soltó.
-                    e.preventDefault()
-                    if (!past) drop(day)
-                  }}
-                  className={cn('group space-y-1.5 p-2', weekView ? 'min-h-80' : 'min-h-32', outside ? 'bg-bg' : 'bg-surface')}
-                  style={day === today ? { background: 'color-mix(in srgb, var(--brand) 7%, var(--surface))' } : undefined}
-                >
-                  <div className="flex h-6 items-center justify-between">
-                    {!weekView && (
-                      <span className={cn('grid h-6 min-w-6 place-items-center rounded-full px-1 text-[12px] tabular-nums', day === today ? 'bg-today font-semibold text-white' : outside ? 'text-muted' : 'font-medium text-fg-2')}>
-                        {Number(day.slice(8))}
-                      </span>
-                    )}
-                    {!past && (
-                      <Link
-                        href={`${baseHref}&crear=1&fecha=${day}`}
-                        scroll={false}
-                        className="ml-auto grid size-5 place-items-center rounded-badge text-muted opacity-0 hover:bg-line hover:text-fg group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-                        title="Crear en este día"
-                        aria-label="Crear en este día"
+          <div className={cn('divide-y divide-line overflow-hidden rounded-[22px] border border-line bg-line transition-opacity', pending && 'opacity-60')}>
+            {weeks.map((week) => (
+              <div key={week[0]} className={cn('relative flex flex-col', weekView ? 'min-h-80' : 'min-h-32')}>
+                {/* Fondo de celdas y líneas verticales de la semana */}
+                <div aria-hidden className="pointer-events-none absolute inset-0 grid grid-cols-7 gap-px bg-line">
+                  {week.map((day) => {
+                    const outside = currentMonth !== null && !day.startsWith(currentMonth)
+                    return (
+                      <div
+                        key={day}
+                        className={outside ? 'bg-bg' : 'bg-surface'}
+                        style={day === today ? { background: 'color-mix(in srgb, var(--brand) 7%, var(--surface))' } : undefined}
+                      />
+                    )
+                  })}
+                </div>
+
+                {/* Encabezado de días */}
+                <div className="relative z-[1] grid grid-cols-7 gap-x-px">
+                  {week.map((day) => {
+                    const outside = currentMonth !== null && !day.startsWith(currentMonth)
+                    const past = day < today
+                    return (
+                      <div
+                        key={day}
+                        onMouseEnter={() => setHoveredDay(day)}
+                        onMouseLeave={() => setHoveredDay((cur) => (cur === day ? null : cur))}
+                        onDragOver={(e) => dragging && !past && e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          if (!past) drop(day)
+                        }}
+                        className="flex h-9 items-center justify-between px-2 pt-2 pb-1"
                       >
-                        <Plus className="size-3.5" aria-hidden />
-                      </Link>
-                    )}
-                  </div>
-                  {(() => {
+                        {!weekView && (
+                          <span className={cn('grid h-6 min-w-6 place-items-center rounded-full px-1 text-[12px] tabular-nums', day === today ? 'bg-today font-semibold text-white' : outside ? 'text-muted' : 'font-medium text-fg-2')}>
+                            {Number(day.slice(8))}
+                          </span>
+                        )}
+                        {!past && (
+                          <Link
+                            href={`${baseHref}&crear=1&fecha=${day}`}
+                            scroll={false}
+                            className={cn(
+                              'ml-auto grid size-5 place-items-center rounded-badge text-muted hover:bg-line hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100',
+                              hoveredDay === day ? 'opacity-100' : 'opacity-0',
+                            )}
+                            title="Crear en este día"
+                            aria-label="Crear en este día"
+                          >
+                            <Plus className="size-3.5" aria-hidden />
+                          </Link>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+
+                {/* Campañas y anuncios continuos sin corte entre días */}
+                <WeekSpanningBars week={week} planning={planning} baseHref={baseHref} />
+
+                {/* Actividades y publicaciones por día */}
+                <div className="relative z-[1] grid flex-1 grid-cols-7 gap-x-px">
+                  {week.map((day, colIndex) => {
+                    const past = day < today
                     const posts = byDay.get(day) ?? []
                     const plan = planningOf(day, planning)
-                    const extra = plan.activities.length + plan.ads.length
+                    const extra = plan.activities.length
                     // En la semana cabe todo; en el mes, publicaciones primero y el resto en "+N más".
                     const cap = weekView || posts.length + extra <= MONTH_MAX + 1 ? null : MONTH_MAX
                     const shownPosts = cap === null ? posts : posts.slice(0, cap)
                     const planMax = cap === null ? undefined : Math.max(0, cap - shownPosts.length)
                     const hidden = cap === null ? 0 : posts.length - shownPosts.length + extra - Math.min(extra, planMax ?? extra)
                     return (
-                      <>
-                        <DayPlanning day={day} rowStart={index % 7 === 0} planning={planning} baseHref={baseHref} max={planMax} />
+                      <div
+                        key={day}
+                        onMouseEnter={() => setHoveredDay(day)}
+                        onMouseLeave={() => setHoveredDay((cur) => (cur === day ? null : cur))}
+                        onDragOver={(e) => dragging && !past && e.preventDefault()}
+                        onDrop={(e) => {
+                          // Sin preventDefault, Firefox abre el enlace que se soltó.
+                          e.preventDefault()
+                          if (!past) drop(day)
+                        }}
+                        className="min-w-0 space-y-1.5 px-2 pt-1 pb-2"
+                      >
+                        <DayPlanning day={day} rowStart={colIndex === 0} planning={planning} baseHref={baseHref} max={planMax} hideSpans />
                         {shownPosts.map((item) => <PostCard key={item.postId} item={item} baseHref={baseHref} onDrag={setDragging} />)}
                         {hidden > 0 && (
                           <Link href={weekHref.replace('__DIA__', day)} className="block rounded-ctrl px-1.5 py-0.5 text-meta text-muted hover:bg-line/40 hover:text-fg">
                             +{hidden} más
                           </Link>
                         )}
-                      </>
+                      </div>
                     )
-                  })()}
+                  })}
                 </div>
-              )
-            })}
+              </div>
+            ))}
           </div>
         </div>
       </div>
