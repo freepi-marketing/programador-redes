@@ -372,6 +372,58 @@ export function parseInstagramWebhookComments(payload: unknown): IgWebhookCommen
   return comments
 }
 
+export interface IgWebhookStoryInsightEvent {
+  igAccountId: string
+  externalStoryId: string
+  views: number | null
+  reach: number | null
+  replies: number | null
+  tapsForward: number | null
+  tapsBack: number | null
+  exits: number | null
+  eventAt: Date
+}
+
+const nonNegMetric = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null
+
+/** Extrae el cierre final de métricas de Historias desde `changes` (`field: "story_insights"`) al vencer a las 24 h. */
+export function parseInstagramStoryInsights(payload: unknown): IgWebhookStoryInsightEvent[] {
+  if (!payload || typeof payload !== 'object') return []
+  const root = payload as { object?: unknown; entry?: unknown }
+  if (root.object !== 'instagram' || !Array.isArray(root.entry)) return []
+
+  const results: IgWebhookStoryInsightEvent[] = []
+  for (const entry of root.entry) {
+    if (!entry || typeof entry !== 'object') continue
+    const e = entry as { id?: unknown; time?: unknown; changes?: unknown }
+    const igAccountId = typeof e.id === 'string' && e.id ? e.id : null
+    if (!igAccountId || !Array.isArray(e.changes)) continue
+    const ts = typeof e.time === 'number' && Number.isFinite(e.time)
+      ? (e.time > 1e12 ? e.time : e.time * 1000)
+      : Date.now()
+
+    for (const change of e.changes as { field?: unknown; value?: Record<string, unknown> }[]) {
+      if (change?.field !== 'story_insights' || !change.value) continue
+      const v = change.value
+      const mediaId = typeof v.media_id === 'string' && v.media_id ? v.media_id : null
+      if (!mediaId) continue
+      results.push({
+        igAccountId,
+        externalStoryId: mediaId,
+        views: nonNegMetric(v.views ?? v.impressions),
+        reach: nonNegMetric(v.reach),
+        replies: nonNegMetric(v.replies),
+        tapsForward: nonNegMetric(v.taps_forward),
+        tapsBack: nonNegMetric(v.taps_back),
+        exits: nonNegMetric(v.exits),
+        eventAt: new Date(ts),
+      })
+    }
+  }
+  return results
+}
+
 /** Extrae todos los mensajes directos (entrantes y ecos salientes) de Instagram DM y Facebook Messenger. */
 export function parseMetaDirectMessages(payload: unknown): MetaWebhookDirectMessage[] {
   if (!payload || typeof payload !== 'object') return []

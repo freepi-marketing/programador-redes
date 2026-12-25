@@ -1,7 +1,7 @@
 import 'server-only'
 import { mediaStorage } from '@/lib/storage'
 import { createClient } from '@/lib/supabase/server'
-import { readCollaborators, readCover, readTikTokOptions, type Format, type ReelCover, type Network, type TikTokOptions } from '@programador/publishers/rules'
+import { readCollaborators, readCover, readStoryAssist, readTikTokOptions, type Format, type ReelCover, type Network, type StoryAssist, type TikTokOptions } from '@programador/publishers/rules'
 import { topCollaborators } from './collaborators'
 import { BOARD_COLUMNS, sortBoardItems, statusesOf, type BoardColumnId } from './board'
 import type { EditorMediaMeta } from './validate'
@@ -195,6 +195,12 @@ export function coverOf(bundle: PostBundle): ReelCover | null {
   const networkOf = new Map(bundle.accounts.map((a) => [a.id, a.network]))
   const target = bundle.targets.find((t) => networkOf.get(t.social_account_id) === 'instagram')
   return target ? readCover(target.options ?? {}) : null
+}
+
+/** Modo asistido por Telegram guardado en destinos Story. */
+export function storyAssistOf(bundle: PostBundle): StoryAssist | null {
+  const target = bundle.targets.find((t) => t.format === 'story')
+  return target ? readStoryAssist(target.options ?? {}) : null
 }
 
 /** Archivos que el editor debe tener a la mano: los de la publicación y la imagen de portada, aunque sea vieja. */

@@ -25,10 +25,12 @@ import { createReportInsightWriter } from './notify/report-insight'
 import { sendWeeklyReports } from './jobs/weekly-report'
 import { createCommentReaders, syncComments } from './jobs/sync-comments'
 import { createStatsReaders, syncStats } from './jobs/sync-stats'
+import { syncStories } from './jobs/sync-stories'
 import { every, inBackground, runForever, singleFlight } from './loop'
 import { publishDueTargets } from './publish/job'
 import { createLoader } from './publish/load'
 import { isInstagramLogin, routeInstagram } from './publish/route-instagram'
+import { deliverStoryAssist } from './publish/story-assist'
 import { removeTargets } from './jobs/remove-targets'
 import { purgeTrash } from './jobs/purge-trash'
 import { createStore } from './publish/store'
@@ -75,10 +77,27 @@ const sendReply = createReplySender({ graph, instagramGraph })
 const sendDm = createDmSender({ graph, instagramGraph })
 const autoReply: AutoReply = ({ commentId, text, ruleId }) =>
   replyToComment({ service: db, send: sendReply }, { commentId, text, userId: null, auto: { ruleId } })
-const publishDeps = { db, load: createLoader(db, storage), publishers, store: createStore(db) }
+const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
+const publishDeps = {
+  db,
+  load: createLoader(db, storage),
+  publishers,
+  store: createStore(db),
+  assistStory: (loaded: Parameters<typeof deliverStoryAssist>[0] extends never ? never : import('./publish/engine').Loaded) =>
+    deliverStoryAssist(
+      {
+        telegram,
+        siteUrl: env.SITE_URL ?? '',
+        brandName: loaded.brandName ?? '',
+        accountName: loaded.accountName ?? '',
+        network: loaded.network,
+        postId: loaded.postId ?? '',
+      },
+      loaded.input,
+    ),
+}
 const writeAsk = env.ANTHROPIC_API_KEY ? createTeamAskWriter(env.ANTHROPIC_API_KEY) : undefined
 const writeInsight = env.ANTHROPIC_API_KEY ? createReportInsightWriter(env.ANTHROPIC_API_KEY) : undefined
-const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID ? createTelegram({ token: env.TELEGRAM_BOT_TOKEN, chatId: env.TELEGRAM_CHAT_ID }) : null
 // Avisa si publicar o procesar archivos se rompen aunque el worker siga vivo; sin bot, no hace nada.
 const watched = telegram ? createFailureWatch({ send: (text) => telegram.send(text) }) : (_label: string, run: () => Promise<void>) => run
 if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) await registerWatchdog(db, env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_CHAT_ID)
@@ -117,6 +136,8 @@ await runForever(
     { name: 'refresh-avatars', run: every(24 * 60 * 60_000, inBackground('refresh-avatars', () => refreshAvatars({ db, storage, graph, instagramGraph }))) },
     // En segundo plano: leer cien publicaciones por cuenta no debe retrasar lo programado.
     { name: 'sync-stats', run: every(10 * 60_000, inBackground('sync-stats', () => syncStats({ db, readers: statsReaders }))) },
+    // Historias vivas (< 24 h): captura miniatura y métricas cada 30 min antes de que desaparezcan.
+    { name: 'sync-stories', run: every(30 * 60_000, inBackground('sync-stories', async () => { await syncStories({ db, graph, instagramGraph }) })) },
     // Revisa cada 5 minutos, pero cada cuenta se lee como máximo cada 15: la cuota es la misma de publicar.
     { name: 'sync-comments', run: every(5 * 60_000, inBackground('sync-comments', () => syncComments({ db, readers: commentReaders }))) },
     // Cada vuelta y en segundo plano: lo que una regla encoló sale en el siguiente minuto.

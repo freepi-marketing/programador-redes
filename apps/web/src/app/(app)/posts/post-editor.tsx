@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { CalendarClock, CircleAlert, Images, Rocket, Save, Send, Sparkles, TriangleAlert, Upload } from 'lucide-react'
-import { DEFAULT_TIKTOK_OPTIONS, type Format, type ReelCover, type Issue, type Network, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
+import { DEFAULT_TIKTOK_OPTIONS, type Format, type ReelCover, type Issue, type Network, type StoryAssist, type TikTokOptions, type TikTokPrivacy } from '@programador/publishers/rules'
 import { Button, Field, Input, Notice, Select, Textarea, useConfirm } from '@/components/ui'
 import { NetworkIcon } from '@/components/ui/network-icon'
 import { canPublish, CONTENT_TYPE_LABEL, formatFor, suggestType, typeFromFormats, typesFor, type ContentType } from '@/lib/posts/content-type'
 import type { NotionContext } from '@/lib/notion/mapping'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
-import { separateTimes, separateType } from '@/lib/posts/separate'
+import { separateTimesMinutes, separateType } from '@/lib/posts/separate'
 import { groupIssues } from '@/lib/posts/issues'
 import type { PreviewMedia } from '@/lib/posts/preview'
 import type { AccountLite, BrandLite, LibraryItem } from '@/lib/posts/queries'
@@ -25,6 +25,8 @@ import { NotionPiece } from './notion-piece'
 import { CaptionAssist } from './caption-assist'
 import { CollaboratorsField } from './collaborators-field'
 import { CoverField } from './cover-field'
+import { StoryAssistField } from './story-assist-field'
+import { StoryDmPanel } from './story-dm-panel'
 import { collaboratorSuggestions, refreshMedia } from './media-actions'
 import { PreviewPanel, type PreviewTarget } from './preview/preview-panel'
 import { PublishNowModal } from './publish-now-modal'
@@ -40,6 +42,7 @@ export interface EditorInitial {
   tiktok?: TikTokOptions
   collaborators?: string[]
   cover?: ReelCover | null
+  storyAssist?: StoryAssist | null
   /** Pieza de Notion de la que viene: solo contexto, no se edita. */
   notion?: NotionContext | null
   /** Por aprobar: "Publicar ahora" vencería sin salir. */
@@ -58,11 +61,20 @@ const TIKTOK_PRIVACY_LABEL: Record<TikTokPrivacy, string> = {
 }
 
 const GAP_OPTIONS = [
-  { hours: 0, label: 'A la misma hora' },
-  { hours: 1, label: 'Cada hora' },
-  { hours: 2, label: 'Cada 2 horas' },
-  { hours: 4, label: 'Cada 4 horas' },
-  { hours: 24, label: 'Una por día' },
+  { minutes: 0, label: 'A la misma hora' },
+  { minutes: 60, label: 'Cada hora' },
+  { minutes: 120, label: 'Cada 2 horas' },
+  { minutes: 240, label: 'Cada 4 horas' },
+  { minutes: 1440, label: 'Una por día' },
+]
+
+const STORY_GAP_OPTIONS = [
+  { minutes: 1, label: 'Secuencia continua (1 min entre slides)' },
+  { minutes: 2, label: 'Cada 2 minutos' },
+  { minutes: 60, label: 'Cada hora' },
+  { minutes: 120, label: 'Cada 2 horas' },
+  { minutes: 240, label: 'Cada 4 horas' },
+  { minutes: 1440, label: 'Una por día' },
 ]
 
 /** 'YYYY-MM-DDTHH:mm' → 'DD/MM HH:mm' */
@@ -99,10 +111,12 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
   const [collaborators, setCollaborators] = useState<string[]>(initial.collaborators ?? [])
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [cover, setCover] = useState<ReelCover | null>(initial.cover ?? null)
+  const [storyAssist, setStoryAssist] = useState<StoryAssist | null>(initial.storyAssist ?? null)
   const [showLibrary, setShowLibrary] = useState(false)
   const [showAssist, setShowAssist] = useState(false)
   const [separate, setSeparate] = useState(false)
-  const [gapHours, setGapHours] = useState(2)
+  const [gapMinutes, setGapMinutes] = useState(120)
+  const [storyGapMinutes, setStoryGapMinutes] = useState(1)
   const [message, setMessage] = useState<string | null>(null)
   const [confirmNow, setConfirmNow] = useState(false)
   const { confirm } = useConfirm()
@@ -122,10 +136,11 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
   const networks = [...new Set(active.map((a) => a.network))]
   // Solo al crear: una publicación ya guardada es una sola.
   const canSeparate = !initial.postId && selectedMedia.length >= 2
-  const isSeparate = separate && canSeparate
-  const available = typesFor(networks.length ? networks : ['instagram', 'facebook']).filter((t) => !isSeparate || t !== 'carrusel')
-  const wanted = type ?? suggestType(selectedMedia)
-  const effectiveType = available.includes(wanted) ? wanted : available[0]
+  const wantedBase = type ?? suggestType(selectedMedia)
+  const isStorySequence = canSeparate && wantedBase === 'story'
+  const isSeparate = isStorySequence || (separate && canSeparate)
+  const available = typesFor(networks.length ? networks : ['instagram', 'facebook']).filter((t) => !(separate && canSeparate && !isStorySequence) || t !== 'carrusel')
+  const effectiveType = available.includes(wantedBase) ? wantedBase : available[0]
 
   const targetsFor = (contentType: ContentType) =>
     active.flatMap((account) => {
@@ -138,8 +153,9 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
     : [{ media: selectedMedia, contentType: effectiveType }]
   const enabledTargets = targetsFor(batches[0].contentType)
   const computedIssues: Record<string, Issue[]> = {}
+  const activeStoryAssist = effectiveType === 'story' ? storyAssist : null
   for (const batch of batches) {
-    const found = validatePost({ caption, media: batch.media, targets: targetsFor(batch.contentType) })
+    const found = validatePost({ caption, media: batch.media, targets: targetsFor(batch.contentType), storyAssist: activeStoryAssist })
     for (const account of active) {
       const unsupported: Issue[] = formatFor(account.network, batch.contentType)
         ? []
@@ -152,10 +168,12 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
   const tiktokFormat = tiktokFormats.includes('video') ? 'video' : tiktokFormats[0]
   // Las stories no llevan colaboradores.
   const showCollaborators = batches.some((b) => targetsFor(b.contentType).some((t) => t.network === 'instagram' && t.format !== 'story'))
+  const isStory = batches.some((b) => targetsFor(b.contentType).some((t) => t.format === 'story'))
+  const hasInstagramStory = batches.some((b) => targetsFor(b.contentType).some((t) => t.network === 'instagram' && t.format === 'story'))
   // La portada es de un reel de Instagram con su único video; en "por separado" cada video llevaría la suya.
   const reelVideo = !isSeparate && enabledTargets.some((t) => t.network === 'instagram' && t.format === 'reel') && selectedMedia.length === 1 && selectedMedia[0].kind === 'video' ? selectedMedia[0] : null
   const coverImage = reelVideo && cover?.kind === 'image' ? byId.get(cover.mediaId) : undefined
-  const times = separateTimes(scheduledLocal, selectedMedia.length, gapHours)
+  const times = separateTimesMinutes(scheduledLocal, selectedMedia.length, isStorySequence ? storyGapMinutes : gapMinutes)
   const hasErrors = active.some((a) => (issues[a.id] ?? []).some((i) => i.severity === 'error'))
 
   useEffect(() => {
@@ -176,10 +194,10 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
   }, [waiting, brand.id])
 
   // Lo que se perdería al cerrar: se compara contra lo que se abrió.
-  const snapshot = (v: { caption: string; scheduledLocal: string; campaignId: string; mediaIds: string[]; enabled: string[]; overrides: Record<string, string>; collaborators: string[]; cover: ReelCover | null }) =>
-    JSON.stringify([v.caption, v.scheduledLocal, v.campaignId, v.mediaIds, [...v.enabled].sort(), Object.entries(v.overrides).filter(([, t]) => t.trim()).sort(), v.collaborators, v.cover])
-  const [initialSnapshot] = useState(() => snapshot({ caption: initial.caption, scheduledLocal: initial.scheduledLocal, campaignId: initial.campaignId ?? '', mediaIds: initial.mediaIds, enabled: initial.targets.map((t) => t.accountId), overrides: Object.fromEntries(initial.targets.map((t) => [t.accountId, t.captionOverride])), collaborators: initial.collaborators ?? [], cover: initial.cover ?? null }))
-  const dirty = busy || snapshot({ caption, scheduledLocal, campaignId, mediaIds, enabled, overrides, collaborators, cover }) !== initialSnapshot
+  const snapshot = (v: { caption: string; scheduledLocal: string; campaignId: string; mediaIds: string[]; enabled: string[]; overrides: Record<string, string>; collaborators: string[]; cover: ReelCover | null; storyAssist: StoryAssist | null }) =>
+    JSON.stringify([v.caption, v.scheduledLocal, v.campaignId, v.mediaIds, [...v.enabled].sort(), Object.entries(v.overrides).filter(([, t]) => t.trim()).sort(), v.collaborators, v.cover, v.storyAssist])
+  const [initialSnapshot] = useState(() => snapshot({ caption: initial.caption, scheduledLocal: initial.scheduledLocal, campaignId: initial.campaignId ?? '', mediaIds: initial.mediaIds, enabled: initial.targets.map((t) => t.accountId), overrides: Object.fromEntries(initial.targets.map((t) => [t.accountId, t.captionOverride])), collaborators: initial.collaborators ?? [], cover: initial.cover ?? null, storyAssist: initial.storyAssist ?? null }))
+  const dirty = busy || snapshot({ caption, scheduledLocal, campaignId, mediaIds, enabled, overrides, collaborators, cover, storyAssist }) !== initialSnapshot
 
   const currentTab = tab === 'general' || active.some((a) => a.id === tab) ? tab : 'general'
   const tabAccount = active.find((a) => a.id === currentTab)
@@ -189,7 +207,8 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
   const setText = (value: string) => (tabAccount ? setOverrides((prev) => ({ ...prev, [tabAccount.id]: value })) : setCaption(value))
 
   const previewUrl = (m: LibraryItem) => localUrls[m.id] ?? m.thumbUrl
-  const previewMedia: PreviewMedia[] = batches[0].media.map((m) => ({
+  const previewSource = isStorySequence ? selectedMedia : batches[0].media
+  const previewMedia: PreviewMedia[] = previewSource.map((m) => ({
     id: m.id,
     kind: m.kind,
     url: previewUrl(m),
@@ -275,6 +294,7 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
       tiktok,
       collaborators: showCollaborators ? collaborators : [],
       cover: reelVideo ? cover : null,
+      storyAssist: isStory ? storyAssist : null,
     }
     if (isSeparate) {
       const inputs: SaveInput[] = batches.map((batch, i) => ({
@@ -409,33 +429,50 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
             />
             {canSeparate && (
               <div className="space-y-2 rounded-row border border-line bg-bg p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-body text-fg">¿Cómo publicarlos?</span>
-                  <div className="inline-flex rounded-ctrl border border-line bg-surface p-0.5" role="radiogroup" aria-label="Cómo publicar los archivos">
-                    {[{ value: false, label: 'En una sola publicación' }, { value: true, label: 'Cada uno por separado' }].map((o) => (
-                      <button
-                        key={o.label}
-                        type="button"
-                        role="radio"
-                        aria-checked={separate === o.value}
-                        onClick={() => setSeparate(o.value)}
-                        className={cn('rounded-[6px] px-3 py-1 text-control', separate === o.value ? 'bg-line text-fg' : 'text-fg-2 hover:text-fg')}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                  {isSeparate && (
-                    <Select inline value={gapHours} onChange={(e) => setGapHours(Number(e.target.value))} aria-label="Separación entre publicaciones">
-                      {GAP_OPTIONS.map((g) => <option key={g.hours} value={g.hours}>{g.label}</option>)}
-                    </Select>
-                  )}
-                </div>
-                {isSeparate && (
-                  <p className="text-meta text-muted">
-                    Se crean {selectedMedia.length} publicaciones con el mismo texto: las imágenes como publicación y los videos como reel. Después puedes editar cada una. La vista previa muestra la primera.
-                    {scheduledLocal && <span className="mt-1 block font-mono">{times.map(shortLocal).join(' · ')}</span>}
-                  </p>
+                {isStorySequence ? (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-body font-medium text-fg">Secuencia de {selectedMedia.length} historias</span>
+                      <Select inline value={storyGapMinutes} onChange={(e) => setStoryGapMinutes(Number(e.target.value))} aria-label="Separación entre historias">
+                        {STORY_GAP_OPTIONS.map((g) => <option key={g.minutes} value={g.minutes}>{g.label}</option>)}
+                      </Select>
+                    </div>
+                    <p className="text-meta text-muted">
+                      Se programan en el orden exacto de arriba (puedes arrastrar los archivos para reordenar) y puedes recorrer cada slide con zonas seguras en la vista previa.
+                      {scheduledLocal && <span className="mt-1 block font-mono">{times.map(shortLocal).join(' · ')}</span>}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-body text-fg">¿Cómo publicarlos?</span>
+                      <div className="inline-flex rounded-ctrl border border-line bg-surface p-0.5" role="radiogroup" aria-label="Cómo publicar los archivos">
+                        {[{ value: false, label: 'En una sola publicación' }, { value: true, label: 'Cada uno por separado' }].map((o) => (
+                          <button
+                            key={o.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={separate === o.value}
+                            onClick={() => setSeparate(o.value)}
+                            className={cn('rounded-[6px] px-3 py-1 text-control', separate === o.value ? 'bg-line text-fg' : 'text-fg-2 hover:text-fg')}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                      {isSeparate && (
+                        <Select inline value={gapMinutes} onChange={(e) => setGapMinutes(Number(e.target.value))} aria-label="Separación entre publicaciones">
+                          {GAP_OPTIONS.map((g) => <option key={g.minutes} value={g.minutes}>{g.label}</option>)}
+                        </Select>
+                      )}
+                    </div>
+                    {isSeparate && (
+                      <p className="text-meta text-muted">
+                        Se crean {selectedMedia.length} publicaciones con el mismo texto: las imágenes como publicación y los videos como reel. Después puedes editar cada una. La vista previa muestra la primera.
+                        {scheduledLocal && <span className="mt-1 block font-mono">{times.map(shortLocal).join(' · ')}</span>}
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -499,6 +536,9 @@ export function PostEditor({ brand, accounts, library, campaigns, initial, canPu
               }}
             />
           )}
+
+          {isStory && <StoryAssistField value={storyAssist} onChange={setStoryAssist} />}
+          {hasInstagramStory && <StoryDmPanel brandId={brand.id} />}
 
           {showCollaborators && <CollaboratorsField value={collaborators} suggestions={suggestions} onChange={setCollaborators} />}
 

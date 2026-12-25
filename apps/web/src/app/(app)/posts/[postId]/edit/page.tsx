@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { Card, PageHeader } from '@/components/ui'
 import { requireRole } from '@/lib/auth/server-role'
 import { loadCampaignOptions } from '@/lib/planning/queries'
-import { loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
+import { loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf, storyAssistOf } from '@/lib/posts/queries'
 import { notionContext } from '@/lib/notion/mapping'
 import { isEditable } from '@/lib/posts/status'
 import { utcToBrandLocal } from '@/lib/time'
@@ -35,6 +35,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ postI
           tiktok: tiktokOptionsOf(bundle),
           collaborators: collaboratorsOf(bundle),
           cover: coverOf(bundle),
+          storyAssist: storyAssistOf(bundle),
           notion: notionContext(bundle.post),
           needsApproval: await postNeedsApproval(postId),
         }}

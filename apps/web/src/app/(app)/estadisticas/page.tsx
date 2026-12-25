@@ -4,7 +4,7 @@ import { NetworkIcon } from '@/components/ui/network-icon'
 import { NETWORK_LABEL } from '@/lib/posts/formats'
 import { loadBrands } from '@/lib/posts/queries'
 import { buckets, byFormat, byNetwork, change, dailySeries, heatmap, hourLabel, WEEKDAYS, type BreakdownPost, type Metric } from '@/lib/stats/breakdown'
-import { loadStats, type StatsAccount, type StatsPostRow } from '@/lib/stats/queries'
+import { loadStats, loadStoryInsights, type StatsAccount, type StatsPostRow, type StoryInsightRow } from '@/lib/stats/queries'
 import {
   accountKey, dedupeAccounts, dedupeFollowerRows, dedupePosts, followerSeries, followersDelta, formatCount, formatDay, formatDelta, formatPercent,
   interactionsOf, monthWindow, parseMonth, parseNetwork, parsePeriod, parseSort, periodStart, recentMonths, safeHttpUrl, PERIODS, POST_SORTS, STATS_NETWORKS, sumPosts, timeAgo, topPosts,
@@ -89,6 +89,12 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     range: mWin ? { fromIso: mWin.prevStartIso, toIso: mWin.endIso, fromDay: mWin.prevStartDay, toDay: mWin.endDay } : undefined,
   })
   const start = mWin ? { day: mWin.startDay, iso: mWin.startIso } : periodStart(now, days, TEAM_TZ)
+  const igAccountIds = rawAccounts.filter((a) => a.network === 'instagram').map((a) => a.id)
+  const storyInsights = await loadStoryInsights({
+    accountIds: igAccountIds,
+    fromIso: start.iso,
+    toIso: mWin ? mWin.endIso : undefined,
+  }).catch(() => [] as StoryInsightRow[])
   const spanDays = mWin ? mWin.days : days
   const periodLabel = mWin ? mWin.label : `últimos ${days} días`
   const prevLabel = mWin ? mWin.prevLabel : `los ${days} días anteriores`
@@ -355,6 +361,10 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
               </ul>
             </Panel>
           )}
+
+          {igAccountIds.length > 0 && (
+            <StoriesPanel stories={storyInsights} accounts={rawAccounts} tzOf={tzOf} />
+          )}
         </div>
       )}
 
@@ -435,6 +445,74 @@ function PostRow({ post, accounts, timezone }: { post: StatsPostRow; accounts: S
         ))}
       </dl>
     </Card>
+  )
+}
+
+function StoriesPanel({ stories, accounts, tzOf }: { stories: StoryInsightRow[]; accounts: StatsAccount[]; tzOf: Map<string, string> }) {
+  const accountOf = new Map(accounts.map((a) => [a.id, a]))
+  const totalViews = stories.reduce((s, r) => s + (r.views ?? 0), 0)
+  const reachRows = stories.filter((r) => r.reach !== null)
+  const avgReach = reachRows.length ? Math.round(reachRows.reduce((s, r) => s + (r.reach ?? 0), 0) / reachRows.length) : null
+  const totalReplies = stories.reduce((s, r) => s + (r.replies ?? 0), 0)
+  const totalExits = stories.reduce((s, r) => s + (r.exits ?? 0), 0)
+  const retention = totalViews > 0 ? Math.max(0, Math.min(1, 1 - totalExits / totalViews)) : null
+
+  return (
+    <Panel className="col-span-2 lg:col-span-12">
+      <PanelTitle aside={stories.length ? `${stories.length} ${stories.length === 1 ? 'historia' : 'historias'} en el periodo` : 'Instagram'}>
+        Historias de Instagram
+      </PanelTitle>
+      {!stories.length ? (
+        <p className="mt-3 rounded-row border border-dashed border-line-strong px-4 py-5 text-center text-body text-muted">
+          Todavía no hay historias registradas en este periodo. Se capturan automáticamente mientras están activas (&lt; 24 h) y al cerrar por webhook <code className="font-mono text-meta">story_insights</code>.
+        </p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-[16px] border border-line bg-surface-2 px-3.5 py-2.5">
+              <dt className="text-meta text-muted">Vistas totales</dt>
+              <dd className="font-display mt-0.5 text-[20px] font-semibold tabular-nums text-fg">{formatCount(totalViews)}</dd>
+            </div>
+            <div className="rounded-[16px] border border-line bg-surface-2 px-3.5 py-2.5">
+              <dt className="text-meta text-muted">Alcance promedio</dt>
+              <dd className="font-display mt-0.5 text-[20px] font-semibold tabular-nums text-fg">{avgReach === null ? '—' : formatCount(avgReach)}</dd>
+            </div>
+            <div className="rounded-[16px] border border-line bg-surface-2 px-3.5 py-2.5">
+              <dt className="text-meta text-muted">Respuestas</dt>
+              <dd className="font-display mt-0.5 text-[20px] font-semibold tabular-nums text-fg">{formatCount(totalReplies)}</dd>
+            </div>
+            <div className="rounded-[16px] border border-line bg-surface-2 px-3.5 py-2.5">
+              <dt className="text-meta text-muted">Retención est.</dt>
+              <dd className="font-display mt-0.5 text-[20px] font-semibold tabular-nums text-fg">{formatPercent(retention)}</dd>
+            </div>
+          </dl>
+
+          <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {stories.slice(0, 9).map((st) => {
+              const acc = accountOf.get(st.accountId)
+              const tz = tzOf.get(st.brandId) ?? TEAM_TZ
+              return (
+                <li key={st.id} className="flex items-center gap-3 rounded-[16px] border border-line bg-bg p-2.5">
+                  <PostThumb url={st.thumbnailUrl} network="instagram" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate text-control text-fg">{acc?.display_name ?? 'Instagram'}</span>
+                      <Tag>{st.source === 'webhook' ? 'Final 24h' : 'En vivo'}</Tag>
+                    </div>
+                    <p className="text-meta text-muted">
+                      {st.publishedAt ? formatDay(dayKeyInTz(st.publishedAt, tz)) : 'Reciente'} · {st.mediaType === 'VIDEO' ? 'Video' : 'Imagen'}
+                    </p>
+                    <p className="font-mono text-[11px] tabular-nums text-fg-2">
+                      {formatCount(st.views)} vistas · {formatCount(st.reach)} alc. · {formatCount(st.replies)} resp. · {formatCount(st.exits)} sal.
+                    </p>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </Panel>
   )
 }
 

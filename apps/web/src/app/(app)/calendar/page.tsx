@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation'
 import { CalendarClock, Check, ChevronLeft, ChevronRight, Flag, Megaphone, Plus, Send } from 'lucide-react'
 import { BrandDot, ButtonLink, Segmented } from '@/components/ui'
-import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, postNeedsApproval, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
+import { loadAccounts, loadBrands, loadCalendar, loadLibrary, loadPost, postNeedsApproval, storyAssistOf, tiktokOptionsOf, collaboratorsOf, coverMediaIds, coverOf } from '@/lib/posts/queries'
 import { LAYER_LABEL, LAYERS, parseLayers, toggleLayer, type Layer } from '@/lib/planning/constants'
 import { activityToForm, adToForm, campaignToForm, newActivityForm, newAdForm, newCampaignForm } from '@/lib/planning/form-values'
 import { loadActivity, loadAd, loadAdAccountOptions, loadLinkedAds, loadCampaign, loadCampaignOptions, loadPlanning, loadTeam } from '@/lib/planning/queries'
@@ -92,6 +92,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             tiktok: tiktokOptionsOf(bundle),
             collaborators: collaboratorsOf(bundle),
             cover: coverOf(bundle),
+            storyAssist: storyAssistOf(bundle),
             notion: notionContext(bundle.post),
           }}
         />

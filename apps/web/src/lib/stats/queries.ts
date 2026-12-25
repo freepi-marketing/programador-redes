@@ -144,3 +144,68 @@ export interface TargetStats {
   retention: unknown
   synced_at: string
 }
+
+export interface StoryInsightRow {
+  id: string
+  accountId: string
+  brandId: string
+  externalStoryId: string
+  mediaType: string | null
+  thumbnailUrl: string | null
+  publishedAt: string | null
+  views: number | null
+  reach: number | null
+  replies: number | null
+  tapsForward: number | null
+  tapsBack: number | null
+  exits: number | null
+  source: 'poll' | 'webhook'
+  syncedAt: string
+}
+
+/** Historias de Instagram capturadas (en vivo o por cierre webhook 24 h) en el rango seleccionado. */
+export async function loadStoryInsights({
+  accountIds,
+  fromIso,
+  toIso,
+}: {
+  accountIds: string[]
+  fromIso: string
+  toIso?: string
+}): Promise<StoryInsightRow[]> {
+  if (!accountIds.length) return []
+  const supabase = await createClient()
+  const groups = await Promise.all(
+    chunks(accountIds).map((group) =>
+      allPages((from, to) => {
+        let q = supabase
+          .from('ig_story_insights')
+          .select('id, social_account_id, brand_id, external_story_id, media_type, thumbnail_url, published_at, views, reach, replies, taps_forward, taps_back, exits, source, synced_at')
+          .in('social_account_id', group)
+          .gte('published_at', fromIso)
+        if (toIso) q = q.lt('published_at', toIso)
+        return q.order('published_at', { ascending: false }).order('id').range(from, to)
+      }),
+    ),
+  )
+  return groups
+    .flat()
+    .sort((a, b) => (b.published_at ?? '').localeCompare(a.published_at ?? '') || a.id.localeCompare(b.id))
+    .map((r) => ({
+      id: r.id,
+      accountId: r.social_account_id,
+      brandId: r.brand_id,
+      externalStoryId: r.external_story_id,
+      mediaType: r.media_type,
+      thumbnailUrl: r.thumbnail_url,
+      publishedAt: r.published_at,
+      views: r.views,
+      reach: r.reach,
+      replies: r.replies,
+      tapsForward: r.taps_forward,
+      tapsBack: r.taps_back,
+      exits: r.exits,
+      source: r.source === 'webhook' ? 'webhook' : 'poll',
+      syncedAt: r.synced_at,
+    }))
+}

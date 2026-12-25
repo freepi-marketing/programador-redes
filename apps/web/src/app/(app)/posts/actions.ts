@@ -2,7 +2,7 @@
 
 import { markRemovedManual, purgePost, requestRemoval, restorePost, trashPosts, type RemovalResult } from '@/lib/posts/trash'
 import { revalidatePath } from 'next/cache'
-import { MAX_COLLABORATORS, readCollaborators, readCover, readTikTokOptions, type Format, type ReelCover, type Issue, type TikTokOptions } from '@programador/publishers/rules'
+import { MAX_COLLABORATORS, readCollaborators, readCover, readStoryAssist, readTikTokOptions, type Format, type ReelCover, type Issue, type StoryAssist, type TikTokOptions } from '@programador/publishers/rules'
 import { dbErrorMessage } from '@/lib/posts/errors'
 import { normalizeOverride } from '@/lib/posts/validate'
 import { checkScheduleReady } from '@/lib/posts/operations'
@@ -27,6 +27,8 @@ export interface SaveInput {
   collaborators?: string[]
   /** Portada del reel de Instagram. */
   cover?: ReelCover | null
+  /** Historia asistida por Telegram (para agregar stickers nativos desde la app). */
+  storyAssist?: StoryAssist | null
 }
 
 export type ActionResult =
@@ -67,8 +69,12 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
   const tiktok = { ...readTikTokOptions({ tiktok: rawInput.tiktok }) }
   const collaborators = readCollaborators({ instagram: { collaborators: rawInput.collaborators } })
   const cover = readCover({ instagram: { cover: rawInput.cover } })
+  const storyAssist = readStoryAssist({ storyAssist: rawInput.storyAssist })
   const instagram = { ...(collaborators.length ? { collaborators } : {}), ...(cover ? { cover } : {}) }
   if (collaborators.length > MAX_COLLABORATORS) return { ok: false, error: `Instagram permite máximo ${MAX_COLLABORATORS} colaboradores.`, postId: input.postId ?? undefined }
+  if (storyAssist?.linkUrl && !/^https?:\/\//i.test(storyAssist.linkUrl)) {
+    return { ok: false, error: 'El enlace para el sticker debe empezar con https:// o http://.', postId: input.postId ?? undefined }
+  }
 
   if (intent === 'schedule') {
     const problem = await checkSchedule(input, brand)
@@ -94,7 +100,11 @@ export async function savePost(rawInput: SaveInput, intent: 'draft' | 'schedule'
       format: t.format,
       caption_override: t.captionOverride,
       // Se guardan en todos los destinos; cada red lee solo las suyas.
-      options: Object.keys(instagram).length ? { tiktok, instagram } : { tiktok },
+      options: {
+        tiktok,
+        ...(Object.keys(instagram).length ? { instagram } : {}),
+        ...(t.format === 'story' && storyAssist ? { storyAssist: { ...storyAssist } } : {}),
+      },
       media_ids: input.mediaIds,
     })),
     p_scheduled_at: scheduledAt ?? undefined,

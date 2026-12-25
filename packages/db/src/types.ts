@@ -873,6 +873,32 @@ isOneToOne: true
       referencedColumns: ["email"]
     }
                   ]
+                },"ig_story_insights": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"exits": number | null,"external_story_id": string,"id": string,"media_type": string | null,"published_at": string | null,"reach": number | null,"replies": number | null,"social_account_id": string,"source": string,"synced_at": string,"taps_back": number | null,"taps_forward": number | null,"thumbnail_url": string | null,"views": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"exits"?: number | null,"external_story_id": string,"id"?: string,"media_type"?: string | null,"published_at"?: string | null,"reach"?: number | null,"replies"?: number | null,"social_account_id": string,"source"?: string,"synced_at"?: string,"taps_back"?: number | null,"taps_forward"?: number | null,"thumbnail_url"?: string | null,"views"?: number | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"exits"?: number | null,"external_story_id"?: string,"id"?: string,"media_type"?: string | null,"published_at"?: string | null,"reach"?: number | null,"replies"?: number | null,"social_account_id"?: string,"source"?: string,"synced_at"?: string,"taps_back"?: number | null,"taps_forward"?: number | null,"thumbnail_url"?: string | null,"views"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ig_story_insights_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ig_story_insights_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"meta_app_quota": {
                   Row: {
                     "call_count": number,"id": number,"peak_pct": number,"total_cputime": number,"total_time": number,"updated_at": string

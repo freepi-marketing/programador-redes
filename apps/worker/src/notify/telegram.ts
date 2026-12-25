@@ -1,9 +1,11 @@
 import { sanitize } from '@programador/publishers'
 
 const MAX_TEXT = 4096
+const MAX_CAPTION = 1024
 // Telegram: 1 por segundo en un chat y 20 por minuto en un grupo. 3.1 s cumple los dos.
 const PACE_MS = 3100
 const TIMEOUT_MS = 10_000
+const MEDIA_TIMEOUT_MS = 30_000
 const AMBIGUOUS_PAUSE_MS = 15 * 60_000
 const MAX_WAIT_S = 60
 const MAX_RATE_RETRIES = 2
@@ -18,8 +20,15 @@ export class TelegramError extends Error {
   }
 }
 
+export interface TelegramMediaInput {
+  kind: 'image' | 'video'
+  url: string
+  caption: string
+}
+
 export interface Telegram {
   send(text: string): Promise<void>
+  sendMedia?(input: TelegramMediaInput): Promise<void>
   paused(): boolean
 }
 
@@ -50,16 +59,16 @@ export function createTelegram({ token, chatId, fetch = globalThis.fetch, sleep 
   let lastSent = Number.NEGATIVE_INFINITY
   let pausedUntil = 0
 
-  async function post(text: string): Promise<Response> {
+  async function callApi(method: string, payload: Record<string, unknown>, timeoutMs: number): Promise<Response> {
     const wait = lastSent + PACE_MS - now()
     if (wait > 0) await sleep(wait)
     lastSent = now()
     try {
-      return await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      return await fetch(`https://api.telegram.org/bot${token}/${method}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: chat, text, link_preview_options: { is_disabled: true } }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        body: JSON.stringify({ chat_id: chat, ...payload }),
+        signal: AbortSignal.timeout(timeoutMs),
       })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'error de red'
@@ -71,34 +80,42 @@ export function createTelegram({ token, chatId, fetch = globalThis.fetch, sleep 
     }
   }
 
+  async function deliver(method: string, payload: Record<string, unknown>, timeoutMs: number): Promise<void> {
+    let rateRetries = 0
+    for (;;) {
+      const res = await callApi(method, payload, timeoutMs)
+      if (res.ok) return
+      const reply = (await res.json().catch(() => ({}))) as ApiReply
+      const description = clean(typeof reply.description === 'string' ? reply.description : `HTTP ${res.status}`)
+      const migrated = reply.parameters?.migrate_to_chat_id
+      if (typeof migrated === 'number') {
+        chat = String(migrated)
+        log.error(`[telegram] el grupo pasó a supergrupo: actualiza TELEGRAM_CHAT_ID a ${chat}`)
+        continue
+      }
+      if (res.status === 429) {
+        const after = typeof reply.parameters?.retry_after === 'number' ? reply.parameters.retry_after : 5
+        pausedUntil = now() + after * 1000
+        if (after > MAX_WAIT_S || rateRetries >= MAX_RATE_RETRIES) throw new TelegramError(`Telegram pidió esperar ${after} s`, 'retry')
+        rateRetries++
+        await sleep(after * 1000)
+        continue
+      }
+      // Un 400 que no habla del chat es culpa de este mensaje: reintentarlo taparía la cola.
+      const badMessage = res.status === 400 && !/chat/i.test(description)
+      throw new TelegramError(`Telegram respondió ${res.status}: ${description}`, badMessage ? 'bad_message' : 'retry')
+    }
+  }
+
   return {
     paused: () => now() < pausedUntil,
     async send(raw) {
-      const text = truncate(raw, MAX_TEXT)
-      let rateRetries = 0
-      for (;;) {
-        const res = await post(text)
-        if (res.ok) return
-        const reply = (await res.json().catch(() => ({}))) as ApiReply
-        const description = clean(typeof reply.description === 'string' ? reply.description : `HTTP ${res.status}`)
-        const migrated = reply.parameters?.migrate_to_chat_id
-        if (typeof migrated === 'number') {
-          chat = String(migrated)
-          log.error(`[telegram] el grupo pasó a supergrupo: actualiza TELEGRAM_CHAT_ID a ${chat}`)
-          continue
-        }
-        if (res.status === 429) {
-          const after = typeof reply.parameters?.retry_after === 'number' ? reply.parameters.retry_after : 5
-          pausedUntil = now() + after * 1000
-          if (after > MAX_WAIT_S || rateRetries >= MAX_RATE_RETRIES) throw new TelegramError(`Telegram pidió esperar ${after} s`, 'retry')
-          rateRetries++
-          await sleep(after * 1000)
-          continue
-        }
-        // Un 400 que no habla del chat es culpa de este mensaje: reintentarlo taparía la cola.
-        const badMessage = res.status === 400 && !/chat/i.test(description)
-        throw new TelegramError(`Telegram respondió ${res.status}: ${description}`, badMessage ? 'bad_message' : 'retry')
-      }
+      await deliver('sendMessage', { text: truncate(raw, MAX_TEXT), link_preview_options: { is_disabled: true } }, TIMEOUT_MS)
+    },
+    async sendMedia({ kind, url, caption }) {
+      const method = kind === 'video' ? 'sendVideo' : 'sendPhoto'
+      const mediaField = kind === 'video' ? 'video' : 'photo'
+      await deliver(method, { [mediaField]: url, caption: truncate(caption, MAX_CAPTION) }, MEDIA_TIMEOUT_MS)
     },
   }
 }

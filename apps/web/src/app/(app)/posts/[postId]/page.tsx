@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { ExternalLink } from 'lucide-react'
+import { readStoryAssist, STORY_STICKER_LABEL } from '@programador/publishers/rules'
 import { Badge, BrandDot, Card, Notice, PageHeader, StatusBadge, Tag } from '@/components/ui'
 import { requireRole } from '@/lib/auth/server-role'
 import { notionContext } from '@/lib/notion/mapping'
@@ -60,6 +61,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
           {targets.map((t) => {
             const account = accountById.get(t.social_account_id)
             const stats = targetStats.get(t.id)
+            const assist = t.format === 'story' ? readStoryAssist((t.options ?? {}) as Record<string, unknown>) : null
             return (
               <li key={t.id}>
                 <Card className="space-y-2 px-3 py-2.5">
@@ -67,6 +69,7 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
                     <span className="text-group text-fg">{account?.display_name}</span>
                     <span className="text-meta text-muted">{account ? NETWORK_LABEL[account.network] : ''}</span>
                     <Tag>{FORMAT_LABEL[t.format]}</Tag>
+                    {assist && <Badge tone="info">Asistida por Telegram</Badge>}
                     <StatusBadge status={t.status} />
                     {t.permalink && (
                       <span className="ml-auto inline-flex items-center gap-3">
@@ -77,6 +80,13 @@ export default async function PostPage({ params }: { params: Promise<{ postId: s
                       </span>
                     )}
                   </div>
+                  {assist && (
+                    <div className="rounded-[12px] border border-line bg-bg px-3 py-2 text-meta text-fg-2">
+                      <p><span className="font-medium text-fg">Sticker:</span> {STORY_STICKER_LABEL[assist.sticker]}</p>
+                      {assist.linkUrl && <p className="truncate"><span className="font-medium text-fg">Enlace:</span> {assist.linkUrl}</p>}
+                      {assist.note && <p><span className="font-medium text-fg">Nota:</span> {assist.note}</p>}
+                    </div>
+                  )}
                   {t.caption_override && <p className="whitespace-pre-wrap text-body text-fg-2"><span className="eyebrow mr-1">Texto propio</span>{t.caption_override}</p>}
                   {t.last_error && <p className="text-body text-danger-text">{t.last_error}</p>}
                   <TargetActions

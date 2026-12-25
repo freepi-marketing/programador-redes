@@ -1,5 +1,5 @@
 import type { Db } from '@programador/db'
-import type { Network, Publisher } from '@programador/publishers'
+import type { Network, Publisher, PublishResult } from '@programador/publishers'
 import { processTarget, type Loaded, type Store } from './engine'
 import type { ClaimedRow } from './load'
 
@@ -8,6 +8,7 @@ interface JobDeps {
   load(t: ClaimedRow): Promise<Loaded>
   publishers: Partial<Record<Network, Publisher>>
   store: Store
+  assistStory?(loaded: Loaded): Promise<PublishResult | null>
 }
 
 const describeError = (err: unknown) => (err instanceof Error ? err.message : String(err))

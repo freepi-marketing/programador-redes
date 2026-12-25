@@ -18,7 +18,7 @@ export function InstagramPreview({ name, avatarUrl, caption, media, format }: {
   const i = Math.min(index, Math.max(media.length - 1, 0))
   const handle = name.replace(/^@/, '')
 
-  if (format === 'story') return <VerticalFrame name={name} avatarUrl={avatarUrl} item={media[0]} />
+  if (format === 'story') return <VerticalFrame name={name} avatarUrl={avatarUrl} item={media[0]} items={media} isStory />
   if (format === 'reel') return <VerticalFrame name={name} avatarUrl={avatarUrl} item={media[0]} caption={caption} />
 
   const cut = truncateCaption(caption, IG_CAPTION)

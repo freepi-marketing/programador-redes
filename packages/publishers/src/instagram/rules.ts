@@ -35,6 +35,35 @@ export function readCover(options: Record<string, unknown>): ReelCover | null {
   return null
 }
 
+/** Historia asistida por Telegram (para agregar sticker de enlace, encuesta o música desde la app). */
+export type StoryStickerKind = 'link' | 'poll' | 'music' | 'other'
+
+export interface StoryAssist {
+  enabled: boolean
+  sticker: StoryStickerKind
+  linkUrl: string
+  note: string
+}
+
+export const STORY_STICKER_LABEL: Record<StoryStickerKind, string> = {
+  link: 'Enlace (Link sticker)',
+  poll: 'Encuesta / Pregunta',
+  music: 'Música / Audio',
+  other: 'Otro sticker / mención',
+}
+
+export function readStoryAssist(options: Record<string, unknown>): StoryAssist | null {
+  const raw = options.storyAssist as Record<string, unknown> | undefined
+  if (!raw || raw.enabled !== true) return null
+  const sticker: StoryStickerKind =
+    raw.sticker === 'link' || raw.sticker === 'poll' || raw.sticker === 'music' || raw.sticker === 'other'
+      ? raw.sticker
+      : 'link'
+  const linkUrl = typeof raw.linkUrl === 'string' ? raw.linkUrl.trim().slice(0, 2000) : ''
+  const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : ''
+  return { enabled: true, sticker, linkUrl, note }
+}
+
 const countHashtags = (text: string) => (text.match(/#[\p{L}\p{N}_]+/gu) ?? []).length
 const countMentions = (text: string) => (text.match(/(?:^|[^\w])@[\w.]+/g) ?? []).length
 
@@ -51,8 +80,12 @@ export function validateInstagram(t: TargetDraft): Issue[] {
 
   const collaborators = readCollaborators(t.options)
   if (t.format === 'story') {
+    const assist = readStoryAssist(t.options)
     if (t.caption.trim()) warning('story_caption', 'Las stories no llevan texto: el caption se ignora.')
     if (collaborators.length) warning('story_collaborators', 'Las stories no llevan colaboradores: se ignoran.')
+    if (assist?.linkUrl && !/^https?:\/\//i.test(assist.linkUrl)) {
+      error('story_assist_url', 'El enlace para el sticker debe empezar con https:// o http://.')
+    }
   } else {
     if (collaborators.length > MAX_COLLABORATORS) error('collaborators', `Instagram permite máximo ${MAX_COLLABORATORS} colaboradores.`)
     if ([...t.caption].length > 2200) error('caption_length', 'El texto pasa de 2,200 caracteres.')

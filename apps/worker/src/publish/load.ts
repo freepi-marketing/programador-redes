@@ -27,8 +27,8 @@ export function createLoader(db: Db, storage: Storage) {
 
   return async function load(t: ClaimedRow): Promise<Loaded> {
     const [post, account, links] = await Promise.all([
-      db.from('posts').select('base_caption').eq('id', t.post_id).single(),
-      db.from('social_accounts').select('network, external_id, status, meta, access_token_secret_id').eq('id', t.social_account_id).single(),
+      db.from('posts').select('base_caption, brands(name)').eq('id', t.post_id).single(),
+      db.from('social_accounts').select('network, display_name, external_id, status, meta, access_token_secret_id').eq('id', t.social_account_id).single(),
       db.from('post_target_media').select('position, media_asset_id').eq('post_target_id', t.id).order('position'),
     ])
     for (const r of [post, account, links]) if (r.error) throw r.error
@@ -70,8 +70,12 @@ export function createLoader(db: Db, storage: Storage) {
       options: (t.options ?? {}) as Record<string, unknown>,
     }
     const coverUrl = acc.network === 'instagram' && t.format === 'reel' ? await loadCoverUrl(base.options) : null
+    const brandName = (post.data as { brands?: { name?: string } | null } | null)?.brands?.name ?? ''
     return {
       network: acc.network as Network,
+      brandName,
+      accountName: acc.display_name,
+      postId: t.post_id,
       draft: { ...base, media: media.map(({ url: _url, ...m }) => m) },
       input: { ...base, options: coverUrl ? { ...base.options, coverUrl } : base.options, media },
       ctx: { accessToken: token, accountId: acc.external_id, meta: (acc.meta ?? {}) as Record<string, unknown> },

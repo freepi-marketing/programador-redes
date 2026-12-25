@@ -69,3 +69,79 @@ export async function readInstagramStats(graph: GraphClient, igId: string, token
 
   return { posts, followers, days, warnings: [...reader.warnings], ...reader.quota() }
 }
+
+export interface StoryStat {
+  externalId: string
+  mediaType: string | null
+  thumbnailUrl: string | null
+  publishedAt: string | null
+  views: number | null
+  reach: number | null
+  replies: number | null
+  tapsForward: number | null
+  tapsBack: number | null
+  exits: number | null
+}
+
+interface IgStoryItem {
+  id: string
+  media_type?: string
+  thumbnail_url?: string
+  media_url?: string
+  timestamp?: string
+}
+
+const STORY_FIELDS = 'id,media_type,thumbnail_url,media_url,timestamp'
+const STORY_METRICS_V22 = ['views', 'reach', 'replies', 'taps_forward', 'taps_back', 'exits']
+const STORY_METRICS_LEGACY = ['impressions', 'reach', 'replies', 'taps_forward', 'taps_back', 'exits']
+
+const nonNeg = (v: unknown): number | null => {
+  const n = num(v)
+  return n !== null && n >= 0 ? Math.round(n) : null
+}
+
+/** Lee las historias actualmente vivas (< 24 h) de una cuenta de Instagram junto con sus métricas. */
+export async function readInstagramStories(graph: GraphClient, igId: string, token: string): Promise<StoryStat[]> {
+  const res = await graph.get<{ data?: IgStoryItem[] }>(`${igId}/stories`, {
+    access_token: token,
+    fields: STORY_FIELDS,
+    limit: 50,
+  })
+  const items = res.data ?? []
+  if (!items.length) return []
+
+  const results: StoryStat[] = []
+  for (const s of items) {
+    let values = new Map<string, unknown>()
+    try {
+      const ins = await graph.get<{ data?: InsightRow[] }>(`${s.id}/insights`, {
+        access_token: token,
+        metric: STORY_METRICS_V22.join(','),
+      })
+      values = rowsToMap(ins.data ?? [])
+    } catch {
+      try {
+        const ins = await graph.get<{ data?: InsightRow[] }>(`${s.id}/insights`, {
+          access_token: token,
+          metric: STORY_METRICS_LEGACY.join(','),
+        })
+        values = rowsToMap(ins.data ?? [])
+      } catch {
+        // Si la historia acaba de salir o tiene < 5 vistas, Meta puede omitir insights temporalmente; guardamos metadatos igual.
+      }
+    }
+    results.push({
+      externalId: s.id,
+      mediaType: s.media_type ?? null,
+      thumbnailUrl: s.thumbnail_url ?? s.media_url ?? null,
+      publishedAt: s.timestamp ?? null,
+      views: nonNeg(values.get('views') ?? values.get('impressions')),
+      reach: nonNeg(values.get('reach')),
+      replies: nonNeg(values.get('replies')),
+      tapsForward: nonNeg(values.get('taps_forward')),
+      tapsBack: nonNeg(values.get('taps_back')),
+      exits: nonNeg(values.get('exits')),
+    })
+  }
+  return results
+}

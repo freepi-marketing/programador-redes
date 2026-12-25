@@ -150,4 +150,75 @@ describe('Meta webhook POST', () => {
       status: 'new',
     })
   })
+
+  it('guarda cierre de métricas story_insights y convierte -1 (privacidad Meta) a null', async () => {
+    const upserts: { table: string; rows: unknown[] }[] = []
+    const db = {
+      from: vi.fn((table: string) => {
+        if (table === 'social_accounts') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  in: async () => ({ data: [{ id: 'acc_1', brand_id: 'b_1', external_id: 'ig_1' }], error: null }),
+                }),
+              }),
+            }),
+          }
+        }
+        if (table === 'ig_story_insights') {
+          return {
+            select: () => ({
+              in: () => ({
+                in: async () => ({
+                  data: [{ social_account_id: 'acc_1', external_story_id: 'st_9', thumbnail_url: 'https://img/thumb.jpg', published_at: '2026-12-24T15:00:00Z' }],
+                  error: null,
+                }),
+              }),
+            }),
+            upsert: async (rows: unknown[]) => {
+              upserts.push({ table, rows })
+              return { data: null, error: null }
+            },
+          }
+        }
+        return { upsert: async () => ({ data: null, error: null }) }
+      }),
+    } as unknown as Db
+
+    const body = JSON.stringify({
+      object: 'instagram',
+      entry: [
+        {
+          id: 'ig_1',
+          time: 1735140000,
+          changes: [
+            {
+              field: 'story_insights',
+              value: { media_id: 'st_9', impressions: 1420, reach: 1150, replies: -1, taps_forward: 310, taps_back: 45, exits: 82 },
+            },
+          ],
+        },
+      ],
+    })
+    const sig = `sha256=${createHmac('sha256', 'app_sec').update(body).digest('hex')}`
+    const res = await handleMetaWebhookPost({ rawBody: body, signature: sig, appSecret: 'app_sec', db })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, saved: 1 })
+    expect(upserts[0]?.table).toBe('ig_story_insights')
+    expect(upserts[0]?.rows[0]).toMatchObject({
+      social_account_id: 'acc_1',
+      brand_id: 'b_1',
+      external_story_id: 'st_9',
+      thumbnail_url: 'https://img/thumb.jpg',
+      published_at: '2026-12-24T15:00:00Z',
+      views: 1420,
+      reach: 1150,
+      replies: null,
+      taps_forward: 310,
+      taps_back: 45,
+      exits: 82,
+      source: 'webhook',
+    })
+  })
 })

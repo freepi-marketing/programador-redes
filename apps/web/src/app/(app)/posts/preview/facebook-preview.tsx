@@ -10,7 +10,7 @@ export function FacebookPreview({ name, avatarUrl, caption, media, format }: {
   media: PreviewMedia[]
   format: Format
 }) {
-  if (format === 'story') return <VerticalFrame name={name} avatarUrl={avatarUrl} item={media[0]} />
+  if (format === 'story') return <VerticalFrame name={name} avatarUrl={avatarUrl} item={media[0]} items={media} isStory />
   if (format === 'reel') return <VerticalFrame name={name} avatarUrl={avatarUrl} item={media[0]} caption={caption} />
 
   const cut = truncateCaption(caption, FB_CAPTION)

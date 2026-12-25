@@ -1,4 +1,4 @@
-import type { Checkpoint, Json, Network, Publisher, PublishResult, PublishContext, TargetDraft, TargetInput } from '@programador/publishers'
+import { readStoryAssist, type Checkpoint, type Json, type Network, type Publisher, type PublishResult, type PublishContext, type TargetDraft, type TargetInput } from '@programador/publishers'
 
 export const MAX_ATTEMPTS = 5
 export const MAX_INLINE_STEPS = 8
@@ -21,6 +21,9 @@ export interface Claimed {
 
 export interface Loaded {
   network: Network
+  brandName?: string
+  accountName?: string
+  postId?: string
   draft: TargetDraft
   input: TargetInput
   ctx: PublishContext
@@ -56,6 +59,8 @@ export interface EngineDeps {
   load(t: Claimed): Promise<Loaded>
   publishers: Partial<Record<Network, Publisher>>
   store: Store
+  /** Si el destino es una historia asistida por Telegram, la entrega ahí en lugar de llamar a Meta. */
+  assistStory?(loaded: Loaded): Promise<PublishResult | null>
 }
 
 export type Outcome = 'published' | 'waiting' | 'retry' | 'failed' | 'paused' | 'review' | 'lost'
@@ -98,6 +103,24 @@ export async function processTarget(target: Claimed, deps: EngineDeps): Promise<
   if (!committed) {
     const errors = publisher.validate(loaded.draft).filter((i) => i.severity === 'error')
     if (errors.length) return held(store.markFailed(target, errors.map((e) => e.message).join(' ')), 'failed')
+  }
+
+  // Historia asistida por Telegram: entrega el archivo y los datos del sticker al chat en lugar de publicarla por API.
+  if (!committed && loaded.input.format === 'story' && readStoryAssist(loaded.input.options) && deps.assistStory) {
+    const result = await deps.assistStory(loaded)
+    if (result) {
+      await store.logEvent(target, 1, result)
+      if (result.kind === 'done') return held(store.markPublished(target, result.externalId, result.permalink), 'published')
+      if (result.kind === 'error') {
+        if (result.category === 'transient') {
+          const nextAttempts = target.attempts + 1
+          return nextAttempts >= MAX_ATTEMPTS
+            ? held(store.markFailed(target, result.message), 'failed')
+            : held(store.markRetry(target, nextAttempts, retryDelaySec(nextAttempts), null, result.message), 'retry')
+        }
+        return held(store.markFailed(target, result.message), 'failed')
+      }
+    }
   }
 
   let checkpoint = (target.checkpoint ?? null) as Checkpoint | null
